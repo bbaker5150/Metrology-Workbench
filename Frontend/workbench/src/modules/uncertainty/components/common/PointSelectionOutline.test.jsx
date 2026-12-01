@@ -28,6 +28,7 @@ it('skips geometry reads for hover but redraws immediately for selection and col
     bounds.mockClear();
     await act(async () => {
       cell.classList.add('is-cell-hovered', 'is-run-hovered');
+      row.classList.add('is-point-row-hovered');
       row.style.setProperty('--point-hover-left', '100px');
       row.style.setProperty('--point-hover-right', '0px');
     });
@@ -38,6 +39,7 @@ it('skips geometry reads for hover but redraws immediately for selection and col
     bounds.mockClear();
     await act(async () => {
       cell.classList.remove('is-cell-hovered', 'is-run-hovered');
+      row.classList.remove('is-point-row-hovered');
       row.style.removeProperty('--point-hover-left');
       row.style.removeProperty('--point-hover-right');
     });

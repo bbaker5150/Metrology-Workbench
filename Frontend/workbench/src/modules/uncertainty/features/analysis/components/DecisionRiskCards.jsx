@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { decisionRiskLimit, decisionRiskStatus } from "../../../utils/decisionRiskStatus";
+import { decisionRiskLimit, decisionRiskStatus, PFR_ATTENTION_THRESHOLD } from "../../../utils/decisionRiskStatus";
 
 const names = { pfa: "Probability of false acceptance", pfr: "Probability of false rejection" };
 const statusLabels = { good: "Within threshold", warning: "Above threshold", bad: "Above threshold", neutral: "Unavailable" };
@@ -53,7 +53,7 @@ export default function DecisionRiskCards({ results, requiredPfa, formatValue, o
         const label = metric.toUpperCase();
         const explanation = status === "neutral"
           ? boundary ? `${metric.toUpperCase()} is unavailable when the measured value is unknown.` : `${names[metric]} is unavailable until the risk calculation is complete.`
-          : `${names[metric]}. ${statusLabels[status]}. ${metric === "pfr" ? "Color uses the Required PFA reference threshold" : "Required PFA"}: ${decisionRiskLimit(requiredPfa)}%.`;
+          : `${names[metric]}. ${statusLabels[status]}. ${metric === "pfr" ? `PFR attention threshold: ${PFR_ATTENTION_THRESHOLD}` : `Required PFA: ${decisionRiskLimit(requiredPfa)}`}%.`;
         return (
           <div key={metric} className={`budget-decision-card is-${status}`} title={`${explanation} Ctrl/Cmd-click or press Enter for the breakdown.`}
             tabIndex={onShowBreakdown ? 0 : undefined}

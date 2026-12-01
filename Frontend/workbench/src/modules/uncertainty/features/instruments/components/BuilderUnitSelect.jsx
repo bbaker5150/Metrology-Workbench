@@ -6,6 +6,8 @@ import { faChevronDown } from "@fortawesome/free-solid-svg-icons";
 import { getUnitDisplayLabel, unitSystem } from "../../../utils/uncertaintyMath";
 import { SI_PREFIX_OPTIONS, prefixedUnitKey } from "../../../utils/siPrefixes";
 import InlineMenuSelect from "../../../components/common/InlineMenuSelect";
+import CustomUnitDialog from "../../../components/common/CustomUnitDialog";
+import { useSessionUnits } from "../../../context/SessionUnitsContext";
 import { getAnchoredMenuPlacement } from "../../../utils/anchoredMenuPosition";
 import {
   flattenUnitGroups,
@@ -29,20 +31,22 @@ const BuilderUnitSelect = ({
   const [query, setQuery] = useState("");
   const [menuRect, setMenuRect] = useState(null);
   const [activeValue, setActiveValue] = useState(value || "");
+  const [customDialogOpen, setCustomDialogOpen] = useState(false);
+  const { customUnits, addCustomUnit } = useSessionUnits();
   const rootRef = useRef(null);
   const searchRef = useRef(null);
   const selectedRef = useRef(null);
   const activeRef = useRef(null);
   const baseOptions = useMemo(() => {
     const seen = new Set();
-    return [{value: "", label: "Units"}, ...flattenUnitGroups(options)].flatMap(option => {
+    return [{value: "", label: "Units"}, ...flattenUnitGroups(options), ...customUnits.map(unit => ({ value: unit, label: unit }))].flatMap(option => {
       const root = unitSystem.units[option.value]?.prefixBase || option.value;
       const base = root === "Units" ? "" : root;
       if (seen.has(base)) return [];
       seen.add(base);
       return [{ ...option, value: base, label: base ? getUnitDisplayLabel(base) : "Units" }];
     });
-  }, [options]);
+  }, [options, customUnits]);
   const flatOptions = baseOptions;
   const model = unitSystem.units[value || "Units"];
   const prefixBase = model?.prefixBase || value;
@@ -125,7 +129,7 @@ const BuilderUnitSelect = ({
   return (
     <div
       ref={rootRef}
-      className={`inline-unit-select builder-unit-select${model ? " inline-unit-split-select" : ""}`}
+      className={`inline-unit-select builder-unit-select${model?.prefixBase ? " inline-unit-split-select" : ""}`}
       onMouseDown={(event) => event.stopPropagation()}
       aria-label={ariaLabel}
       style={{ "--inline-unit-width": width }}
@@ -148,7 +152,7 @@ const BuilderUnitSelect = ({
         <span>{selectedOption?.label || value || "Unit"}</span>
         <FontAwesomeIcon icon={faChevronDown} size="xs" />
       </button>
-      {model && <InlineMenuSelect ariaLabel={`${ariaLabel} prefix`} value={prefix}
+      {model?.prefixBase && <InlineMenuSelect ariaLabel={`${ariaLabel} prefix`} value={prefix}
         width="58px" prefixTable options={SI_PREFIX_OPTIONS.map(item => ({ value: item.key, label: item.label, shortLabel: item.shortLabel }))}
         onChange={nextPrefix => {
           const key = prefixedUnitKey(prefixBase, nextPrefix);
@@ -216,7 +220,7 @@ const BuilderUnitSelect = ({
               className="inline-unit-options"
               role="listbox"
               aria-label={ariaLabel}
-              style={{ maxHeight: Math.max(1, menuRect.maxHeight - 50) }}
+              style={{ maxHeight: Math.max(1, menuRect.maxHeight - 90) }}
             >
               {visibleOptions.length === 0 ? (
                 <div className="inline-unit-empty">No matching units</div>
@@ -248,9 +252,12 @@ const BuilderUnitSelect = ({
                 })
               )}
             </div>
+            <button type="button" className="inline-unit-option" onClick={() => { closeMenu(); setCustomDialogOpen(true); }}>Custom / compound…</button>
           </div>,
           document.body,
         )}
+      <CustomUnitDialog isOpen={customDialogOpen} onClose={() => { setCustomDialogOpen(false); returnToField(); }}
+        onSelect={expression => { addCustomUnit(expression); onChange(expression); setCustomDialogOpen(false); returnToField(); }} />
     </div>
   );
 };

@@ -12807,6 +12807,32 @@ input.inline-function-input:focus {
   font-size: 0.78rem;
 }
 
+.repeatability-average-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 12px;
+  font-size: 0.76rem;
+  color: var(--text-color);
+}
+
+.repeatability-average-control input {
+  min-width: 4ch;
+  max-width: 8ch;
+  padding: 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--input-background);
+  color: var(--text-color);
+}
+
+.repeatability-sample-error {
+  margin-top: 5px;
+  color: var(--status-bad);
+  font-size: 0.76rem;
+}
+
 .repeatability-reading-list {
   flex: 1;
   min-height: 170px;
@@ -20925,9 +20951,12 @@ body.dark-mode .uncertainty-module .measurement-points-table .area-header-sticky
 }
 .uncertainty-module .budget-range-selector,
 .uncertainty-module .budget-range-selector .inline-menu-select-trigger {
-  width: max-content !important; max-width: none; min-width: max-content;
+  width: fit-content !important; max-width: 100%; min-width: 0;
 }
-.uncertainty-module .budget-range-selector .inline-menu-select-trigger > span { max-width: none; overflow: visible; }
+.uncertainty-module .budget-range-selector .inline-menu-select-trigger > span { max-width: 100%; min-width: 0; overflow: visible; white-space: normal; }
+.range-summary-label { display: inline-flex; flex-wrap: wrap; gap: 2px 5px; text-align: left; }
+.range-summary-section { white-space: nowrap; }
+.inline-unit-custom-action { border-top: 1px solid var(--border-color); color: var(--primary-color); }
 .budget-section-row > .budget-decision-results { grid-column: 1; justify-self: center; }
 .uncertainty-module .panel-card:has(> .instrument-table-viewport) { max-width: none; min-width: 0; }
 .budget-tmde-picker-instrument-name:not(:disabled):is(:hover, :focus-visible),
@@ -21335,7 +21364,7 @@ body.dark-mode .uncertainty-module .measurement-group-container .point-grid-item
 .uncertainty-module .point-grid-item > [data-sidebar-column]:not([data-sidebar-column-last="true"])::before { content: none; }
 .point-column-guide { stroke: color-mix(in srgb, #94a3b8 35%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
 /* Keep column context while the pointed row gets its own subtle highlight. */
-.uncertainty-module .measurement-group-container .point-grid-item:hover:not(.active):not(.active-point):not(.table-highlight) { background-color: var(--sidebar-point-surface-hover) !important; }
+.uncertainty-module .measurement-group-container .point-grid-item.is-point-row-hovered:not(.active):not(.active-point):not(.table-highlight) { background-color: var(--sidebar-point-surface-hover) !important; }
 .uncertainty-module .measurement-group-container .point-grid-item > .is-cell-hovered {
   background: var(--sidebar-point-surface-hover) !important;
   --sidebar-point-cell-fill: var(--sidebar-point-surface-hover);
@@ -21359,7 +21388,7 @@ body.dark-mode .uncertainty-module .measurement-group-container .point-grid-item
 .uncertainty-module .measurement-group-container .point-grid-item:is(.active, .active-point):has(> .is-cell-hovered) {
   background: linear-gradient(to right, transparent var(--point-hover-left), var(--sidebar-point-surface-selected-hover) var(--point-hover-left), var(--sidebar-point-surface-selected-hover) var(--point-hover-right), transparent var(--point-hover-right)) border-box var(--sidebar-point-surface-selected) !important;
 }
-.uncertainty-module .measurement-group-container .point-grid-item:hover:has(> .is-cell-hovered):not(.active):not(.active-point):not(.table-highlight) {
+.uncertainty-module .measurement-group-container .point-grid-item.is-point-row-hovered:has(> .is-cell-hovered):not(.active):not(.active-point):not(.table-highlight) {
   background-color: var(--sidebar-point-surface-hover) !important;
 }
 /* Paint separators through individual cells; merged-cell fills remain continuous. */
@@ -21624,12 +21653,12 @@ body.light-mode .uncertainty-module :is(.content-area, .results-content, .result
   display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
 }
 .uncertainty-module .session-header-field--requirement .session-field-size {
-  min-width: 48px; width: 48px; max-width: 48px;
+  min-width: 48px; width: max-content; max-width: none;
 }
 .uncertainty-module .session-header-field--requirement .session-field-size[data-unit="mo."] {
-  min-width: 58px; width: 58px; max-width: 58px;
+  min-width: 58px;
 }
-.uncertainty-module .session-header-field--requirement .session-field-size-text { padding-right: 4px; }
+.uncertainty-module .session-header-field--requirement .session-field-size-text { padding-right: 14px; }
 .uncertainty-module .session-header-field--requirement .session-field-size:has(input)[data-unit]:not([data-unit=""])::after {
   content: attr(data-unit); position: absolute; top: 3px; right: 5px;
   font: inherit; pointer-events: none;
@@ -22524,4 +22553,25 @@ button.uncertainty-symbol-button:is(:hover, :focus-visible):not(:disabled) {
 }
 .uncertainty-module .point-grid-item [aria-haspopup]:is(:hover, :focus-visible, [aria-expanded="true"], .is-open) > svg {
   color: var(--sidebar-function-color, var(--primary-color));
+}
+
+/* Diagnostics share Value's cell, with one reserved icon track across rows. */
+.uncertainty-module .measurement-group-container .point-grid-item > .point-value-with-info {
+  display: grid; grid-template-columns: minmax(max-content, 1fr) var(--point-diagnostics-width, 16px);
+  align-items: center; column-gap: 8px;
+}
+.uncertainty-module .measurement-group-container .point-value-with-info > .point-information {
+  display: inline-flex; width: var(--point-diagnostics-width, 16px); min-width: 0;
+  align-self: center; align-items: center; justify-content: center;
+  flex-wrap: nowrap; margin: 0; text-align: center;
+}
+/* Physical row hover also works beneath labels spanning several DOM rows. */
+.uncertainty-module .measurement-group-container .point-grid-item:not(.is-point-row-hovered):not(.active):not(.active-point):not(.table-highlight) {
+  background-color: var(--sidebar-point-surface) !important;
+}
+.uncertainty-module .measurement-group-container .point-grid-item.is-point-row-hovered:not(.active):not(.active-point):not(.table-highlight) {
+  background-color: var(--sidebar-point-surface-hover) !important;
+}
+.uncertainty-module .measurement-group-container .point-grid-item::before {
+  background: color-mix(in srgb, #94a3b8 36%, transparent);
 }

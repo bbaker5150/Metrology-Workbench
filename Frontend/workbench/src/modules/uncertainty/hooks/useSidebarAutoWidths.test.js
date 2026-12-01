@@ -16,7 +16,7 @@ describe("sidebar width invalidation", () => {
     expect(sidebarMutationAffectsWidths({ type: 'attributes', attributeName: 'class', oldValue: 'point-value', target: row.firstChild })).toBe(false);
     row.firstChild.className = 'point-value is-editing';
     expect(sidebarMutationAffectsWidths({ type: 'attributes', attributeName: 'class', oldValue: 'point-value', target: row.firstChild })).toBe(true);
-    row.className = 'point-grid-item active active-point table-highlight';
+    row.className = 'point-grid-item active active-point table-highlight is-point-row-hovered is-run-hovered';
     expect(sidebarMutationAffectsWidths({ type: 'attributes', attributeName: 'class', oldValue: 'point-grid-item', target: row })).toBe(false);
     row.firstChild.style.gridArea = 'value';
     expect(sidebarMutationAffectsWidths({ type: 'attributes', attributeName: 'style', oldValue: row.firstChild.getAttribute('style'), target: row.firstChild })).toBe(false);

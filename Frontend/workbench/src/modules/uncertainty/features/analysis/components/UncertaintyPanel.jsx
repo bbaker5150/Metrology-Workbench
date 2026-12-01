@@ -31,6 +31,9 @@ import { formatPointLimit, matchingResolution } from "../../../utils/pointLimitD
 import { claimWorkspaceSelection, WORKSPACE_SELECTION_EVENT } from "../../../utils/workspaceSelection";
 import GrowingNumericInput from "../../../components/common/GrowingNumericInput";
 import BiasValueEditor from "../../../components/common/BiasValueEditor";
+import CustomUnitDialog from "../../../components/common/CustomUnitDialog";
+import { useSessionUnits } from "../../../context/SessionUnitsContext";
+import RangeSummaryLabel from "../../../components/common/RangeSummaryLabel";
 import PointRiskVisualizer from "./PointRiskVisualizer";
 import LegacyPointBiasNotice from "./LegacyPointBiasNotice";
 import { measureTableColumnWidths } from "../../../utils/measureTableColumnWidths";
@@ -519,6 +522,8 @@ export const UnitSelect = ({
   const [menuRect, setMenuRect] = useState(null);
   const [menuAccentColor, setMenuAccentColor] = useState("");
   const [activeBase, setActiveBase] = useState("");
+  const [customDialogOpen, setCustomDialogOpen] = useState(false);
+  const { customUnits, addCustomUnit } = useSessionUnits();
   const rootRef = useRef(null);
   const searchRef = useRef(null);
   const selectedRef = useRef(null);
@@ -529,8 +534,11 @@ export const UnitSelect = ({
     [groupedUnitOptions],
   );
   const selectedOption = resolveUnitOption(flatUnitOptions, value);
-  const selectedUnit = selectedOption?.value || "";
-  const { baseOptionsByCategory, scalableByUnit } = useMemo(() => buildUnitPartModel(), []);
+  const selectedUnit = selectedOption?.value || value || "";
+  const { baseOptionsByCategory: standardBaseOptions, scalableByUnit } = useMemo(() => buildUnitPartModel(), []);
+  const baseOptionsByCategory = useMemo(() => [...standardBaseOptions,
+    { label: "Custom compound units", options: customUnits.map(unit => ({ value: unit, unit, label: unit })) },
+  ], [standardBaseOptions, customUnits]);
   const scalableByBase = useMemo(() => {
     const byBase = new Map();
     scalableByUnit.forEach((model) => {
@@ -567,7 +575,7 @@ export const UnitSelect = ({
   // bounds. Keep that context deliberately compact while preserving the full
   // "Base" label and chevron; other unit selectors retain their roomier size.
   const prefixSelectWidth = selectedModel ? (compact ? "70px" : "74px") : "58px";
-  const openMenu = (initialQuery = "") => {
+  const positionMenu = useCallback(() => {
     const rect = (rootRef.current?.querySelector(".inline-unit-base-button") || rootRef.current)?.getBoundingClientRect();
     const accentColor = rootRef.current
       ? window
@@ -577,21 +585,38 @@ export const UnitSelect = ({
       : "";
     setMenuAccentColor(accentColor);
     if (rect) {
+      const zoom = getDocumentZoom();
       setMenuRect(getAnchoredMenuPlacement({
-        anchorRect: rect,
-        viewportWidth: window.visualViewport?.width || window.innerWidth,
-        viewportHeight: window.visualViewport?.height || window.innerHeight,
-        preferredWidth: Math.max(rect.width, 240),
+        anchorRect: { top: rect.top / zoom, bottom: rect.bottom / zoom, left: rect.left / zoom, right: rect.right / zoom },
+        viewportWidth: window.innerWidth / zoom,
+        viewportHeight: window.innerHeight / zoom,
+        preferredWidth: Math.max(rect.width / zoom, 240),
         preferredMaxHeight: 320,
         gap: 4,
       }));
     }
+  }, []);
+  const openMenu = (initialQuery = "") => {
+    positionMenu();
     setQuery(initialQuery);
     setActiveBase(initialQuery ? "" : selectedBase);
     setIsOpen(true);
   };
   const closeMenu = () => setIsOpen(false);
   useExclusiveMenu(isOpen, closeMenu);
+  useLayoutEffect(() => {
+    if (!isOpen) return undefined;
+    positionMenu();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(positionMenu) : null;
+    for (const element of [rootRef.current, rootRef.current?.closest("table")]) if (element) observer?.observe(element);
+    window.addEventListener("scroll", positionMenu, true);
+    window.addEventListener("resize", positionMenu);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("scroll", positionMenu, true);
+      window.removeEventListener("resize", positionMenu);
+    };
+  }, [isOpen, positionMenu]);
   const focusBaseControl = () => {
     rootRef.current
       ?.querySelector(".inline-unit-base-button")
@@ -699,6 +724,12 @@ export const UnitSelect = ({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         title={selectedBaseOption?.label || selectedOption?.label || value || "Unit"}
+        onMouseDown={event => {
+          // Keep the range input focused until the portaled search is mounted.
+          // A native blur can commit/reflow the first row before its click,
+          // removing the trigger and turning that press into a click-away.
+          if (event.button === 0) event.preventDefault();
+        }}
         onClick={(e) => {
           e.stopPropagation();
           if (isOpen) closeMenu();
@@ -789,7 +820,7 @@ export const UnitSelect = ({
               }}
             />
             <div className="inline-unit-options" role="listbox" aria-label={ariaLabel}
-              style={{ maxHeight: Math.max(1, menuRect.maxHeight - 50) }}
+              style={{ maxHeight: Math.max(1, menuRect.maxHeight - 90) }}
             >
               {visibleOptions.length === 0 ? (
                 <div className="inline-unit-empty">No matching units</div>
@@ -819,9 +850,13 @@ export const UnitSelect = ({
                 })
               )}
             </div>
+            <button type="button" className="inline-unit-option inline-unit-custom-action"
+              onClick={() => { setCustomDialogOpen(true); closeMenu(); }}>Custom / compound…</button>
           </div>,
           document.body,
         )}
+      <CustomUnitDialog isOpen={customDialogOpen} onClose={() => { setCustomDialogOpen(false); focusBaseControl(); }}
+        onSelect={expression => { addCustomUnit(expression); onChange(expression); setCustomDialogOpen(false); closeMenu(); focusBaseControl(); }} />
     </div>
   );
 };
@@ -2068,7 +2103,7 @@ const confirmViaNotification = (
 const INLINE_EDITOR_PORTAL_SELECTOR =
   // Moving the library is a layout gesture, not an editor handoff.
   "[data-theme-toggle], .instrument-library-header, " +
-  ".inline-unit-menu, .inline-tolerance-shape-menu, .inline-tolerance-shape-backdrop, .inline-desc-search";
+  ".inline-unit-menu, .custom-unit-dialog, .inline-tolerance-shape-menu, .inline-tolerance-shape-backdrop, .inline-desc-search";
 
 const isInstrumentScrollTarget = target => target?.matches?.(".instrument-panel-table-container, .instrument-floating-scrollbar, .budget-section-table-wrap, .dynamic-table-scroll");
 
@@ -2394,7 +2429,7 @@ export const EditableDescriptionCell = ({
   // flip it above the row when there isn't room below (so the list never gets
   // truncated off the bottom of the page with no way to reach the rest).
   const [menuPos, setMenuPos] = useState(null);
-  const showMenu = open && results.length > 0;
+  const showMenu = open && query.length > 0 && results.length > 0;
   useLayoutEffect(() => {
     const fields = anchorRef.current?.querySelector(".inline-desc-fields");
     if (!showMenu || !fields) {
@@ -2425,13 +2460,6 @@ export const EditableDescriptionCell = ({
       window.removeEventListener("resize", updateMenuPos);
     };
   }, [showMenu]);
-
-  // Subtitle for a dropdown entry: "shared", or — for a local entry — what
-  // differs from its shared origin, shown in place of the measurement area.
-  const describeEntry = (inst) => {
-    if (inst.scope === "validated") return "shared";
-    return "local";
-  };
 
   const displayDescription = formatInstrumentIdentity({
     manufacturer: local.make, model: local.model, description: local.name, nickname: local.nickname,
@@ -2489,10 +2517,12 @@ export const EditableDescriptionCell = ({
             className="inline-desc-search inline-unit-menu"
             style={{ top: menuPos.top, bottom: menuPos.bottom, left: menuPos.left, width: menuPos.width, maxHeight: menuPos.maxHeight, "--function-input-accent": menuPos.accent || "var(--primary-color)" }}
           >
-            <div className="instrument-menu-heading">Choose instrument</div>
-            <div className="inline-unit-options" role="listbox" aria-label="Choose instrument" style={{ maxHeight: Math.max(1, menuPos.maxHeight - 50) }}>
+            <div className="inline-unit-options" role="listbox" aria-label="Choose instrument" style={{ maxHeight: Math.max(1, menuPos.maxHeight - 12) }}>
             {results.map((inst) => {
               const detail = formatInstrumentRangeDetail(inst);
+              const functions = instrumentFunctions(inst).map(fn => fn.name).filter(name => name !== "Measurement").join(", ");
+              const state = computeSyncState(inst);
+              const status = { red: [faFileLines, "Session only"], orange: [faUser, "My library"], yellow: [faClock, "Awaiting validation"], green: [faCheckCircle, "Validated shared"] }[state];
               return (
                 <button
                   type="button"
@@ -2530,7 +2560,7 @@ export const EditableDescriptionCell = ({
                     >
                       {formatInstrumentIdentity(inst)}
                     </span>
-                    <small>{instrumentFunctions(inst).map(fn => fn.name).join(", ")}</small>
+                    {functions && <small>{functions}</small>}
                     {detail && (
                       <span
                         style={{
@@ -2545,15 +2575,8 @@ export const EditableDescriptionCell = ({
                       </span>
                     )}
                   </span>
-                  <span
-                    style={{
-                      marginLeft: "auto",
-                      flexShrink: 0,
-                      fontSize: "0.72rem",
-                      color: "var(--text-color-muted)",
-                    }}
-                  >
-                    {describeEntry(inst)}
+                  <span className={`inline-sync-badge inline-sync-badge--${state}`} role="img" aria-label={status[1]} title={status[1]}>
+                    <FontAwesomeIcon icon={status[0]} />
                   </span>
                 </button>
               );
@@ -3621,7 +3644,7 @@ export const ResolutionCellInput = ({
     if (isInstrumentScrollTarget(next)) return;
     if (next instanceof Element) {
       if (containerRef.current?.contains(next)) return;
-      if (next.closest(".inline-unit-menu")) return;
+      if (next.closest(".inline-unit-menu, .custom-unit-dialog")) return;
     }
     setIsEditing(false);
   };
@@ -5090,7 +5113,7 @@ export const InlineToleranceCell = ({
       ref={containerRef}
       className="inline-tolerance-editor inline-tolerance-editor--all"
       onKeyDownCapture={(event) => {
-        if (event.target.closest(".inline-unit-menu")) return;
+        if (event.target.closest(".inline-unit-menu, .custom-unit-dialog")) return;
         if (event.key === "Escape" || (event.key === "Enter" && !event.nativeEvent.isComposing && event.target.matches("input, textarea"))) {
           event.preventDefault();
           event.stopPropagation();
@@ -5495,7 +5518,7 @@ export const RangeCell = ({
     if (next instanceof Element) {
       if (containerRef.current?.contains(next)) return;
       if (isRelatedRangeAction(next, containerRef.current)) return;
-      if (next.closest(".inline-unit-menu")) return;
+      if (next.closest(".inline-unit-menu, .custom-unit-dialog")) return;
     }
     dismissRangeEditor();
   };
@@ -5634,7 +5657,7 @@ export const GhostRangeRow = ({
     const next = event.relatedTarget;
     if (next instanceof Element) {
       if (rowRef.current?.contains(next)) return;
-      if (next.closest(".inline-unit-menu")) return;
+      if (next.closest(".inline-unit-menu, .custom-unit-dialog")) return;
     }
     commit();
   };
@@ -6107,7 +6130,14 @@ export const getBudgetTmdeResolutionOptions = (tmdes, nominal) => (tmdes || []).
   return (ranges.length ? ranges : [tmde]).flatMap((resolutionSource, index) => {
     const detail = getTmdeResolutionDetail(resolutionSource);
     if (!detail) return [];
-    if (nominal?.unit && !assessRangeCompatibility({ ...resolutionSource, unit: detail.unit }, nominal, "TMDE resolution").compatible) return [];
+    if (nominal?.unit) {
+      // Bounds belong to the instrument range, not the resolution's display
+      // prefix: a 0–10 m range with 1 mm resolution still covers a 5 m point.
+      const resolutionQuantity = unitSystem.getQuantity(detail.unit);
+      const pointQuantity = unitSystem.getQuantity(nominal.unit);
+      if (!resolutionQuantity || resolutionQuantity !== pointQuantity) return [];
+      if (!assessRangeCompatibility({ ...resolutionSource, unit: resolutionSource.unit || detail.unit }, nominal, "TMDE resolution").compatible) return [];
+    }
     return [{ tmde, resolutionSource, ...detail, rangeKey: `${resolutionSource.functionId || ""}:${resolutionSource.rangeId || resolutionSource.id || index}` }];
   });
 });
@@ -6244,7 +6274,7 @@ const InstrumentRangeMenu = React.memo(function InstrumentRangeMenu({ item, func
     ariaLabel={`Ranges and specifications for ${formatInstrumentIdentity(item, "Untitled instrument")}`}
     width="max-content" menuWidth={440} showOptionMeta={false} blurOnPointerClose closeOnAncestorScroll={closeOnAncestorScroll}
     value={instrumentRangeMenuKey(ranges[index], index)} options={options}
-    getDisplayLabel={option => `Range: ${option?.label || "Not Set"}`}
+    getDisplayLabel={option => <RangeSummaryLabel value={option?.label} />}
     onOpenChange={setOpen} onChange={key => setSelection({ contextKey, key })} />;
 });
 
@@ -8664,7 +8694,7 @@ const SummaryDashboard = ({
       return;
     }
     setSelectedInstrumentArea(null);
-    if (event.target.closest('input, select, textarea, .range-row-add, .range-row-delete, .range-qualifier-add, .instrument-row-tools button, .instrument-order-controls')) return;
+    if (event.target.closest('input, select, textarea, .inline-unit-select, .range-row-add, .range-row-delete, .range-qualifier-add, .instrument-row-tools button, .instrument-order-controls')) return;
     pasteDestinationRef.current = { kind, areaKey: pasteAreaFromEvent(event, item), targetId: item.id };
     selectedInstrumentAreasRef.current[`${kind}:${item.id}`] = pasteAreaFromEvent(event, item);
     clipboardDepthRef.current = Number(event.target.closest("[data-qualifier-cell]")?.dataset.qualifierCell || 0);
@@ -12444,7 +12474,7 @@ function DetailedView({
   const selectRangeRowDetail = (event, kind, item, index, rangeId, stateItemId = item.id) => {
     if (event.button !== undefined && event.button !== 0) return;
     setSelectedInstrumentArea(null);
-    if (event.target.closest('input, select, textarea, .range-row-add, .range-row-delete, .range-qualifier-add, .instrument-row-tools button, .instrument-order-controls')) return;
+    if (event.target.closest('input, select, textarea, .inline-unit-select, .range-row-add, .range-row-delete, .range-qualifier-add, .instrument-row-tools button, .instrument-order-controls')) return;
     pasteDestinationRef.current = { kind, areaKey: pasteAreaFromEvent(event, item), targetId: item.id };
     selectedInstrumentAreasRef.current[`${kind}:${item.id}`] = pasteAreaFromEvent(event, item);
     clipboardDepthRef.current = Number(event.target.closest("[data-qualifier-cell]")?.dataset.qualifierCell || 0);
@@ -15112,8 +15142,8 @@ function DetailedView({
   };
 
   // Add a TMDE's measuring resolution to this budget by opting it in on that
-  // TMDE instance — getBudgetComponentsFromTolerance then emits a "<TMDE> -
-  // Resolution" component into the same budget table the TMDE's accuracy feeds
+  // TMDE instance — getBudgetComponentsFromTolerance then emits a "Resolution –
+  // <TMDE>" component into the same budget table the TMDE's accuracy feeds
   // (the point's budget for a direct measurement; the variable's budget for a
   // derived one, since the instance is scoped to that variable).
   const addBudgetTmdeResolution = (option) => {
@@ -15169,7 +15199,7 @@ function DetailedView({
             ...resolutionComponent,
             id,
             componentId: id,
-            name: `${sourceName} - Resolution`,
+            name: `Resolution – ${sourceName}`,
             sourceTmdeId: tmde.id ?? tmde.sourceId,
             tmdeBudgetSourceId: tmde.sourceId ?? tmde.id,
             tmdeBudgetRangeId:
@@ -15768,14 +15798,8 @@ function DetailedView({
 
   const handleDeleteCustomEquation = async (equation) => {
     if (!onDeleteCustomEquation) return;
-    if (
-      window.confirm(
-        `Delete "${equation.name}" from your equation library? This affects all sessions.`,
-      )
-    ) {
-      try { await onDeleteCustomEquation(equation.id); }
-      catch (error) { setNotification({ title: "Delete Failed", message: error.message || "Could not delete the custom equation." }); }
-    }
+    try { await onDeleteCustomEquation(equation.id); }
+    catch (error) { setNotification({ title: "Delete Failed", message: error.message || "Could not delete the custom equation." }); }
   };
 
   const hasMeasurementPoint =

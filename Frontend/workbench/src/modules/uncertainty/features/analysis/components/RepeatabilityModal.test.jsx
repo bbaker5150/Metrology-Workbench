@@ -49,6 +49,43 @@ describe("RepeatabilityModal", () => {
     );
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it("matches the tasking example for reported averages and preserves observation DOF", () => {
+    const onSave = vi.fn();
+    // Ten observations: mean 17, sample variance 40/9 (the tasking example).
+    const readings = [13, 15, 17, 17, 17, 17, 17, 17, 19, 21];
+    render(<RepeatabilityModal isOpen onSave={onSave} onClose={vi.fn()}
+      existingData={{ savedInputs: { readings, unit: "V", samplesPerObservation: 5 } }} />);
+    expect(screen.getByLabelText("Samples per observation")).toHaveValue(5);
+    fireEvent.click(screen.getByRole("button", { name: "Add repeatability" }));
+    const saved = onSave.mock.calls[0][0];
+    expect(saved.mean).toBe(17);
+    expect(saved.stdDev).toBeCloseTo(2.108185107, 9);
+    expect(saved.standardUncertainty).toBeCloseTo(0.942809042, 9);
+    expect(saved.dof).toBe(9);
+    expect(saved.samplesPerObservation).toBe(5);
+  });
+
+  it("defaults older data to one sample and rejects invalid average counts", () => {
+    const onSave = vi.fn();
+    render(<RepeatabilityModal isOpen onSave={onSave} onClose={vi.fn()}
+      existingData={{ savedInputs: { readings: [1, 3], unit: "V" } }} />);
+    const count = screen.getByLabelText("Samples per observation");
+    expect(count).toHaveValue(1);
+    const save = screen.getByRole("button", { name: "Add repeatability" });
+    for (const value of ["", "0", "-1", "1.5"]) {
+      fireEvent.change(count, { target: { value } });
+      expect(save).toBeDisabled();
+      fireEvent.click(save);
+    }
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.change(count, { target: { value: "4" } });
+    fireEvent.click(save);
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      stdDev: Math.sqrt(2), standardUncertainty: Math.sqrt(2) / 2,
+      samplesPerObservation: 4, dof: 1,
+    }));
+  });
 });
 
 

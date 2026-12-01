@@ -4,13 +4,16 @@ import { expect, it, vi } from "vitest";
 import DecisionRiskCards from "./DecisionRiskCards";
 
 const formatValue = value => Number(value).toPrecision(4);
-it("updates both card colors when the session threshold changes", () => {
+it("updates PFA with the session requirement and retains the independent PFR threshold", () => {
   const { rerender } = render(<DecisionRiskCards results={{ pfa: 3, pfr: 6 }} requiredPfa={2} formatValue={formatValue} />);
   expect(screen.getByText("PFA").parentElement).toHaveClass("is-bad");
-  expect(screen.getByText("PFR").parentElement).toHaveClass("is-bad");
+  expect(screen.getByText("PFR").parentElement).toHaveClass("is-good");
+  expect(screen.getByText("PFR").parentElement).toHaveAttribute("title", expect.stringContaining("PFR attention threshold: 15%"));
   rerender(<DecisionRiskCards results={{ pfa: 3, pfr: 6 }} requiredPfa={8} formatValue={formatValue} />);
   expect(screen.getByText("PFA").parentElement).toHaveClass("is-good");
   expect(screen.getByText("PFR").parentElement).toHaveClass("is-good");
+  rerender(<DecisionRiskCards results={{ pfa: 3, pfr: 15.1 }} requiredPfa={20} formatValue={formatValue} />);
+  expect(screen.getByText("PFR").parentElement).toHaveClass("is-bad");
 });
 it("labels boundary results and retains an unavailable PFR slot", () => {
   render(<DecisionRiskCards results={{ riskMethod: "risk8-pfa-boundary", pfa: 1.5, pfr: 0 }} formatValue={formatValue} />);

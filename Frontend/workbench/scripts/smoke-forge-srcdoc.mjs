@@ -453,7 +453,11 @@ if (/not set up yet/i.test(frameText)) {
     }
   }
   await frame.getByTitle('Delete Session', { exact: true }).click();
-  check('session deletion archives the full document without a dialog', await until(() => [...sessions.values()].some(doc => doc._uncertaintyArchive)) && dialogs.length === 0);
+  const sessionRemoval = frame.getByRole('alertdialog', { name: 'Delete Session', exact: true });
+  await sessionRemoval.waitFor();
+  check('session deletion waits for confirmation', ![...sessions.values()].some(doc => doc._uncertaintyArchive));
+  await sessionRemoval.getByRole('button', { name: 'Delete', exact: true }).click();
+  check('confirmed session deletion archives the full document without a native dialog', await until(() => [...sessions.values()].some(doc => doc._uncertaintyArchive)) && dialogs.length === 0);
   await frame.getByRole('button', { name: 'Instrument Library', exact: true }).click();
   const selectedLibraryRecords = instrumentItems.filter(item => ['instrument-301', 'instrument-302'].includes(item.RecordId));
   const retainedLibraryRecords = instrumentItems.filter(item => !selectedLibraryRecords.includes(item)).map(item => [item.RecordId, item.PayloadJson]);
@@ -498,12 +502,8 @@ if (/not set up yet/i.test(frameText)) {
   await second.locator('.instrument-library-name').click({ modifiers: ['Control'] });
   check('library selects exactly the two requested instruments', await library.locator('tr.selected-row, tr.instrument-selected').evaluateAll(rows => new Set(rows.map(row => row.dataset.instrumentId)).size) === 2);
   await page.keyboard.press('Delete');
-  const removal = frame.getByRole('alertdialog');
-  await removal.getByText('Remove instruments', { exact: true }).waitFor();
-  check('shared removal uses SharePoint reviewer access without an app password', await removal.getByLabel('Shared library password').count() === 0 &&
-    await removal.innerText().then(text => text.includes('2 shared instruments will be removed')));
-  await removal.getByRole('button', {name:'Remove',exact:true}).click();
-  check('confirmed bulk removal archives only the selected records without a native dialog', await until(() => selectedLibraryRecords.length === 2 && selectedLibraryRecords.every(item => JSON.parse(item.PayloadJson)._uncertaintyArchive)) && retainedLibraryRecordsUnchanged() && dialogs.length === 0);
+  check('reviewer bulk removal archives only selected records immediately', await until(() => selectedLibraryRecords.length === 2 && selectedLibraryRecords.every(item => JSON.parse(item.PayloadJson)._uncertaintyArchive)) && retainedLibraryRecordsUnchanged() && dialogs.length === 0);
+  check('record removal requires no confirmation or app password', await frame.getByRole('alertdialog').count() === 0 && await frame.getByLabel('Shared library password').count() === 0);
   await page.reload({ waitUntil: 'networkidle' });
   // The iframe can attach after navigation's network-idle event. Resolve it
   // lazily so the following action waits for the reloaded application.

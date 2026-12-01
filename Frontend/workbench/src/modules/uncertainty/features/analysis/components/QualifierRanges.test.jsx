@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import { render, fireEvent, screen, within, waitFor } from '@testing-library/react';
+import { act, render, fireEvent, screen, within, waitFor } from '@testing-library/react';
 import {it, expect, vi} from 'vitest';
 import UncertaintyPanel from './UncertaintyPanel';
 vi.mock('plotly.js-dist',()=>({default:{}}));
@@ -9,6 +9,32 @@ function Harness({viewMode,grouped=false}) {
  const point={id:'p',viewMode,testPointInfo:{parameter:{name:'Current',value:50,unit:'A'},qualifier:{value:200,unit:'Hz'}},associatedUutIds:['u1'],components:[],tmdeTolerances:[],specifications:{}};
  return <><UncertaintyPanel testPointData={point} sessionData={session} onSessionSave={save} uutNominal={point.testPointInfo.parameter} tmdeTolerancesData={[]} setNotification={()=>{}} onInstrumentSynced={()=>{}}/><output data-testid="state">{JSON.stringify(session)}</output></>;
 }
+
+it.each(['session', 'point'])('opens the first UUT range unit on one press and keeps its qualifier rows mounted', async viewMode => {
+ render(<Harness viewMode={viewMode} grouped />);
+ const row = document.querySelector('tr[data-range-group="uut:u1"]');
+ fireEvent.click(row.querySelector('[data-range-cell] .inline-tolerance-summary'));
+ const trigger = screen.getByRole('button', { name: 'Range unit base unit' });
+ const min = screen.getByPlaceholderText('min');
+ fireEvent.change(min, { target: { value: '12' } });
+ // A real browser performs its native focus/blur default between mousedown
+ // and click. Preventing that default keeps the trigger stable until search
+ // takes focus, even when committing the bound reflows a large instrument.
+ fireEvent.pointerDown(trigger);
+ const prevented = !fireEvent.mouseDown(trigger, { button: 0 });
+ expect(prevented).toBe(true);
+ if (!prevented) act(() => trigger.focus());
+ fireEvent.pointerUp(trigger); fireEvent.mouseUp(trigger); fireEvent.click(trigger);
+ expect(screen.getByPlaceholderText('Search units...')).toHaveFocus();
+ fireEvent.change(screen.getByPlaceholderText('Search units...'), { target: { value: 'A' } });
+ expect(within(screen.getByRole('listbox', { name: 'Range unit' })).getAllByRole('option')[0]).toHaveTextContent(/^A/);
+ fireEvent.click(within(screen.getByRole('listbox', { name: 'Range unit' })).getByRole('option', { name: 'A Current', exact: true }));
+ expect(screen.getByRole('button', { name: 'Range unit base unit' })).toHaveFocus();
+ expect(screen.getByPlaceholderText('min')).toBeInTheDocument();
+ const state = JSON.parse(screen.getByTestId('state').textContent);
+ expect(String(state.uuts[0].instrument.functions[0].ranges[0].min)).toBe('12');
+ expect(state.uuts[0].instrument.functions[0].ranges).toHaveLength(3);
+});
 
 it.each(['session', 'point'])('preserves multiline qualifier text through commit and reopening in %s', viewMode => {
  render(<Harness viewMode={viewMode} grouped/>);

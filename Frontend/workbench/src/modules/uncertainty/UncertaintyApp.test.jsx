@@ -601,14 +601,15 @@ describe("UncertaintyApp", () => {
     expect(screen.getByText("Targeted REOP w/ GB")).toBeInTheDocument();
     expect(screen.getByText("Targeted REOP w/o GB")).toBeInTheDocument();
     expect(within(menu).queryByText("Warnings", { exact: true })).not.toBeInTheDocument();
-    fireEvent.click(within(menu).getByRole('button', { name: 'Hide Point Information' }));
-    const infoOption = within(menu).getByRole('button', { name: 'Add Point Information column' });
-    expect(infoOption.closest('.filter-option-group')?.textContent).toContain('Measurement');
-    fireEvent.click(infoOption);
+    expect(within(menu).queryByRole('button', { name: /Point Information/ })).not.toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Hide Value' }));
+    const valueOption = within(menu).getByRole('button', { name: 'Add Value column' });
+    expect(valueOption.closest('.filter-option-group')?.textContent).toContain('Measurement');
+    fireEvent.click(valueOption);
     fireEvent.click(within(menu).getByRole('button', { name: 'Reset Columns' }));
     expect(within(menu).queryByRole("checkbox")).not.toBeInTheDocument();
     const displayed = () => [...menu.querySelectorAll('[data-column-key]')].map(row => row.dataset.columnKey);
-    expect(displayed()).toEqual(['section', 'uut', 'warningIcons', 'value', 'lowLimit', 'measurementUncertainty', 'tur', 'pfa', 'pfr', 'gbMult', 'gbLow', 'gbPfa', 'gbPfr', 'gbCalInt', 'noGbCalInt', 'noGbMeasRel']);
+    expect(displayed()).toEqual(['section', 'uut', 'value', 'lowLimit', 'measurementUncertainty', 'tur', 'pfa', 'pfr', 'gbMult', 'gbLow', 'gbPfa', 'gbPfr', 'gbCalInt', 'noGbCalInt', 'noGbMeasRel']);
     expect(menu.querySelector('.point-column-selected .filter-option-group-title')).toBeNull();
     fireEvent.click(within(menu).getByRole('button', { name: 'Add Comb. Uncertainty column' }));
     expect(displayed().at(-1)).toBe('standardUncertainty');
@@ -935,8 +936,7 @@ describe("UncertaintyApp", () => {
     fireEvent.click(screen.getByRole("button", { name: "Uncertainty Budget" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Uncertainty Budget" })).toHaveClass("active"));
     fireEvent.click(screen.getByRole("button", { name: `Delete ${deletedArea} measurement area` }));
-    const confirmation = await screen.findByRole("alertdialog", { name: `Delete ${deletedArea}` });
-    fireEvent.click(within(confirmation).getByRole("button", { name: "Delete", exact: true }));
+    expect(screen.queryByRole("alertdialog", { name: `Delete ${deletedArea}` })).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: `Delete ${deletedArea} measurement area` })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: returnsToOverview ? "Instrument Overview" : "Uncertainty Budget" })).toHaveClass("active");
@@ -1111,13 +1111,13 @@ describe("UncertaintyApp", () => {
     ];
 
     render(
-      <ThemeProvider>
+      <ConfirmRecordDeletesContext.Provider value={true}><ThemeProvider>
         <NotificationProvider>
           <MemoryRouter>
             <UncertaintyApp />
           </MemoryRouter>
         </NotificationProvider>
-      </ThemeProvider>,
+      </ThemeProvider></ConfirmRecordDeletesContext.Provider>,
     );
 
     const uutName = await screen.findByText("Layout UUT");
@@ -1671,22 +1671,19 @@ describe("UncertaintyApp", () => {
     }));
     fireEvent.keyDown(window, { key: "Delete" });
 
-    expect(
-      screen.getByRole("alertdialog", { name: "Remove instruments" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("alertdialog", { name: "Delete Instrument" }),
-    ).not.toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Remove instruments" })).getByTitle("Close"));
-    fireEvent.pointerDown(uutRow, { button: 0 });
-    fireEvent.mouseDown(uutRow, { button: 0 });
-    fireEvent.click(uutRow);
-    expect(uutRow).toHaveClass("selected-row");
+    await waitFor(() => expect(within(library).queryByRole("button", { name: "Select instrument Acme LIB-DELETE Library Delete Target" })).not.toBeInTheDocument());
+    expect(apiMock.delete).toHaveBeenCalledWith(expect.stringContaining("/instruments/library-delete-target/"), expect.any(Object));
+    expect(screen.queryByRole("alertdialog", { name: /Remove instruments|Delete Instrument/ })).not.toBeInTheDocument();
+    expect(apiMock.state.sessions[0].uuts).toHaveLength(1);
+    const remainingUut = screen.getAllByText(/Underlying Pressure UUT/).map(label => label.closest("tr")).find(Boolean);
+    fireEvent.pointerDown(remainingUut, { button: 0 });
+    fireEvent.mouseDown(remainingUut, { button: 0 });
+    fireEvent.click(remainingUut);
+    expect(remainingUut).toHaveClass("selected-row");
     expect(library.querySelector(".selected-row")).toBeNull();
     fireEvent.keyDown(window, { key: "Delete" });
-    expect(screen.getByRole("alertdialog", { name: "Delete Instrument" })).toBeInTheDocument();
-    expect(screen.queryByRole("alertdialog", { name: "Remove instruments" })).not.toBeInTheDocument();
-    expect(apiMock.state.instruments).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText("Underlying Pressure UUT", { exact: true })).not.toBeInTheDocument());
+    expect(screen.queryByRole("alertdialog", { name: /Remove instruments|Delete Instrument/ })).not.toBeInTheDocument();
   });
 
   test.each(["10", ""])("adds manual components with measurement value %s", async (measurementValue) => {
@@ -1789,7 +1786,8 @@ describe("UncertaintyApp", () => {
       expect(within(pointList).queryByText(category, { exact: true })).not.toBeInTheDocument();
     }
     const headers = pointList.querySelector(".sidebar-column-headers");
-    for (const label of ["Info", "Value", "PFA", "PFR", "GB Mult", "PFA no GB"]) {
+    expect(within(headers).queryByText("Info", { exact: true })).not.toBeInTheDocument();
+    for (const label of ["Value", "PFA", "PFR", "GB Mult", "PFA no GB"]) {
       expect(within(headers).getByText(label, { exact: true })).toBeInTheDocument();
     }
     fireEvent.click(screen.getByTitle("Columns"));
@@ -2262,10 +2260,13 @@ describe("UncertaintyApp", () => {
   });
 });
 
-test("deletes a standalone SharePoint session without the workbench confirmation", async () => {
+test("requires confirmation for session deletion even when record deletes are immediate", async () => {
   apiMock.state.sessions = [{ id: 120, name: "SharePoint session", measurementAreas: [], uuts: [], tmdes: [], testPoints: [], uncReq: {} }];
   render(<ConfirmRecordDeletesContext.Provider value={false}><ThemeProvider><NotificationProvider><MemoryRouter><UncertaintyApp /></MemoryRouter></NotificationProvider></ThemeProvider></ConfirmRecordDeletesContext.Provider>);
   fireEvent.click(await screen.findByTitle("Delete Session"));
+  const confirmation = await screen.findByRole("alertdialog", { name: "Delete Session" });
+  expect(apiMock.delete).not.toHaveBeenCalled();
+  fireEvent.click(within(confirmation).getByRole("button", { name: /Delete/i }));
   await waitFor(() => expect(apiMock.delete).toHaveBeenCalledWith(expect.stringContaining("/sessions/120/")));
   expect(screen.queryByRole("alertdialog", { name: "Delete Session" })).not.toBeInTheDocument();
 });
@@ -2279,7 +2280,7 @@ test("uses personal column defaults for an unconfigured session and preserves se
   await screen.findByTitle("Delete Session");
   fireEvent.click(screen.getByTitle("Columns"));
   const menu = screen.getByRole("dialog", { name: "Visible measurement point columns" });
-  expect(within(menu).getByRole("button", { name: "Add Point Information column" })).toBeInTheDocument();
+  expect(within(menu).queryByRole("button", { name: /Point Information/ })).not.toBeInTheDocument();
   expect(within(menu).getByRole("button", { name: "Hide Section" })).toBeInTheDocument();
   expect(within(menu).getByRole("button", { name: "Hide PFA" })).toBeInTheDocument();
   fireEvent.click(within(menu).getByRole("button", { name: "Reset Columns" }));

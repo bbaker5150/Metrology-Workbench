@@ -454,8 +454,7 @@ it('removes only the selected records using table selection and Delete',async()=
  expect(first).toHaveClass("selected-row");
  expect(third).toHaveClass("selected-row");
  fireEvent.keyDown(window,{key:'Delete'});
- expect(remove).not.toHaveBeenCalled();
- fireEvent.click(within(screen.getByRole('alertdialog',{name:'Remove instruments'})).getByRole('button',{name:'Remove',exact:true}));
+ expect(screen.queryByRole('alertdialog',{name:'Remove instruments'})).toBeNull();
  await waitFor(()=>expect(remove).toHaveBeenCalledTimes(2));
  expect(remove.mock.calls.map(([id])=>id)).toEqual(['A','C']);
  expect(document.querySelector('tr[data-instrument-id="B"]')).toHaveTextContent('Meter B');
@@ -465,7 +464,7 @@ it('confirms reviewer shared deletion without a password and keeps failed record
  const remove=vi.fn().mockRejectedValueOnce({response:{status:403,data:{detail:'Shared instrument deletion requires SME access.'}}});
  axios.get.mockResolvedValue({data:{canValidate:true,reviews:[]}});
  try {
- render(<Harness remove={remove}/>);
+ render(<Harness remove={remove} confirmDeletes/>);
  await screen.findByRole('button',{name:'Validated shared. Right-click to make a local copy.'});
  const select=()=>fireEvent.click(document.querySelector('tr[data-instrument-id="B"] .instrument-library-name'));
  select(); fireEvent.keyDown(window,{key:'Delete'});
@@ -487,7 +486,7 @@ it('confirms reviewer shared deletion without a password and keeps failed record
  } finally {axios.get.mockResolvedValue({data:{canValidate:false,reviews:[]}});}
 });
 
-it('keeps ordinary users from deleting shared entries while confirming private deletion clearly',async()=>{
+it('keeps ordinary users from deleting shared entries while removing private entries immediately',async()=>{
  const remove=vi.fn();render(<Harness remove={remove}/>);
  const shared=document.querySelector('tr[data-instrument-id="B"]');
  expect(shared.querySelector('.instrument-row-delete')).toBeNull();
@@ -502,10 +501,7 @@ it('keeps ordinary users from deleting shared entries while confirming private d
  if(blocked) fireEvent.click(within(blocked).getByTitle('Close'));
  fireEvent.click(document.querySelector('tr[data-instrument-id="A"] .instrument-library-name'));
  fireEvent.keyDown(window,{key:'Delete'});
- const confirm=screen.getByRole('alertdialog',{name:'Remove instruments'});
- expect(confirm).toHaveTextContent('1 instrument will be removed from your library.');
- expect(confirm).not.toHaveTextContent('for everyone');
- fireEvent.click(within(confirm).getByRole('button',{name:'Remove',exact:true}));
+ expect(screen.queryByRole('alertdialog',{name:'Remove instruments'})).toBeNull();
  await waitFor(()=>expect(remove).toHaveBeenCalledWith('A'));
  expect(document.querySelector('tr[data-instrument-id="B"]')).not.toBeNull();
 });
@@ -514,7 +510,7 @@ it.each([true,false])('explains mixed deletion and rechecks reviewer permission 
  const remove=vi.fn();
  axios.get.mockResolvedValue({data:{canValidate:true,reviews:[]}});
  try {
-   render(<Harness remove={remove}/>);
+   render(<Harness remove={remove} confirmDeletes/>);
    await screen.findByRole('button',{name:'Validated shared. Right-click to make a local copy.'});
    fireEvent.click(document.querySelector('tr[data-instrument-id="A"] .instrument-library-name'));
    fireEvent.click(document.querySelector('tr[data-instrument-id="B"] .instrument-library-name'),{ctrlKey:true});

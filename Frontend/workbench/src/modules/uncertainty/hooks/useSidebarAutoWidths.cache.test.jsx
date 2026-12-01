@@ -87,7 +87,7 @@ it('batches large-session probes and does not walk point cells for unrelated own
     const cell = screen.getByTestId('root').querySelector('[data-sidebar-column]');
     await act(async () => {
       cell.classList.add('is-cell-hovered', 'point-grouped-cell--highlighted');
-      cell.parentElement.classList.add('active', 'active-point', 'table-highlight');
+      cell.parentElement.classList.add('active', 'active-point', 'table-highlight', 'is-point-row-hovered');
       cell.parentElement.setAttribute('style', '--point-hover-left: 0px; --point-hover-right: 50px;');
       await Promise.resolve();
     });

@@ -101,7 +101,7 @@ export async function checkPointPolish({ frame, page, check, until, saved }) {
   await wheelStep(-100);
   await wheelStep(-100);
   await frame.getByRole('button', { name: 'Columns', exact: true }).click();
-  await frame.getByRole('button', { name: 'Hide Point Information', exact: true }).click();
+  await frame.getByRole('button', { name: 'Hide PFR', exact: true }).click();
   await frame.getByRole('button', { name: 'Close column settings', exact: true }).click();
   await verifyGuides('hidden column');
   await first.locator('[data-sidebar-column="pfa"]').click();

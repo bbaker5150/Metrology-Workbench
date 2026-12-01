@@ -50,6 +50,7 @@ export const formatTmdeBudgetLabel = (source, component = {}, kind, fallback = "
     const name = String(component.tmdeUncertaintySourceName || component.dynamicDefinition?.name || "Uncertainty").trim() || "Uncertainty";
     return `${name} – ${identity}`;
   }
+  if (component.isResolution || /^resolution$/i.test(String(kind || ""))) return `Resolution – ${identity}`;
   return `${identity} - ${formatErrorSourceKind(kind)}`;
 };
 

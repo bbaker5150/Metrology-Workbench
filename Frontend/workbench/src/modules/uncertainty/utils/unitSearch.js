@@ -9,10 +9,11 @@ import { getUnitSearchNames } from "./unitNames";
  * A search now produces one flat list, ordered by how well each unit answers
  * the query:
  *
- *   1. the unit itself starts with the query      in., in2, inHg, inWa, inH2O
- *   2. the unit contains the query                min, L/min, kg/min
- *   3. its function starts with the query         Inductance: H, mH, uH
- *   4. its function contains the query            Illuminance: lx, fc
+ *   1. the unit exactly matches the query         A before arcmin (′)
+ *   2. the unit itself starts with the query      in., in2, inHg, inWa, inH2O
+ *   3. the unit contains the query                min, L/min, kg/min
+ *   4. its function starts with the query         Inductance: H, mH, uH
+ *   5. its function contains the query            Illuminance: lx, fc
  *
  * Within a tier the shortest unit comes first - the shorter the label, the more
  * of it the query accounts for - and equal lengths fall back to alphabetical so
@@ -46,22 +47,24 @@ const matchStrength = (haystack, needle) => {
   return haystack.includes(needle) ? MATCH_CONTAINS : MATCH_NONE;
 };
 
-// Tier 1..4 as documented above; 0 means the option does not match at all.
+// Exact symbols must beat short display glyphs whose long unit key only starts
+// with the query (e.g. A must beat arcmin, displayed as a single prime).
 const tierFor = (option, needle) => {
+  if ([option.label, option.value].some(value => normalizeUnitSearch(value) === needle)) return 1;
   const unitStrength = Math.max(
     matchStrength(normalizeUnitSearch(option.label), needle),
     matchStrength(normalizeUnitSearch(option.value), needle),
     ...(needle.length >= 3 ? getUnitSearchNames(option.value).map(name => matchStrength(normalizeUnitSearch(name), needle)) : []),
   );
-  if (unitStrength === MATCH_STARTS) return 1;
-  if (unitStrength === MATCH_CONTAINS) return 2;
+  if (unitStrength === MATCH_STARTS) return 2;
+  if (unitStrength === MATCH_CONTAINS) return 3;
 
   const functionStrength = matchStrength(
     normalizeUnitSearch(option.functionName),
     needle,
   );
-  if (functionStrength === MATCH_STARTS) return 3;
-  if (functionStrength === MATCH_CONTAINS) return 4;
+  if (functionStrength === MATCH_STARTS) return 4;
+  if (functionStrength === MATCH_CONTAINS) return 5;
 
   return 0;
 };

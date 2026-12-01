@@ -5,6 +5,9 @@ import ReactDOM from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faCheck, faRotateLeft, } from "@fortawesome/free-solid-svg-icons";
 import { correlationKey, getCorrelation } from "../../../utils/uncertaintyMath";
+import { resolveSourceCorrelations, sourcePairCorrelation, sourcePairKey, sourceGroupPairKey } from "../../../utils/sourceCorrelations";
+const EMPTY_MATRIX = {};
+const EMPTY_GROUPS = [];
 
 /**
  * Editor for the input correlation matrix of a derived test point.
@@ -19,22 +22,28 @@ import { correlationKey, getCorrelation } from "../../../utils/uncertaintyMath";
  * Correlations are stored sparsely as { "<idA>|<idB>": rho } with sorted keys;
  * an empty map means independent inputs (RSS).
  */
-const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations = {}, onSave }) => {
+const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, correlations = EMPTY_MATRIX, sourceGroups = EMPTY_GROUPS, sourceCorrelations = EMPTY_MATRIX, onSave }) => {
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [matrix, setMatrix] = useState({});
+  const [sources, setSources] = useState({});
+  const [sourcePair, setSourcePair] = useState(null);
+  const [sourceError, setSourceError] = useState("");
 
   useEffect(() => {
     if (isOpen) {
       setMatrix({ ...(correlations || {}) });
+      setSources({ ...(sourceCorrelations || {}) });
+      setSourcePair(null);
+      setSourceError("");
       const width = 720;
       const height = 480;
       const x = typeof window !== "undefined" ? Math.max(0, (window.innerWidth - width) / 2) : 0;
       const y = typeof window !== "undefined" ? Math.max(0, (window.innerHeight - height) / 2) : 0;
       setPosition({ x, y });
     }
-  }, [isOpen, correlations]);
+  }, [isOpen, correlations, sourceCorrelations]);
 
   const handleMouseDown = (e) => {
     setIsDragging(true);
@@ -58,6 +67,15 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
 
   const setCell = (idRow, idCol, raw) => {
     const key = correlationKey(idRow, idCol);
+    // An authored aggregate coefficient takes precedence over a former source
+    // model for this pair; never silently overwrite the user's new coefficient.
+    setSources(previous => {
+      const next = { ...previous };
+      const left = sourceGroups.find(group => group.id === idRow), right = sourceGroups.find(group => group.id === idCol);
+      delete next[key];
+      if (left && right) delete next[sourceGroupPairKey(left, right)];
+      return next;
+    });
     setMatrix((prev) => {
       const next = { ...prev };
       let n = parseFloat(raw);
@@ -70,13 +88,27 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
     });
   };
 
+  let displayedMatrix = matrix;
+  let validationError = "";
+  try { displayedMatrix = resolveSourceCorrelations(sourceGroups, sources, matrix); }
+  catch (error) { validationError = error.message; }
+  const activeLeft = sourceGroups.find(group => group.id === sourcePair?.[0]);
+  const activeRight = sourceGroups.find(group => group.id === sourcePair?.[1]);
+  const activePairKey = activeLeft && activeRight ? sourceGroupPairKey(activeLeft, activeRight) : "";
+  const activeSourceMatrix = sources[activePairKey] || {};
+  const setSourceCell = (left, right, raw) => {
+    const value = raw === "" ? 0 : Number(raw);
+    setSources(previous => ({ ...previous, [activePairKey]: { ...(previous[activePairKey] || {}), [sourcePairKey(left, right)]: value } }));
+    setSourceError("");
+  };
+
   // Informational: a positive correlation on inputs whose signed contributions
   // have opposite signs (or a negative correlation on same-sign) REDUCES u_c.
   const reductionPairs = useMemo(() => {
     const out = [];
     for (let i = 0; i < components.length; i++) {
       for (let j = i + 1; j < components.length; j++) {
-        const rho = getCorrelation(matrix, components[i].id, components[j].id);
+        const rho = getCorrelation(displayedMatrix, components[i].id, components[j].id);
         if (rho === 0) continue;
         const ci = components[i].signedContribution;
         const cj = components[j].signedContribution;
@@ -86,7 +118,7 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
       }
     }
     return out;
-  }, [matrix, components]);
+  }, [displayedMatrix, components]);
 
   if (!isOpen) return null;
 
@@ -146,7 +178,25 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
         <p className="correlation-modal-hint">
           Enter the lower triangle. Zero means independent; one means fully correlated.
         </p>
-        {components.length < 2 ? (
+        {activeLeft && activeRight ? (
+          <div className="source-correlation-editor">
+            <button type="button" onClick={() => { setSourcePair(null); setSourceError(""); }}>Back to input correlations</button>
+            <h4>{activeLeft.label} ↔ {activeRight.label}</h4>
+            <p className="correlation-modal-hint">Correlate individual sources across these two inputs. Their covariance determines the input correlation; sources within each input remain independent.</p>
+            <table className="correlation-matrix-table"><thead><tr><th>Source</th><th>Source</th><th>Correlation</th></tr></thead><tbody>
+              {activeLeft.sources.flatMap(left => activeRight.sources.map(right => <tr key={sourcePairKey(left.id, right.id)}>
+                <td>{left.label}</td><td>{right.label}</td><td><GrowingNumericInput type="number" min="-1" max="1" step="0.1"
+                  aria-label={`${left.label} and ${right.label} source correlation`} style={cellInput}
+                  value={activeSourceMatrix[sourcePairKey(left.id, right.id)] ?? 0}
+                  onChange={event => setSourceCell(left.id, right.id, event.target.value)} /></td>
+              </tr>))}
+            </tbody></table>
+            <p aria-live="polite">{(() => {
+              try { return `Calculated input correlation: ${sourcePairCorrelation(activeLeft, activeRight, activeSourceMatrix).toPrecision(6)}`; }
+              catch (error) { return error.message; }
+            })()}</p>
+          </div>
+        ) : components.length < 2 ? (
           <div className="form-section-info" style={{ color: "var(--text-color-muted)" }}>
             At least two budget components are required to set correlations.
           </div>
@@ -178,7 +228,7 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
                     }
                     if (cIdx > rIdx) {
                       // Upper triangle: mirror, read-only display.
-                      const rho = getCorrelation(matrix, rowC.id, colC.id);
+                      const rho = getCorrelation(displayedMatrix, rowC.id, colC.id);
                       return (
                         <td key={colC.id} style={{ padding: "4px", textAlign: "center", color: "var(--text-color-faint, #6b7280)" }}>
                           {rho ? rho.toFixed(2) : "0.00"}
@@ -186,7 +236,9 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
                       );
                     }
                     // Lower triangle: editable.
-                    const rho = getCorrelation(matrix, rowC.id, colC.id);
+                    const rho = getCorrelation(displayedMatrix, rowC.id, colC.id);
+                    const leftSources = sourceGroups.find(group => group.id === rowC.id);
+                    const rightSources = sourceGroups.find(group => group.id === colC.id);
                     return (
                       <td key={colC.id} style={{ padding: "4px", textAlign: "center" }}>
                         <GrowingNumericInput
@@ -198,6 +250,13 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
                           onChange={(e) => setCell(rowC.id, colC.id, e.target.value)}
                           style={cellInput}
                         />
+                        {leftSources?.sources.length > 0 && rightSources?.sources.length > 0 && <button type="button"
+                          title="Edit source correlations" aria-label={`Source correlations for ${rowC.label} and ${colC.label}`}
+                          onClick={() => {
+                            const key = sourceGroupPairKey(leftSources, rightSources);
+                            setSources(previous => ({ ...previous, [key]: previous[key] || previous[correlationKey(rowC.id, colC.id)] || {} }));
+                            setSourcePair([rowC.id, colC.id]);
+                          }}>Sources</button>}
                       </td>
                     );
                   })}
@@ -207,7 +266,7 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
           </table>
         )}
 
-        {reductionPairs.length > 0 && (
+        {!sourcePair && reductionPairs.length > 0 && (
           <div className="form-section-info" style={{ marginTop: "14px", fontSize: "0.85rem", color: "var(--text-color-muted)" }}>
             Note: the correlation on {reductionPairs.join(", ")} <em>reduces</em> the combined uncertainty
             (the inputs have opposing sensitivities). This is valid but uncommon — double-check it is intended.
@@ -217,7 +276,7 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
         <div className="correlation-modal-actions">
           <button
             type="button"
-            onClick={() => onSave({})}
+            onClick={() => onSave({}, {})}
             title="Reset all correlations to zero (independent)"
             aria-label="Reset all correlations"
             className="correlation-modal-icon-button"
@@ -226,7 +285,10 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
           </button>
           <button
             type="button"
-            onClick={() => onSave(matrix)}
+            onClick={() => {
+              try { onSave(resolveSourceCorrelations(sourceGroups, sources, matrix), sources); }
+              catch (error) { setSourceError(error.message); }
+            }}
             title="Apply correlations"
             aria-label="Apply correlations"
             className="correlation-modal-icon-button is-primary"
@@ -234,6 +296,7 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = [], correlations
             <FontAwesomeIcon icon={faCheck} />
           </button>
         </div>
+        {(sourceError || validationError) && <p role="alert">{sourceError || validationError}</p>}
       </div>
     </div>,
     document.body

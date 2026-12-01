@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 
-// Embedded SharePoint deployments perform record deletes directly. The
-// workbench keeps its existing confirmation UI. Permissions and storage
-// failures remain enforced by the data provider in either deployment.
-export const ConfirmRecordDeletesContext = createContext(true);
+// Record deletes are immediate in both deployments. Session deletion retains
+// its own confirmation because it removes the complete working session.
+// Permissions and storage failures remain enforced by the data provider.
+export const ConfirmRecordDeletesContext = createContext(false);
 export const useConfirmRecordDeletes = () => useContext(ConfirmRecordDeletesContext);

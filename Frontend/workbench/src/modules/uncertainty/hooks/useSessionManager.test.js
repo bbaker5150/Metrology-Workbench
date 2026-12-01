@@ -41,6 +41,35 @@ beforeEach(() => {
 });
 
 describe("optional collection loading", () => {
+  it.each(["unit-first", "field-first"])("preserves custom units and the selected instrument field across %s writes", async order => {
+    const { result } = renderHook(() => useSessionManager({ deferOptionalCollections: true }));
+    await waitFor(() => expect(result.current.currentSessionData?.id).toBe(1));
+    const before = result.current.currentSessionData;
+    const unit = "ft/s^2*(lb/lbf)";
+    act(() => {
+      const add = () => result.current.updateSessionCustomUnits(1, [unit]);
+      const choose = () => result.current.updateSession({ ...before, tmdes: [{ id:"tmde", unit }] });
+      if (order === "unit-first") { add(); choose(); }
+      else { choose(); add(); }
+    });
+    expect(result.current.currentSessionData.customUnits).toEqual([unit]);
+    expect(result.current.currentSessionData.tmdes[0].unit).toBe(unit);
+    expect(readRecovery().saves["1"].session.customUnits).toEqual([unit]);
+    expect(readRecovery().saves["1"].session.tmdes[0].unit).toBe(unit);
+  });
+
+  it("keeps custom-unit additions scoped to their session and preserves other session fields", async () => {
+    const { result } = renderHook(() => useSessionManager({ deferOptionalCollections: true }));
+    await waitFor(() => expect(result.current.currentSessionData?.id).toBe(1));
+    act(() => result.current.setSessions([
+      {id:1,name:"First",testPoints:[],customUnits:["m/s"]},
+      {id:2,name:"Second",testPoints:[],customUnits:["V/A"]},
+    ]));
+    act(() => result.current.updateSessionCustomUnits(2, ["m^2/s", "invalid-unit", null]));
+    expect(result.current.sessions.find(session=>session.id===1).customUnits).toEqual(["m/s"]);
+    expect(result.current.sessions.find(session=>session.id===2)).toMatchObject({name:"Second",customUnits:["V/A","m^2/s"]});
+  });
+
   it("shares an identical pending write's rejection and sends a real retry", async () => {
     let rejectSave;
     axios.post.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSave = reject; }));

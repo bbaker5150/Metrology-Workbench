@@ -16,6 +16,10 @@ export function updatePointRowHover(list, ownerRow, clientY, fromMergedLabel = f
         ? previous.row : [...area.querySelectorAll('.point-grid-item')].find(containsY) || null;
     }
   }
+  // A spanning label can be owned by a different DOM row. Track the physical
+  // row explicitly so its entire surface highlights, including empty cells.
+  if (previous?.row !== row) previous?.row?.classList.remove('is-point-row-hovered');
+  if (row && !row.classList.contains('is-point-row-hovered')) row.classList.add('is-point-row-hovered');
   const anchors = row ? [...row.children].filter(cell => cell.matches('.point-grouped-cell[data-run]')) : [];
   const keys = new Set(anchors.map(cell => cell.dataset.run));
   const sameRuns = previous && keys.size === previous.keys.size && [...keys].every(key => previous.keys.has(key));
@@ -28,6 +32,6 @@ export function updatePointRowHover(list, ownerRow, clientY, fromMergedLabel = f
     ? [...list.querySelectorAll('.point-grouped-cell[data-run]')].filter(cell => keys.has(cell.dataset.run)) : []);
   previous?.cells.forEach(cell => { if (!cells.has(cell)) cell.classList.remove('is-run-hovered'); });
   cells.forEach(cell => { if (!cell.classList.contains('is-run-hovered')) cell.classList.add('is-run-hovered'); });
-  if (cells.size) hoveredRuns.set(list, { row, keys, cells });
+  if (row || cells.size) hoveredRuns.set(list, { row, keys, cells });
   else hoveredRuns.delete(list);
 }

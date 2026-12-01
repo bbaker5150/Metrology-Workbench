@@ -1,3 +1,4 @@
+import { correlationSourceGroups } from "../../utils/sourceCorrelations";
 import PointRangeSelect from "../../components/common/PointRangeSelect";
 import { inputBinding, inputSymbol } from "../../utils/budgetScope";
 import { resolveRepeatabilityComponent } from "../../utils/repeatabilityComponent";
@@ -715,7 +716,7 @@ function Analysis({
         ? `${scope.label} • N=${data.count}`
         : `N=${data.count}, Mean=${data.mean.toPrecision(5)}`,
       type: "A",
-      value_native: data.stdDev,
+      value_native: data.standardUncertainty ?? data.stdDev,
       unit_native: data.unit,
       dof: data.dof,
       distribution: "Normal (Std. Unc.)",
@@ -736,8 +737,8 @@ function Analysis({
     setRepeatabilityModalOpen(false);
   };
 
-  const handleSaveCorrelations = (nextCorrelations) => {
-    onDataSave({ inputCorrelations: nextCorrelations || {} });
+  const handleSaveCorrelations = (nextCorrelations, sourceCorrelations = {}) => {
+    onDataSave({ inputCorrelations: nextCorrelations || {}, sourceCorrelations });
     setCorrelationModalOpen(false);
   };
 
@@ -967,6 +968,8 @@ function Analysis({
         onClose={() => setCorrelationModalOpen(false)}
         components={correlationComponents}
         correlations={testPointData.inputCorrelations || {}}
+        sourceCorrelations={testPointData.sourceCorrelations || {}}
+        sourceGroups={correlationSourceGroups(calcResults?.calculatedBudgetGroups)}
         onSave={handleSaveCorrelations}
       />
 

@@ -113,7 +113,7 @@ export function resolvePointBudgetComponents(point, sessionData, instruments = [
           ranges[0]));
         if (!selectedRange) return unresolvedComponent(component, "The linked TMDE range is missing. Select an error source range.");
         const referencePoint = getReferencePoint(component);
-        const resolutionLinked =
+        const resolutionLinked = component.isResolution ||
           String(component.tmdeBudgetComponentKind || "").toLowerCase() ===
           "resolution";
         const selectedSource = resolutionLinked
@@ -144,7 +144,12 @@ export function resolvePointBudgetComponents(point, sessionData, instruments = [
           component.tmdeUncertaintyOverride ? { ...selectedSource, tmdeUncertaintyOverrides: { [component.tmdeUncertaintySourceId]: component.tmdeUncertaintyOverride } } : selectedSource,
           referencePoint,
         );
-        const replacement = component.tmdeUncertaintySourceId
+        // Resolution is a source kind, independent of its display label. The
+        // label is now "Resolution – Instrument" and must not drive matching.
+        const replacement = resolutionLinked
+          ? resolved.find(candidate => candidate.isResolution && (!component.tmdeUncertaintySourceId ||
+            (candidate.tmdeUncertaintySourceId || "primary") === component.tmdeUncertaintySourceId))
+          : component.tmdeUncertaintySourceId
           ? (resolved.find(candidate => candidate.tmdeUncertaintySourceId === component.tmdeUncertaintySourceId && candidate.tmdeUncertaintyComponentKind === component.tmdeUncertaintyComponentKind)
             || resolved.find(candidate => candidate.tmdeUncertaintySourceId === component.tmdeUncertaintySourceId)
             || (component.tmdeUncertaintySourceId === "primary" ? resolved.find(candidate => !candidate.tmdeUncertaintySourceId && !candidate.isResolution && !candidate.isManual) : null))
@@ -155,7 +160,7 @@ export function resolvePointBudgetComponents(point, sessionData, instruments = [
         ) || (/^(Accuracy|Tolerance|Error Limit|TMDE Error|dB.*)$/i.test(component.tmdeBudgetComponentKind || "")
           ? resolved.find(candidate => !candidate.isResolution && !candidate.isManual)
           : null);
-        if (!replacement) return component.tmdeBudgetComponentKind === "Resolution" ? null : unresolvedComponent({
+        if (!replacement) return resolutionLinked ? null : unresolvedComponent({
           ...component, toleranceLimit_native: null, authoredTolerance: null,
           unit_native: selectedRange.unit || "",
         }, "Set an error limit for the selected TMDE range.");
@@ -177,6 +182,7 @@ export function resolvePointBudgetComponents(point, sessionData, instruments = [
           tmdeUncertaintySourceId: replacement.tmdeUncertaintySourceId || component.tmdeUncertaintySourceId,
           tmdeUncertaintyComponentKind: replacement.tmdeUncertaintyComponentKind || component.tmdeUncertaintyComponentKind,
           tmdeUncertaintySourceName: replacement.tmdeUncertaintySourceName,
+          isResolution: Boolean(replacement.isResolution),
           name,
           sourceDisplayName: name,
           pendingReason: replacement.pendingReason || null,

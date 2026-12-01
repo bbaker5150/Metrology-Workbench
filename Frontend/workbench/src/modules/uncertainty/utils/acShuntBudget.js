@@ -86,7 +86,7 @@ export function buildAcShuntBudget(snapshot, { instruments = [] } = {}) {
     }
     if (y5020) {
       const id = uuid();
-      components.push({ id, componentId: id, name: 'Fluke 5790B - Resolution', type: 'B', dof: Infinity,
+      components.push({ id, componentId: id, name: 'Resolution – Fluke 5790B', type: 'B', dof: Infinity,
         isCore: true, isBudgetInstance: true, isResolution: true, quantity: 1,
         sourceTmdeId: reader?.id, tmdeBudgetSourceId: reader?.id, tmdeBudgetComponentKind: 'Resolution',
         y5020Resolution: point.readerResolution || { cases: [] },

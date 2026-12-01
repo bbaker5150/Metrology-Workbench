@@ -18,6 +18,7 @@ import "./InstrumentLibraryModal.css";
 import InstrumentSpecificationsButton from "./InstrumentSpecificationsButton";
 import InstrumentLibraryColumnFilter, { compareLibraryRows, matchesLibraryFilters } from "./InstrumentLibraryColumnFilter";
 import { claimWorkspaceSelection, WORKSPACE_SELECTION_EVENT } from "../../../utils/workspaceSelection";
+import { useConfirmRecordDeletes } from "../../../contexts/RecordDeletePolicy";
 
 const libraryEntries = instruments => instruments.filter(item => item.scope !== "session");
 const rowFor = instrument => ({ id: instrument.id, name: instrument.description || "", nickname: instrument.nickname || "", instrument,
@@ -46,6 +47,7 @@ function useLibraryBrowseState() {
 // The library is an adapter around the actual overview instrument table. Range
 // rendering, editors, selection, clipboard and creation all stay in that table.
 export default function InstrumentLibraryModal({ isOpen, onClose, instruments = emptyInstruments, onSaveToLibrary, onDelete, onInstrumentSynced, flushLibraryRef, libraryDraftRows, onChangeDrafts, loadError = "", onRefresh, zoom = 1 }) {
+  const confirmRecordDeletes = useConfirmRecordDeletes();
   const [reviewState, setReviewState] = useState({ canValidate: false, reviews: [] });
   const [inboxOpen, setInboxOpen] = useState(false);
   const [reviewAttempt, setReviewAttempt] = useState(0);
@@ -328,6 +330,7 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
         finally { removing.current = false; }
       });
     };
+    if (!confirmRecordDeletes) return perform();
     const sharedMessage = sharedCount ? `${sharedCount} shared instrument${sharedCount === 1 ? "" : "s"} will be removed from the shared library for everyone.` : "";
     const privateMessage = privateCount ? `${privateCount} instrument${privateCount === 1 ? "" : "s"} will be removed from your library.` : "";
     setNotification({ title: "Remove instruments", message: [sharedMessage, privateMessage, "Continue?"].filter(Boolean).join(" "),

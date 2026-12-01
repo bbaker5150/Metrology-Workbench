@@ -51,7 +51,7 @@ test('retains column hover when crossing rows without rescanning or repainting t
   query.mockRestore();
 });
 
-test('Info hover highlights the whole column while diagnostic content stays with its point', () => {
+test('diagnostic hover highlights Value while each point retains its own information', () => {
   const select = vi.fn();
   const points = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
   const diagnostics = [[{ category: 'input', message: 'Set the measurement value.' }],
@@ -60,10 +60,10 @@ test('Info hover highlights the whole column while diagnostic content stays with
     {points.map((point, index) => <SidebarPointItem key={point.id}
       point={point} diagnostics={diagnostics[index]} visibleColumns={{ warningIcons: true }} onSelect={select} onSave={vi.fn()} />)}
   </div>);
-  const cells = container.querySelectorAll('.point-information');
+  const cells = container.querySelectorAll('[data-sidebar-column="value"]');
   const input = within(cells[0]).getByRole('button', { name: 'Missing inputs: Set the measurement value.' });
   const warning = within(cells[1]).getByRole('button', { name: 'Calculation warning: Range mismatch.' });
-  expect(within(cells[2]).queryByRole('button')).toBeNull();
+  expect(cells[2].querySelector('.point-information')).toBeEmptyDOMElement();
   fireEvent.mouseOver(input);
   cells.forEach(cell => expect(cell).toHaveClass('is-cell-hovered'));
   fireEvent.mouseOut(input, { relatedTarget: cells[1] });
@@ -80,13 +80,13 @@ test('Info hover highlights the whole column while diagnostic content stays with
 test("column hover reaches the outer row edges and meets at the gap midpoint under zoom", () => {
   const { container } = render(<div className="sidebar-points-scroll-wrapper">
     <SidebarPointItem point={{ id: "a", testPointInfo: { parameter: { value: 1, unit: "V" } } }}
-      visibleColumns={{ value: true, warningIcons: true }} columnOrder={["value", "warningIcons"]}
+      visibleColumns={{ value: true, pfa: true }} columnOrder={["value", "pfa"]}
       onSelect={vi.fn()} onSave={vi.fn()} />
   </div>);
   const list = container.firstChild;
   const row = list.firstChild;
   const value = row.querySelector('[data-sidebar-column="value"]');
-  const info = row.querySelector('[data-sidebar-column="warningIcons"]');
+  const info = row.querySelector('[data-sidebar-column="pfa"]');
   row.style.columnGap = "4px";
   Object.defineProperty(row, "offsetWidth", { value: 146 });
   // At 50% zoom the 80px and 40px tracks occupy 40px and 20px on screen.
@@ -114,7 +114,7 @@ test('hover covers row padding, gaps and every merged UUT member in visual colum
     {['a', 'b', 'c'].map((id, index) => <SidebarPointItem key={id}
       point={{ id, testPointInfo: { parameter: { value: 1, unit: 'V' } } }}
       uutName="Shared UUT" cellGroups={{ uut: { span: 3, isStart: index === 0, isEnd: index === 2, pointIds: ['a', 'b', 'c'] } }}
-      visibleColumns={{ uut: true, value: true, warningIcons: true }} columnOrder={['value', 'uut', 'warningIcons']}
+      visibleColumns={{ uut: true, value: true, pfa: true }} columnOrder={['value', 'uut', 'pfa']}
       onSelect={vi.fn()} onSave={save} />)}
   </div>);
   const list = container.firstChild;
@@ -124,7 +124,7 @@ test('hover covers row padding, gaps and every merged UUT member in visual colum
     row.style.columnGap = '4px';
     Object.defineProperty(row, 'offsetWidth', { value: 246 });
     row.getBoundingClientRect = () => bounds(10, 133, 100 + index * 20, 20);
-    const rects = { value: [15.5, 55.5], uut: [57.5, 107.5], warningIcons: [109.5, 127.5] };
+    const rects = { value: [15.5, 55.5], uut: [57.5, 107.5], pfa: [109.5, 127.5] };
     for (const cell of row.children) {
       const rect = rects[cell.dataset.sidebarColumn];
       if (rect) cell.getBoundingClientRect = () => bounds(...rect, 106 + index * 20);
@@ -146,8 +146,8 @@ test('hover covers row padding, gaps and every merged UUT member in visual colum
   expectColumn('uut');
   expect(rows[2].querySelector('[data-sidebar-column="uut"]')).toHaveClass('point-grouped-cell--continuation', 'is-cell-hovered');
   fireEvent.mouseMove(rows[2], { clientX: 132, clientY: 159 });
-  expectColumn('warningIcons');
-  expect(rows[2].querySelector('[data-sidebar-column="warningIcons"]')).toHaveClass('is-cell-hovered');
+  expectColumn('pfa');
+  expect(rows[2].querySelector('[data-sidebar-column="pfa"]')).toHaveClass('is-cell-hovered');
   fireEvent.mouseOut(rows[2], { relatedTarget: document.body });
   expect(list.querySelector('.is-cell-hovered')).toBeNull();
   expect(list.querySelector('.is-run-hovered')).toBeNull();
@@ -156,20 +156,20 @@ test('hover covers row padding, gaps and every merged UUT member in visual colum
 
 test('hover prioritizes sticky Value without stealing the exposed part of a scrolled UUT track', () => {
   const { container } = render(<div className="sidebar-points-scroll-wrapper">
-    <SidebarPointItem point={{ id: 'a' }} visibleColumns={{ uut: true, value: true, warningIcons: true }}
-      columnOrder={['value', 'uut', 'warningIcons']} onSelect={vi.fn()} onSave={vi.fn()} />
+    <SidebarPointItem point={{ id: 'a' }} visibleColumns={{ uut: true, value: true, pfa: true }}
+      columnOrder={['value', 'uut', 'pfa']} onSelect={vi.fn()} onSave={vi.fn()} />
   </div>);
   const list = container.firstChild, row = list.firstChild;
   const bounds = (left, right) => ({ left, right, width: right - left, top: 100, bottom: 120, height: 20 });
   Object.defineProperty(row, 'offsetWidth', { value: 270 });
   row.getBoundingClientRect = () => bounds(-20, 250);
-  const rects = { uut: [-20, 180], value: [0, 80], warningIcons: [184, 250] };
+  const rects = { uut: [-20, 180], value: [0, 80], pfa: [184, 250] };
   for (const cell of row.children) {
     const rect = rects[cell.dataset.sidebarColumn];
     if (rect) cell.getBoundingClientRect = () => bounds(...rect);
     if (cell.dataset.sidebarColumn === 'value') cell.style.position = 'sticky';
   }
-  for (const [x, expected] of [[40, 'value'], [110, 'uut'], [150, 'uut'], [181, 'uut'], [183, 'warningIcons']]) {
+  for (const [x, expected] of [[40, 'value'], [110, 'uut'], [150, 'uut'], [181, 'uut'], [183, 'pfa']]) {
     fireEvent.mouseMove(row, { clientX: x, clientY: 101 });
     expect(list.querySelector('.is-cell-hovered')?.dataset.sidebarColumn).toBe(expected);
   }
@@ -192,12 +192,15 @@ describe("measurement-point value editing", () => {
     const session = { testPoints: [{ testPointInfo: { acShuntSource: { sessionId: 1 } } }] };
     const defaults = { columns: { section: true, qualifier: false, value: false, warningIcons: true }, order: ['qualifier','section','value'] };
     const imported = getSessionPointColumns(session, defaults);
-    expect(imported.columns).toMatchObject({ section:false, qualifier:true, value:true, warningIcons:false });
+    expect(imported.columns).toMatchObject({ section:false, qualifier:true, value:true });
+    expect(imported.columns).not.toHaveProperty('warningIcons');
     expect(imported.order[imported.order.indexOf('value') + 1]).toBe('qualifier');
-    expect(getSessionPointColumns({}, defaults).columns).toMatchObject(defaults.columns);
+    expect(getSessionPointColumns({}, defaults).columns).toMatchObject({section:true,qualifier:false,value:true});
     const reopened = getSessionPointColumns(session, defaults, { sidebarColumns: { section:true, qualifier:false, warningIcons:true }, sidebarColumnOrder: defaults.order });
-    expect(reopened.columns).toMatchObject({section:true,qualifier:false,warningIcons:true});
+    expect(reopened.columns).toMatchObject({section:true,qualifier:false,value:true});
+    expect(reopened.order).not.toContain('warningIcons');
     expect(reopened.order.slice(0,3)).toEqual(defaults.order);
+    expect(getSessionPointColumns({}, defaults, {sidebarColumns: {value: false}}).columns.value).toBe(false);
   });
   test('displays frequency units and retains numeric editing and matching bounds', () => {
     const saved = vi.fn();
@@ -398,19 +401,21 @@ describe("measurement-point value editing", () => {
     const warning = screen.getByRole("button", { name: /Missing inputs/ });
     expect(warning.closest(".point-information")).not.toBeNull();
     expect(screen.getByRole("button", { name: /Information:/ })).toBeInTheDocument();
-    expect(warning.closest(".point-information")).toHaveAttribute("data-sidebar-column", "warningIcons");
+    expect(warning.closest("[data-sidebar-column]")).toHaveAttribute("data-sidebar-column", "value");
     expect(warning).toHaveAttribute("title", "Missing inputs\n\nNo error sources in this budget.\n\nEnter the input Current nominal.");
     expect(container.textContent).not.toContain("87.123");
     fireEvent.click(warning);
     expect(onSelect).toHaveBeenCalledOnce();
   });
 
-  test("reserves the indicator space for points without warnings and removes it with the filter", () => {
+  test("reserves aligned indicator space inside Value and hides it only with Value", () => {
     const props = { point: { id: "plain", testPointInfo: { parameter: { value: 5, unit: "V" } } }, diagnostics: [], onSave: vi.fn(), onSelect: vi.fn() };
     const { container, rerender } = render(<SidebarPointItem {...props} visibleColumns={{ warningIcons: true, value: true }} />);
-    expect(container.querySelector(".point-information")).toHaveAttribute("data-sidebar-column", "warningIcons");
+    expect(container.querySelector(".point-information").parentElement).toHaveAttribute("data-sidebar-column", "value");
     expect(container.querySelector(".point-diagnostics")).toBeEmptyDOMElement();
     rerender(<SidebarPointItem {...props} visibleColumns={{ value: true, warningIcons: false }} />);
+    expect(container.querySelector(".point-diagnostics")).toBeEmptyDOMElement();
+    rerender(<SidebarPointItem {...props} visibleColumns={{ value: false }} />);
     expect(container.querySelector(".point-diagnostics")).toBeNull();
   });
 
@@ -541,8 +546,8 @@ describe("measurement-point value editing", () => {
       expect(cell).not.toHaveClass('point-grouped-cell');
       expect(cell).toBeEmptyDOMElement();
     });
-    expect(cells[0].parentElement).not.toHaveClass('active');
-    expect(cells[1].parentElement).toHaveClass('active');
+    expect(cells[0].closest('.point-grid-item')).not.toHaveClass('active');
+    expect(cells[1].closest('.point-grid-item')).toHaveClass('active');
   });
 
   const renderGroupedUutRow = (props) =>
@@ -1354,7 +1359,7 @@ describe("measurement-point Risk 8 metric interactions", () => {
 
     rerender(<SidebarPointItem {...common} riskRequirements={{ reqPFA: 1, neededTUR: 4 }} />);
     expect(screen.getByTitle("1.5")).toHaveStyle({ "--metric-status-color": "var(--status-bad)" });
-    expect(screen.getByTitle("1.6")).toHaveStyle({ "--metric-status-color": "var(--status-bad)" });
+    expect(screen.getByTitle("1.6")).toHaveStyle({ "--metric-status-color": "var(--status-good)" });
     expect(screen.getByTitle("3")).toHaveStyle({ "--metric-status-color": "var(--status-bad)" });
     expect(screen.getByTitle("3.1")).toHaveStyle({ "--metric-status-color": "var(--status-bad)" });
   });

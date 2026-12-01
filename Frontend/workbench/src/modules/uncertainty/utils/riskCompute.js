@@ -1,3 +1,4 @@
+import { buildCorrelationSourceGroups, resolveSourceCorrelations } from "./sourceCorrelations";
 import { inputSymbol } from "./budgetScope";
 import { toleranceUnitMismatch } from "./incompleteBudget";
 import { sessionForPoint } from "./pointRequirements";
@@ -203,7 +204,10 @@ export function computeUncertaintyForPoint(point, sessionData) {
       // manual components), combined with the optional correlation matrix. Must
       // stay identical to useUncertaintyCalculation so sidebar metrics match the
       // open point.
-      const inputCorrelations = point.inputCorrelations || {};
+      const inputCorrelations = Object.keys(point.sourceCorrelations || {}).length ? resolveSourceCorrelations(
+        buildCorrelationSourceGroups(derivedBreakdown, tmdeTolerancesData, manualComponents, point.variableMappings),
+        point.sourceCorrelations || {}, point.inputCorrelations || {},
+      ) : point.inputCorrelations || {};
       const signedContribsBase = [];
       const additionalSignedContribsBase = [];
       derivedBreakdown.forEach((item) => {

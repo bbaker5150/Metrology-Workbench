@@ -150,7 +150,7 @@ export async function checkWorkspacePolish({ frame, page, saved, until, check })
   check('all measurement column headers are centered', await frame.locator('.sidebar-column-header-cell > .sidebar-sort-header').evaluateAll(nodes => nodes.every(node => getComputedStyle(node).textAlign === 'center' && getComputedStyle(node).justifyContent === 'center')));
   check('point data alignment follows its content type', await point.evaluate(row => [...row.querySelectorAll(':scope > [data-sidebar-column]')].every(cell => {
     const key = cell.dataset.sidebarColumn, css = getComputedStyle(cell);
-    return css.textAlign === (key === 'warningIcons' ? 'right' : ['section', 'uut'].includes(key) ? 'left' : 'center');
+    return css.textAlign === (['section', 'uut'].includes(key) ? 'left' : 'center');
   })));
   await frame.locator('[data-point-id="direct-polish"] [data-sidebar-column="value"] .point-value-number').click();
   await frame.locator('[data-point-id="direct-polish"] .point-value-input-slot input').press('Enter');

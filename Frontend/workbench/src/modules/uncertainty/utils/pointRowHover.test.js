@@ -28,12 +28,16 @@ function fixture() {
 it('highlights all merged cells belonging to the child row and changes groups independently', () => {
   const { list, rows, highlighted } = fixture();
   updatePointRowHover(list, rows[1]);
+  expect(rows[1]).toHaveClass('is-point-row-hovered');
   expect(highlighted()).toEqual([['uut:first', 'section:a'], ['uut:first', 'section:a'], ['uut:first'], ['uut:first'], ['uut:first'], [], []]);
   updatePointRowHover(list, rows[3]);
+  expect(rows[1]).not.toHaveClass('is-point-row-hovered');
+  expect(rows[3]).toHaveClass('is-point-row-hovered');
   expect(highlighted()).toEqual([['uut:first'], ['uut:first'], ['uut:first', 'section:b'], ['uut:first', 'section:b'], ['uut:first', 'section:b'], [], []]);
   updatePointRowHover(list, rows[6]);
   expect(highlighted()).toEqual([[], [], [], [], [], ['uut:second', 'section:c'], ['uut:second', 'section:c']]);
   updatePointRowHover(list, null);
+  expect(list.querySelector('.is-point-row-hovered')).toBeNull();
   expect(highlighted()).toEqual([[], [], [], [], [], [], []]);
 });
 
@@ -41,8 +45,11 @@ it('uses the physical row under a spanning label instead of its first-row DOM ow
   const { list, rows, highlighted } = fixture();
   updatePointRowHover(list, rows[0]);
   updatePointRowHover(list, rows[0], 95, true);
+  expect(rows[0]).not.toHaveClass('is-point-row-hovered');
+  expect(rows[2]).toHaveClass('is-point-row-hovered');
   expect(highlighted()).toEqual([['uut:first'], ['uut:first'], ['uut:first', 'section:b'], ['uut:first', 'section:b'], ['uut:first', 'section:b'], [], []]);
   updatePointRowHover(list, rows[0], 300, true);
+  expect(list.querySelector('.is-point-row-hovered')).toBeNull();
   expect(highlighted()).toEqual([[], [], [], [], [], [], []]);
 });
 

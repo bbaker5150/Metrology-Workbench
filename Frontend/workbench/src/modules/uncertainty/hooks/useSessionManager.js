@@ -10,6 +10,7 @@ import { UNCERTAINTY_API } from "../constants/constants";
 import { getDeviceKey, instrumentRequestConfig } from "../utils/deviceKey";
 import { reconcileImportedInstruments } from "../utils/importedInstrumentLibrary";
 import { instrumentForRole } from "../utils/acShuntInstrumentRole";
+import { parseCompoundUnit } from "../utils/uncertaintyMath";
 import { buildValidatedSnapshot, diffFromSnapshot } from "../utils/instrumentSync";
 import { formatInstrumentSyncError } from "../utils/instrumentSyncError";
 import { syncInstrumentBudgetComponents } from "../utils/instrumentBudgetComponents";
@@ -1075,6 +1076,15 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
       const previousSession = sessionsRef.current.find(
         (session) => session.id === updatedSession.id,
       );
+      // Creating a custom unit and selecting it can save twice in the same
+      // event. The second instrument save may carry the pre-dialog session;
+      // preserve this add-only list from the latest matching session.
+      if (previousSession?.customUnits != null || updatedSession.customUnits != null) {
+        updatedSession = { ...updatedSession, customUnits: [...new Set([
+          ...(Array.isArray(previousSession?.customUnits) ? previousSession.customUnits : []),
+          ...(Array.isArray(updatedSession.customUnits) ? updatedSession.customUnits : []),
+        ].filter(unit => typeof unit === "string" && parseCompoundUnit(unit)).map(unit => unit.trim()))] };
+      }
       updatedSession = inheritMissingPointUnits(migrateMeasurementAreas(updatedSession), previousSession);
       updatedSession = syncPointTolerances(updatedSession, previousSession);
       updatedSession = trackInstrumentOnboarding(updatedSession, previousSession);
@@ -1121,6 +1131,11 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
       replaceSessions,
     ],
   );
+
+  const updateSessionCustomUnits = useCallback((sessionId, units) => {
+    const latestSession = sessionsRef.current.find(session => session.id === sessionId);
+    if (latestSession) updateSession({ ...latestSession, customUnits: units });
+  }, [updateSession]);
 
   const applyHistory = useCallback((from, to) => {
     const undoEntry = from.current.pop();
@@ -1665,6 +1680,7 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
     addSession,
     deleteSession,
     updateSession,
+    updateSessionCustomUnits,
     updateSessionNotes,
     undoLastSessionChange,
     redoLastSessionChange,

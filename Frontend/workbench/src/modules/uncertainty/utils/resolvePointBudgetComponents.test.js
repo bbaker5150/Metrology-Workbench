@@ -43,6 +43,26 @@ it('refreshes a manual TMDE after switching to a table, including transfer budge
   expect(manual.name).toBe('TMDE - TMDE Error');
 });
 
+it("matches secondary resolution by metadata even when its display name changes", () => {
+  const { point, session } = makeFixture("direct");
+  const tolerance = session.tmdes[0].instrument.functions[0].ranges[0].tolerances;
+  const secondary = { id: "secondary", name: "Secondary source", kind: "parametric", tolerance: {
+    resolution: .2, resolutionUnit: "V", resolutionDistribution: "3.464", includeResolutionInBudget: true,
+  } };
+  tolerance.tmdeSecondaryUncertainties = [secondary];
+  point.components = [{ ...point.components[1], tmdeUncertaintySourceId: "secondary", tmdeUncertaintyComponentKind: "Resolution" }];
+  let resolved = resolvePointBudgetComponents(point, session);
+  expect(resolved).toHaveLength(1);
+  expect(resolved[0]).toMatchObject({ isResolution: true, tmdeUncertaintyComponentKind: "Resolution", name: "Secondary source – TMDE" });
+  expect(resolved[0].value_native).toBeCloseTo(.2 / Math.sqrt(12), 10);
+  point.components = resolved;
+  secondary.name = "Renamed source";
+  secondary.tolerance.resolution = .4;
+  resolved = resolvePointBudgetComponents(point, session);
+  expect(resolved[0].name).toBe("Renamed source – TMDE");
+  expect(resolved[0].value_native).toBeCloseTo(.4 / Math.sqrt(12), 10);
+});
+
 it("refreshes secondary uncertainties by source id across renames, type changes and removal", () => {
   const { point, session } = makeFixture("derived");
   const tolerance = session.tmdes[0].instrument.functions[0].ranges[0].tolerances;
@@ -92,6 +112,7 @@ describe.each(["direct","derived"])("live instrument components (%s)", measureme
   it("refreshes existing accuracy and resolution rows, including legacy aliases, units and distribution", () => {
     const {point,session} = makeFixture(measurementType);
     const initial=resolvePointBudgetComponents(point,session);
+    expect(initial[1]).toMatchObject({name: "Resolution – TMDE", isResolution: true});
     const initialTur=computePointRiskMetrics(point,session).tur;
     const master=session.tmdes[0];
     const tolerance=master.instrument.functions[0].ranges[0].tolerances;

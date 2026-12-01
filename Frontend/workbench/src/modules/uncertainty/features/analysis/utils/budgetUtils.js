@@ -199,7 +199,7 @@ export const getBudgetComponentsFromTolerance = (
       referenceMeasurementPoint, [], scopeContext,
     );
     return (components.length ? components : [unresolvedComponent(emptySource, "Define this secondary uncertainty.")]).map(component => ({ ...component, tmdeUncertaintySourceId: source.id, tmdeUncertaintySourceName: source.name,
-      tmdeUncertaintyComponentKind: component.name.split(" - ").at(-1),
+      tmdeUncertaintyComponentKind: component.isResolution ? "Resolution" : component.name.split(" - ").at(-1),
     }));
   }).map(component => ({ ...component, name: formatTmdeBudgetLabel(toleranceObject, component) }));
 
@@ -504,7 +504,7 @@ export const getBudgetComponentsFromTolerance = (
 
       budgetComponents.push({
         id: `${prefix}_resolution${toleranceObject.id ? `_${toleranceObject.id}` : ""}`,
-        name: `${prefix} - Resolution`,
+        name: `Resolution – ${prefix}`,
         type: "B",
         value: finalValuePPM,
         isBaseUnitValue,

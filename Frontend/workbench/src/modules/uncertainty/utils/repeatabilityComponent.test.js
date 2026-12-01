@@ -25,3 +25,14 @@ it("resolves repeatability against its derived input, independently of the outpu
     testPointInfo: { parameter: { value: 2, unit: "A" } }, components: [{ ...component, variableSymbol: "x" }] };
   expect(resolvePointBudgetComponents(point, {})[0]).toMatchObject({ value: 20000, pendingReason: null });
 });
+
+it("recomputes the averaged uncertainty across unit changes without dividing it twice", () => {
+  const averaged = { ...component, savedInputs: { ...component.savedInputs,
+    samplesPerObservation: 4, standardUncertainty: .1 } };
+  const result = resolveRepeatabilityComponent(averaged, { value: 10, unit: "V" });
+  expect(result).toMatchObject({ value: 10000, value_native: .1, pendingReason: null });
+  expect(resolveRepeatabilityComponent(result, { value: 10000, unit: "mV" }))
+    .toMatchObject({ value: 10000, value_native: .1, pendingReason: null });
+  expect(result.savedInputs.stdDev).toBe(.2);
+  expect(result.savedInputs.dof).toBe(2);
+});

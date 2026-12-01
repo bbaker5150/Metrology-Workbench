@@ -2,7 +2,7 @@ import { alignEmptyHintArrows } from "../utils/alignEmptyHintArrows";
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-const PAINT_CLASSES = new Set(['is-cell-hovered', 'active', 'active-point', 'table-highlight', 'point-grouped-cell--highlighted']);
+const PAINT_CLASSES = new Set(['is-cell-hovered', 'is-point-row-hovered', 'is-run-hovered', 'active', 'active-point', 'table-highlight', 'point-grouped-cell--highlighted']);
 const widthClasses = value => (value || '').split(/\s+/).filter(name => name && !PAINT_CLASSES.has(name)).sort().join(' ');
 const widthStyles = value => (value || '').split(';').map(rule => rule.trim())
   .filter(rule => rule && !rule.startsWith('--point-hover-')).sort().join(';');
@@ -110,8 +110,9 @@ export default function useSidebarAutoWidths(rootRef) {
             copy.style.width = `${Math.max(1, source.value.length)}ch`;
             copy.value = source.value;
           }
-          if (source.matches(".point-unit-control .inline-unit-combobox")) {
-            // Shared picker buttons have authored widths beyond their text width.
+          if (source.matches(".point-unit-control .inline-unit-combobox, .point-information")) {
+            // Keep the picker width and reserved diagnostics track even when
+            // this point has no icons. Otherwise Value's auto-fit clips them.
             copy.style.width = style.width;
             copy.style.minWidth = style.width;
           }

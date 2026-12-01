@@ -11,7 +11,7 @@ it('puts secondary uncertainty names first without rewriting authored names or p
   }
   expect(formatTmdeBudgetLabel(source, { tmdeUncertaintySourceName: 'Legacy source' })).toBe(`Legacy source – ${identity}`);
   expect(formatTmdeBudgetLabel(source, { tmdeUncertaintySourceId: 'primary' }, 'Accuracy')).toBe(`${identity} - TMDE Error`);
-  expect(formatTmdeBudgetLabel(source, { isResolution: true }, 'Resolution')).toBe(`${identity} - Resolution`);
+  expect(formatTmdeBudgetLabel(source, { isResolution: true }, 'Resolution')).toBe(`Resolution – ${identity}`);
   expect(formatTmdeBudgetLabel(source, {}, 'Set tolerance')).toBe(`${identity} - Set error limit`);
 });
 it('identifies a single instrument with its displayed identity and a batch by count', () => {

@@ -57,6 +57,13 @@ const labelsFor = (query) =>
   rankUnitOptions(groups, query).map((option) => option.label);
 
 describe("unit search ranking", () => {
+  test("puts an exact ampere symbol before angle keys displayed with shorter glyphs", () => {
+    const ranked = rankUnitOptions([
+      { label: "Angle", options: [{ value: "arcmin", label: "′" }, { value: "arcsec", label: "″" }] },
+      { label: "Current", options: [{ value: "A", label: "A" }] },
+    ], "A");
+    expect(ranked[0]).toMatchObject({ value: "A", functionName: "Current" });
+  });
   test("ranks a query the way the tasking spells it out", () => {
     // Units starting with "in" (by length), then units containing "in",
     // then units of functions starting with "in", then functions containing it.

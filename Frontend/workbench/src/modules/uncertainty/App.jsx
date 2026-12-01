@@ -42,6 +42,7 @@ import { formatPointLimit, pointDisplayResolution } from "./utils/pointLimitDisp
 import PointColumnMenu from "./components/common/PointColumnMenu";
 import { computePointTmdeLimits } from "./utils/pointTmdeLimits";
 import { useConfirmRecordDeletes } from "./contexts/RecordDeletePolicy";
+import { SessionUnitsProvider } from "./context/SessionUnitsContext";
 import { faCircleInfo, faPenToSquare, faRotate } from "@fortawesome/free-solid-svg-icons";
 import { getMeasurementAreaUnits } from "./utils/pointUnits";
 import { useWorkbenchIssues } from "../../shared/WorkbenchIssuesContext";
@@ -370,7 +371,7 @@ const getFunctionPointSettings = (sessionData, functionId) => {
 
 // Matches the DOM order of the fixed cells in SidebarPointItem.
 const SIDEBAR_ROW_COLUMNS = [
-  "warningIcons", "uut", "section", "value", "qualifier", "tolerance",
+  "uut", "section", "value", "qualifier", "tolerance",
   "lowLimit", "highLimit", "standardUncertainty", "measurementUncertainty",
   "tmdeLow", "tmdeHigh", "uutBias", "tmdeBias", "tur", "tar",
   "observedReop", "pfa", "pfr", "maxReop", "trueReop",
@@ -380,7 +381,7 @@ const SIDEBAR_ROW_COLUMNS = [
 ];
 
 const INITIAL_SIDEBAR_COLUMNS = [
-  "section", "uut", "warningIcons", "value", "lowLimit", "highLimit",
+  "section", "uut", "value", "lowLimit", "highLimit",
   "measurementUncertainty", "tur", "pfa", "pfr", "gbMult", "gbLow", "gbHigh",
   "gbPfa", "gbPfr", "gbCalInt", "noGbCalInt", "noGbMeasRel",
 ];
@@ -389,7 +390,6 @@ export const DEFAULT_SIDEBAR_COLUMN_ORDER = [...INITIAL_SIDEBAR_COLUMNS,
 ];
 
 const SIDEBAR_COLUMN_TRACKS = {
-  warningIcons: "70px",
   uut: "minmax(200px, 1.35fr)",
   section: "50px",
   value: "80px",
@@ -424,7 +424,6 @@ const SIDEBAR_COLUMN_TRACKS = {
 };
 
 const SIDEBAR_COLUMN_LABELS = {
-  warningIcons: "Point Information",
   uut: "UUT",
   section: "Section",
   value: "Value",
@@ -472,6 +471,11 @@ export const normalizeSidebarColumnOrder = (order) => {
   return normalized;
 };
 
+// Point diagnostics now belong to Value. Keep them accessible when restoring
+// an older layout that showed Info but hid Value, and retire the empty track.
+const normalizeSidebarColumns = ({ warningIcons, ...columns } = {}) =>
+  warningIcons && !columns.value ? { ...columns, value: true } : columns;
+
 export const getSessionPointColumns = (session, defaults = {}, preferences = {}) => {
   const isAcShunt = session?.testPoints?.some(point => point.testPointInfo?.acShuntSource);
   const order = normalizeSidebarColumnOrder(defaults.order);
@@ -483,18 +487,19 @@ export const getSessionPointColumns = (session, defaults = {}, preferences = {})
   const previous = { ...defaults.columns, ...preferences.sidebarColumns };
   const migrateLimits = previous.tmdeLow || previous.tmdeHigh;
   return {
-    columns: { ...DEFAULT_SIDEBAR_COLUMNS, ...defaults.columns,
+    columns: { ...DEFAULT_SIDEBAR_COLUMNS, ...normalizeSidebarColumns(defaults.columns),
       ...Object.fromEntries(tmdeColumns.filter(column => column.kind === "limits").map(column => [column.key, Boolean(previous[column.key] ?? migrateLimits)])),
-      ...(isAcShunt ? { section: false, value: true, qualifier: true, warningIcons: false } : {}),
-      ...preferences.sidebarColumns, tmdeLow: false, tmdeHigh: false },
+      ...(isAcShunt ? { section: false, value: true, qualifier: true } : {}),
+      ...normalizeSidebarColumns(preferences.sidebarColumns), tmdeLow: false, tmdeHigh: false },
     order: normalizeSidebarColumnOrder([...(preferences.sidebarColumnOrder || order), ...tmdeColumns.map(column => column.key)]),
   };
 };
 
-const getVisibleSidebarColumnOrder = (visibleColumns, columnOrder) =>
-  normalizeSidebarColumnOrder([...(columnOrder || []), ...Object.keys(visibleColumns)]).filter(
-    (key) => Boolean(visibleColumns[key]),
-  );
+const getVisibleSidebarColumnOrder = (visibleColumns, columnOrder) => {
+  const columns = normalizeSidebarColumns(visibleColumns);
+  return normalizeSidebarColumnOrder([...(columnOrder || []), ...Object.keys(columns)])
+    .filter(key => Boolean(columns[key]));
+};
 
 // A column the user has dragged is pinned to that exact width; everything else
 // keeps its default track sizing.
@@ -806,7 +811,7 @@ export const SidebarPointItem = ({
   preferredSharedEditPointId = null,
   onRequestSharedMemberEdit,
   onAdvanceValue,
-  visibleColumns = {
+  visibleColumns: requestedVisibleColumns = {
     uut: true,
     section: true,
     value: true,
@@ -835,6 +840,7 @@ export const SidebarPointItem = ({
     noGbMeasRel: false,
   },
 }) => {
+  const visibleColumns = normalizeSidebarColumns(requestedVisibleColumns);
   // 'section' | 'value' | 'qualifier' | null. A freshly quick-added point
   // mounts straight into value-edit (autoEditValue) so the user can just type.
   const [editingField, setEditingField] = useState(
@@ -1394,6 +1400,25 @@ export const SidebarPointItem = ({
     });
   };
 
+  const pointInformation = (
+    <span className="point-diagnostics point-information">
+      {[
+        { category: "input", label: "Missing inputs", icon: faPenToSquare },
+        { category: "warning", label: "Calculation warning", icon: faExclamationTriangle },
+        { category: "refresh", label: "Recalculation needed", icon: faRotate },
+        { category: "info", label: "Information", icon: faCircleInfo },
+      ].map(({ category, label, icon }) => {
+        const messages = diagnostics.filter(entry => entry.category === category).map(entry => entry.message);
+        return messages.length > 0 && <button key={category} type="button"
+          className={`point-diagnostic-warning point-diagnostic--${category}`}
+          aria-label={`${label}: ${messages.join(" ")}`} title={`${label}\n\n${messages.join("\n\n")}`}
+          onClick={event => { event.stopPropagation(); onSelect?.(event, point); }}>
+          <FontAwesomeIcon icon={icon} aria-hidden="true" />
+        </button>;
+      }).filter(Boolean)}
+    </span>
+  );
+
   return (
     <div
       ref={pointRowRef}
@@ -1432,24 +1457,6 @@ export const SidebarPointItem = ({
       }}
       onContextMenu={(e) => onContextMenu(e, point)}
     >
-            {visibleColumns.warningIcons && (
-              <span className="point-diagnostics point-information">
-                {[
-                  { category: "input", label: "Missing inputs", icon: faPenToSquare },
-                  { category: "warning", label: "Calculation warning", icon: faExclamationTriangle },
-                  { category: "refresh", label: "Recalculation needed", icon: faRotate },
-                  { category: "info", label: "Information", icon: faCircleInfo },
-                ].map(({ category, label, icon }) => {
-                  const messages = diagnostics.filter(entry => entry.category === category).map(entry => entry.message);
-                  return messages.length > 0 && <button key={category} type="button"
-                    className={`point-diagnostic-warning point-diagnostic--${category}`}
-                    aria-label={`${label}: ${messages.join(" ")}`} title={`${label}\n\n${messages.join("\n\n")}`}
-                    onClick={event => { event.stopPropagation(); onSelect?.(event, point); }}>
-                    <FontAwesomeIcon icon={icon} aria-hidden="true" />
-                  </button>;
-                }).filter(Boolean)}
-              </span>
-            )}
 
       {visibleColumns.uut && (
         <>
@@ -1597,7 +1604,7 @@ export const SidebarPointItem = ({
       {/* Col 2: Value */}
       {visibleColumns.value &&
         (editingField === "value" ? (
-          <span ref={valueEditorRef} className="point-value point-value-with-unit sidebar-value-sticky point-value-editing">
+          <span ref={valueEditorRef} className="point-value point-value-with-unit point-value-with-info sidebar-value-sticky point-value-editing">
             <span className="point-edit-affordance">
             <PointNumericInput
               autoFocus
@@ -1610,10 +1617,11 @@ export const SidebarPointItem = ({
             />
             {pointUnitControl(true)}
             </span>
+            {pointInformation}
           </span>
         ) : (
           <span
-            className="point-value point-value-with-unit sidebar-value-sticky"
+            className="point-value point-value-with-unit point-value-with-info sidebar-value-sticky"
             title={`${displayValue || "Value"}${
               displayUnit ? ` ${getUnitDisplayLabel(displayUnit)}` : ""
             }`}
@@ -1625,7 +1633,7 @@ export const SidebarPointItem = ({
               <span className="point-value-number">{displayValue !== "" && displayValue != null ? displayValue : <span className="point-placeholder">Value</span>}</span>
               {" "}<span>{getUnitDisplayLabel(displayUnit) || "Units"}</span>
             </button>
-
+            {pointInformation}
           </span>
         ))}
 
@@ -2174,7 +2182,7 @@ const SidebarSessionHeader = ({
         <span className="session-field-size" data-unit={unitSuffix}>
           {/* The same text mirror sizes read/edit states. Focus never changes
               the box; typing alone grows it, without clipping adjacent fields. */}
-          <span className="session-field-size-text" aria-hidden="true">{inputType === "date" ? (formatDate(value) === "-" ? "mm/dd/yyyy" : formatDate(value)) : (editingField === field && !isRequirement ? tempValue : value) || "-"}</span>
+          <span className="session-field-size-text" aria-hidden="true">{inputType === "date" ? (formatDate(value) === "-" ? "mm/dd/yyyy" : formatDate(value)) : `${(editingField === field && !isRequirement ? tempValue : value) ?? "-"}${unitSuffix === "mo." ? " " : ""}${unitSuffix}`}</span>
         {editingField === field ? (
           <input
             type={inputType}
@@ -2333,6 +2341,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     addSession,
     deleteSession,
     updateSession,
+    updateSessionCustomUnits,
     updateSessionNotes,
     undoLastSessionChange,
     redoLastSessionChange,
@@ -2464,7 +2473,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
   const zoomRootRef = useRef(null);
 
   // --- SIDEBAR PREFERENCES ---
-  const [sidebarColumns, setSidebarColumns] = useState(() => ({ ...DEFAULT_SIDEBAR_COLUMNS, ...readPointColumnDefaults().columns }));
+  const [sidebarColumns, setSidebarColumns] = useState(() => normalizeSidebarColumns({ ...DEFAULT_SIDEBAR_COLUMNS, ...readPointColumnDefaults().columns }));
   const [sidebarColumnOrder, setSidebarColumnOrder] = useState(() => normalizeSidebarColumnOrder(readPointColumnDefaults().order));
   const viewHistory = useRef(null);
   const pendingViewEdit = useRef(null);
@@ -3104,7 +3113,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         );
       };
 
-      if (immediate) {
+      if (immediate || !confirmRecordDeletes) {
         performDelete();
         return;
       }
@@ -3128,6 +3137,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       updateSession,
       selectedTestPointId,
       returnToInstrumentOverview,
+      confirmRecordDeletes,
       setSelectedTestPointId,
     ],
   );
@@ -3932,7 +3942,6 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         showToast(`Could not delete the session. ${error.message}`, "error");
       }
     };
-    if (!confirmRecordDeletes) { void remove(); return; }
     setConfirmationModal({
       title: "Delete Session",
       message:
@@ -4709,7 +4718,8 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         setAppNotification(null);
       },
     };
-    setAppNotification(notification);
+    if (confirmRecordDeletes) setAppNotification(notification);
+    else notification.onConfirm();
   };
 
   const handleDeleteUut = (idOrIds) => {
@@ -4757,7 +4767,8 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         setAppNotification(null);
       },
     };
-    setAppNotification(notification);
+    if (confirmRecordDeletes) setAppNotification(notification);
+    else notification.onConfirm();
   };
 
   const handleSaveToFile = async () => {
@@ -5499,7 +5510,6 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       sidebarColumnOrder,
     );
     const headerConfig = {
-      warningIcons: ["Info", { title: "Point Information", align: "center" }],
       uut: ["UUT"],
       section: ["Sect.", { align: "center", title: "Section" }],
       value: [
@@ -5715,7 +5725,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
             event.stopPropagation();
             const area = { name: fnGroup.name, key: fnGroup.id };
             const dependencies = getMeasurementAreaDependencies(currentSessionData, area);
-            setAppNotification({
+            const notification = {
               title: `Delete ${area.name}`,
               message: getMeasurementAreaDeletionConfirmationMessage(dependencies, area),
               confirmText: "Delete",
@@ -5732,7 +5742,9 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                 }
                 updateSession(deleteMeasurementArea(currentSessionData, area));
               },
-            });
+            };
+            if (confirmRecordDeletes) setAppNotification(notification);
+            else notification.onConfirm();
           }}
          />
         <div
@@ -5807,6 +5819,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
   return (
     <ThemeContext.Provider value={isDarkMode}>
       <TableSizeHistoryContext.Provider value={recordHistoryAction}>
+      <SessionUnitsProvider units={currentSessionData?.customUnits || []} onChange={customUnits => { if (currentSessionData) updateSessionCustomUnits(currentSessionData.id, customUnits); }}>
       <div className="App uncertainty-module">
         {/* ... (Existing Modals) ... */}
         {appNotification && (
@@ -6249,7 +6262,6 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                               cols: [
                                 { key: "uut", label: "UUT" },
                                 { key: "section", label: "Section" },
-                                { key: "warningIcons", label: "Point Information" },
                                 { key: "value", label: "Value" },
                                 { key: "qualifier", label: "Qualifier" },
                                 { key: "tolerance", label: "Tolerance (±)" },
@@ -6593,6 +6605,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
           </div>
         </div>
       </div>
+      </SessionUnitsProvider>
       </TableSizeHistoryContext.Provider>
     </ThemeContext.Provider>
   );

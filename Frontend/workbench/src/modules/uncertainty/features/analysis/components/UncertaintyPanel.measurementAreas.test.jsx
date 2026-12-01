@@ -35,6 +35,8 @@ describe('description function search', () => {
     try {
       render(<EditableDescriptionCell onCommit={vi.fn()} instruments={instruments} onPickLibrary={vi.fn()} />);
       fireEvent.click(screen.getByRole('button', { name: 'Click to add description' }));
+      expect(screen.queryByRole('listbox', { name: 'Choose instrument' })).not.toBeInTheDocument();
+      fireEvent.change(screen.getByPlaceholderText('Mfr.'), { target: { value: 'Acme' } });
       const menu = screen.getByRole('listbox', { name: 'Choose instrument' }).closest('.inline-desc-search');
       expect(menu.style.top).toBe('84px');
       bottom = 170;
@@ -51,6 +53,7 @@ describe('description function search', () => {
     const draft = { ...existing, id: 'new' };
     const { rerender } = render(<EditableDescriptionCell currentDefinitionId="new" instruments={[existing]} onPickLibrary={vi.fn()} onCommit={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Click to add description' }));
+    fireEvent.change(screen.getByPlaceholderText('Mfr.'), { target: { value: 'Acme' } });
     rerender(<EditableDescriptionCell currentDefinitionId="new" instruments={[draft, existing]} onPickLibrary={vi.fn()} onCommit={vi.fn()} />);
     expect(screen.getAllByRole('option')).toHaveLength(1);
     expect(screen.getByRole('option')).toHaveTextContent('Acme L100 Rule');

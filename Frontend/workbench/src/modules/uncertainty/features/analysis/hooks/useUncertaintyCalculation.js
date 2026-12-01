@@ -1,3 +1,4 @@
+import { correlationSourceGroups, resolveSourceCorrelations, sourceComponentId } from "../../../utils/sourceCorrelations";
 import { belongsToInput, inputSymbol } from "../../../utils/budgetScope";
 import { sessionForPoint } from "../../../utils/pointRequirements";
 import { useMemo } from "react";
@@ -442,7 +443,7 @@ export const useUncertaintyCalculation = (
         // Unified list of SIGNED contributions in base SI units (equation inputs
         // + non-mapped manual components). combineWithCorrelation applies the
         // optional correlation matrix; an empty map yields the prior RSS.
-        const inputCorrelations = testPointData.inputCorrelations || {};
+        let inputCorrelations = testPointData.inputCorrelations || {};
         const mappedVariableTypes = new Set(
           Object.values(testPointData.variableMappings || {}).filter(Boolean)
         );
@@ -514,9 +515,9 @@ export const useUncertaintyCalculation = (
                         Math.floor(Number(tmde.quantity) || 1),
                     );
                     return Array.from({ length: quantity }, (_, useIndex) =>
-                        baseComponents.map((component, compIndex) => ({
+                        baseComponents.map((component) => ({
                             ...component,
-                            id: `${component.id}_${item.variable}_${tmdeIndex}_${compIndex}_${useIndex}`,
+                            id: sourceComponentId(component, item.variable, tmde, tmdeIndex, useIndex),
                             sourceTmdeId: tmde.id,
                             quantity: 1,
                             budgetUseIndex: useIndex,
@@ -544,6 +545,8 @@ export const useUncertaintyCalculation = (
             );
             inputBudgetGroups.push({
                 id: `input_${item.variable}_${index}`,
+                componentId: item.componentId,
+                standardUncertaintyBase: item.ui_absolute_base,
                 kind: "input",
                 label: `${item.type} Uncertainty Budget`,
                 variable: item.variable,
@@ -656,6 +659,12 @@ export const useUncertaintyCalculation = (
                 });
             }
         }
+
+        inputCorrelations = resolveSourceCorrelations(
+          correlationSourceGroups(inputBudgetGroups),
+          testPointData.sourceCorrelations || {},
+          inputCorrelations,
+        );
 
         // The measurement-equation uncertainty IS the correlated combination of
         // its input contributions. Previously it reported the plain RSS while
@@ -1238,6 +1247,7 @@ export const useUncertaintyCalculation = (
     testPointData.variableMappings,
     testPointData.variableNominals,
     testPointData.inputCorrelations,
+    testPointData.sourceCorrelations,
     tmdeTolerancesData,
     uutToleranceData,
     uutNominal,

@@ -15,6 +15,7 @@ import { getInstrumentRangeRows } from "../../../utils/instrumentFunctionSelecti
 import { formatQualifierPath } from "../../../utils/qualifierRanges";
 import { formatEquationVariableSymbol } from "../../../utils/equationPresentation";
 import ResizableBudgetTable from "./ResizableBudgetTable";
+import RangeSummaryLabel from "../../../components/common/RangeSummaryLabel";
 import DecisionRiskCards from "./DecisionRiskCards";
 import DynamicBudgetComponentRow from "./DynamicBudgetComponentRow";
 import { formatErrorSourceDescription, formatTmdeBudgetLabel } from "../../../utils/instrumentIdentity";
@@ -1115,7 +1116,7 @@ const UncertaintyBudgetTable = ({
     const visibleIds = orderedComponents.filter(component => !component.isPropagationSummary).map(component => component.id);
     const labeledComponents = orderedComponents.map(component => {
       if (budgetUut && (component.uutResolutionBudgetSource || component.name === "UUT Resolution")) {
-        const name = `${formatErrorSourceDescription(budgetUut)} - Resolution`;
+        const name = `Resolution – ${formatErrorSourceDescription(budgetUut)}`;
         return { ...component, name, sourceDisplayName: name };
       }
       const ids = [component.sourceTmdeId, component.sourceTmdeMasterId, component.tmdeBudgetSourceId].filter(id => id != null).map(String);
@@ -1222,7 +1223,7 @@ const UncertaintyBudgetTable = ({
                     value={String(Math.max(0, component.budgetRangeOptions.findIndex(range =>
                       String(range.rangeId ?? range.id) === String(component.tmdeBudgetRangeId ?? component.sourceRangeId) &&
                       (!component.tmdeBudgetFunctionId || String(range.functionId) === String(component.tmdeBudgetFunctionId)))))}
-                    getDisplayLabel={option => `Range: ${option?.rangeLabel || "Not Set"}`}
+                    getDisplayLabel={option => <RangeSummaryLabel value={option?.rangeLabel} />}
                     options={component.budgetRangeOptions.map((range, index) => {
                       const min = range.min ?? range.value ?? "";
                       const max = range.max ?? range.value ?? "";

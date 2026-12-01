@@ -87,6 +87,7 @@ const RepeatabilityModal = ({
   const [readings, setReadings] = useState([]);
   const [currentInput, setCurrentInput] = useState("");
   const [selectedUnit, setSelectedUnit] = useState(uutNominal?.unit || "");
+  const [samplesPerObservation, setSamplesPerObservation] = useState(1);
   const inputRef = useRef(null);
   const { position, handleMouseDown } = useFloatingWindow({
     isOpen,
@@ -96,6 +97,8 @@ const RepeatabilityModal = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setCurrentInput("");
+    setSamplesPerObservation(existingData?.savedInputs?.samplesPerObservation ?? 1);
     if (existingData?.savedInputs) {
       setReadings(existingData.savedInputs.readings || []);
       setSelectedUnit(existingData.savedInputs.unit ?? uutNominal?.unit ?? "");
@@ -120,6 +123,11 @@ const RepeatabilityModal = ({
     [allUnits, uutNominal?.unit, selectedUnit],
   );
   const stats = useMemo(() => calculateRepeatabilityStats(readings), [readings]);
+  const sampleCount = Number(samplesPerObservation);
+  const validSampleCount = Number.isSafeInteger(sampleCount) && sampleCount >= 1;
+  const standardUncertainty = validSampleCount
+    ? stats.stdDev / Math.sqrt(sampleCount)
+    : null;
   const range = readings.length
     ? Math.max(...readings) - Math.min(...readings)
     : null;
@@ -134,8 +142,11 @@ const RepeatabilityModal = ({
   };
 
   const save = () => {
+    if (!validSampleCount) return;
     onSave({
       stdDev: stats.stdDev,
+      standardUncertainty,
+      samplesPerObservation: sampleCount,
       mean: stats.mean,
       dof: stats.dof,
       unit: selectedUnit,
@@ -215,6 +226,24 @@ const RepeatabilityModal = ({
                />
             </div>
 
+            <label className="repeatability-average-control" htmlFor="repeatability-sample-count">
+              <span>Each observation is the average of</span>
+              <GrowingNumericInput
+                id="repeatability-sample-count"
+                type="number"
+                min="1"
+                step="1"
+                value={samplesPerObservation}
+                onChange={(event) => setSamplesPerObservation(event.target.value)}
+                aria-label="Samples per observation"
+                aria-invalid={!validSampleCount}
+              />
+              <span>sample(s)</span>
+            </label>
+            {!validSampleCount && (
+              <span className="repeatability-sample-error" role="alert">Enter a whole number of samples, at least 1.</span>
+            )}
+
             <div className="repeatability-reading-list" aria-label="Repeatability measurements">
               {readings.length === 0 ? (
                 <span className="repeatability-empty">No measurements added</span>
@@ -243,12 +272,13 @@ const RepeatabilityModal = ({
 
           <section className="repeatability-results" aria-label="Repeatability results">
             <div className="repeatability-primary-result">
-              <span>Standard deviation</span>
-              <strong>{formatStat(stats.stdDev)}</strong>
+              <span>Repeatability uncertainty</span>
+              <strong>{standardUncertainty === null ? "—" : formatStat(standardUncertainty)}</strong>
               <small>{getUnitDisplayLabel(selectedUnit)}</small>
             </div>
             <dl className="repeatability-stat-grid">
               <div><dt>Mean</dt><dd>{readings.length ? formatStat(stats.mean) : "—"}</dd></div>
+              <div><dt>Standard deviation</dt><dd>{formatStat(stats.stdDev)}</dd></div>
               <div><dt>DOF</dt><dd>{stats.dof || "—"}</dd></div>
               <div><dt>Count</dt><dd>{readings.length}</dd></div>
               <div><dt>Range</dt><dd>{range === null ? "—" : formatStat(range)}</dd></div>
@@ -272,6 +302,7 @@ const RepeatabilityModal = ({
             className="correlation-modal-icon-button is-primary"
             title="Add repeatability"
             aria-label="Add repeatability"
+            disabled={!validSampleCount}
             onClick={save}
           >
             <FontAwesomeIcon icon={faCheck} />

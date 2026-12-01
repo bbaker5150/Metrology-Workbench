@@ -11,7 +11,7 @@ export const isY5020 = model => /\bY5020\b/i.test(String(model || ''));
 // sensitivity converts its rounding uncertainty to the current/ppm budget.
 export function resolveY5020Resolution(component, session, nominal) {
   const master = (session.tmdes || []).find(item => String(item.id) === String(component.tmdeBudgetSourceId));
-  const name = `${formatInstrumentIdentity(master || { manufacturer: 'Fluke', model: '5790B' })} - Resolution`;
+  const name = `Resolution – ${formatInstrumentIdentity(master || { manufacturer: 'Fluke', model: '5790B' })}`;
   try {
     if (!master) throw Error('The generic Fluke 5790B is missing from the TMDE table.');
     const cases = component.y5020Resolution?.cases || [];

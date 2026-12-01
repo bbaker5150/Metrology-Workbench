@@ -1,3 +1,5 @@
+import { DIMENSIONS_BY_QUANTITY } from "./unitDimensions";
+import { createCompoundUnitResolver } from "./compoundUnits";
 import { inputSymbol } from "./budgetScope";
 import { toleranceUnitMismatch, budgetToleranceUnitMismatch } from "./incompleteBudget";
 import { rangeMaximum } from "./instrumentFullScale";
@@ -321,6 +323,17 @@ UNIT_ALIASES.forEach((canonical, alias) => {
     get: () => unitSystem.units[canonical],
   });
 });
+
+// Persisted unit expressions are self-describing. Resolve them on lookup without
+// adding another session's custom choices to the built-in unit menu.
+const resolveCompoundUnit = createCompoundUnitResolver(unitSystem.units, canonicalUnit);
+unitSystem.units = new Proxy(unitSystem.units, {
+  get(target, key, receiver) {
+    return Reflect.get(target, key, receiver) ??
+      (typeof key === "string" ? resolveCompoundUnit(key) : undefined);
+  },
+});
+export const parseCompoundUnit = (expression) => resolveCompoundUnit(expression);
 
 export const UNIT_DISPLAY_LABELS = {
   uV: "µV",
@@ -1674,49 +1687,7 @@ const NONLINEARITY_WARN_RATIO = 0.1;
 // produced a different physical quantity (for example, force / length shown
 // as torque). Keep this map separate from the display-unit conversion table so
 // existing unit aliases continue to work unchanged.
-const DIMENSIONS_BY_QUANTITY = {
-  Unitless: { M: 0, L: 0, T: 0, I: 0, Th: 0 },
-  Ratio: { M: 0, L: 0, T: 0, I: 0, Th: 0 },
-  Length: { M: 0, L: 1, T: 0, I: 0, Th: 0 },
-  Area: { M: 0, L: 2, T: 0, I: 0, Th: 0 },
-  Mass: { M: 1, L: 0, T: 0, I: 0, Th: 0 },
-  Density: { M: 1, L: -3, T: 0, I: 0, Th: 0 },
-  MassFlow: { M: 1, L: 0, T: -1, I: 0, Th: 0 },
-  Time: { M: 0, L: 0, T: 1, I: 0, Th: 0 },
-  Temperature: { M: 0, L: 0, T: 0, I: 0, Th: 1 },
-  DewPoint: { M: 0, L: 0, T: 0, I: 0, Th: 1 },
-  InverseTemperature: { M: 0, L: 0, T: 0, I: 0, Th: -1 },
-  InverseTemperatureSquared: { M: 0, L: 0, T: 0, I: 0, Th: -2 },
-  Current: { M: 0, L: 0, T: 0, I: 1, Th: 0 },
-  Angle: { M: 0, L: 0, T: 0, I: 0, Th: 0 },
-  Frequency: { M: 0, L: 0, T: -1, I: 0, Th: 0 },
-  "Angular Speed": { M: 0, L: 0, T: -1, I: 0, Th: 0 },
-  Volume: { M: 0, L: 3, T: 0, I: 0, Th: 0 },
-  Velocity: { M: 0, L: 1, T: -1, I: 0, Th: 0 },
-  Acceleration: { M: 0, L: 1, T: -2, I: 0, Th: 0 },
-  Flow: { M: 0, L: 3, T: -1, I: 0, Th: 0 },
-  Force: { M: 1, L: 1, T: -2, I: 0, Th: 0 },
-  Pressure: { M: 1, L: -1, T: -2, I: 0, Th: 0 },
-  Torque: { M: 1, L: 2, T: -2, I: 0, Th: 0 },
-  Energy: { M: 1, L: 2, T: -2, I: 0, Th: 0 },
-  Power: { M: 1, L: 2, T: -3, I: 0, Th: 0 },
-  Voltage: { M: 1, L: 2, T: -3, I: -1, Th: 0 },
-  Resistance: { M: 1, L: 2, T: -3, I: -2, Th: 0 },
-  Capacitance: { M: -1, L: -2, T: 4, I: 2, Th: 0 },
-  Inductance: { M: 1, L: 2, T: -2, I: -2, Th: 0 },
-  VoltagePerTemperature: { M: 1, L: 2, T: -3, I: -1, Th: -1 },
-  VoltagePerAcceleration: { M: 1, L: 1, T: -1, I: -1, Th: 0 },
-  "Magnetic Field": { M: 1, L: 0, T: -2, I: -1, Th: 0 },
-  Humidity: { M: 0, L: 0, T: 0, I: 0, Th: 0 },
-  AbsoluteHumidity: { M: 1, L: -3, T: 0, I: 0, Th: 0 },
-  SpecificHumidity: { M: 0, L: 0, T: 0, I: 0, Th: 0 },
-  VolumeConcentration: { M: 0, L: 0, T: 0, I: 0, Th: 0 },
-  Amount: { M: 0, L: 0, T: 0, I: 0, Th: 0, N: 1 },
-  MolarMass: { M: 1, L: 0, T: 0, I: 0, Th: 0, N: -1 },
-  MolarConcentration: { M: 0, L: -3, T: 0, I: 0, Th: 0, N: 1 },
-  LuminousIntensity: { M: 0, L: 0, T: 0, I: 0, Th: 0, J: 1 },
-  Illuminance: { M: 0, L: -2, T: 0, I: 0, Th: 0, J: 1 },
-};
+
 
 const DIMENSION_KEYS = ["M", "L", "T", "I", "Th", "N", "J"];
 const zeroDimensions = () =>
@@ -1733,7 +1704,7 @@ const dimensionsEqual = (left, right) =>
 
 const dimensionsForUnit = (unit) => {
   const quantity = unitSystem.getQuantity(unit);
-  const dimensions = quantity ? DIMENSIONS_BY_QUANTITY[quantity] : null;
+  const dimensions = unitSystem.units[canonicalUnit(unit)]?.dimensions || (quantity ? DIMENSIONS_BY_QUANTITY[quantity] : null);
   return dimensions ? cloneDimensions(dimensions) : null;
 };
 

@@ -494,7 +494,7 @@ describe("getBudgetComponentsFromTolerance - resolution component", () => {
     );
     const res = comps.find((c) => c.isResolution);
     expect(res).toBeTruthy();
-    expect(res.name).toBe("UUT - Resolution");
+    expect(res.name).toBe("Resolution – UUT");
     expect(res.type).toBe("B");
     expect(res.dof).toBe(Infinity);
     // u = 0.01 / 2 / sqrt(3) = 0.0028868 psig; relative to 10 psig = 288.68 ppm

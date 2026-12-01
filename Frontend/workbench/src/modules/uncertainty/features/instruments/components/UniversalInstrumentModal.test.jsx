@@ -155,8 +155,7 @@ describe("UniversalInstrumentModal library synchronization", () => {
     fireEvent.click(screen.getByText("DMM-1").closest("tr"));
 
     // Simulate a background analysis shortcut. The open modal must consume the
-    // event and open its own existing confirmation instead of letting that
-    // background selection react.
+    // event and delete only its selection, leaving the background untouched.
     const backgroundDelete = vi.fn();
     window.addEventListener("keydown", backgroundDelete);
     fireEvent.keyDown(window, { key: "Delete" });
@@ -164,13 +163,9 @@ describe("UniversalInstrumentModal library synchronization", () => {
 
     expect(backgroundDelete).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("alertdialog", { name: "Delete Instrument" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('alertdialog', {name:'Delete Instrument'})).toHaveTextContent('DMM-1');
-    expect(onDelete).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(onDelete).toHaveBeenCalledWith("library-1"));
+      screen.queryByRole("alertdialog", { name: "Delete Instrument" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(onDelete).toHaveBeenCalledExactlyOnceWith("library-1"));
   });
 
   test("merges same-name function declarations while retaining each range unit", () => {

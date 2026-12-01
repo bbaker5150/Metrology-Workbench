@@ -1,7 +1,8 @@
 import GrowingNumericInput from "./GrowingNumericInput";
 import React, { useEffect, useRef, useState } from "react";
 import InlineMenuSelect from "./InlineMenuSelect";
-import { getUnitDisplayLabel } from "../../utils/uncertaintyMath";
+import { canonicalUnit, getUnitDisplayLabel, unitSystem } from "../../utils/uncertaintyMath";
+import { SI_PREFIX_OPTIONS, prefixedUnitKey } from "../../utils/siPrefixes";
 import "./MeasurementBias.css";
 
 /** Shared instrument/budget editor; the persisted spec is the source of truth.
@@ -13,6 +14,10 @@ import "./MeasurementBias.css";
  */
 export default function BiasValueEditor({ value, unit, onChange, label = "Bias", allowCorrection = false, commitOnEdit = false, autoFocus = false }) {
   const spec = value || {};
+  const nativeUnit = canonicalUnit(spec.unit || unit || "Units");
+  const definition = unitSystem.units[nativeUnit];
+  const baseUnit = definition?.prefixBase || nativeUnit;
+  const prefix = definition?.prefixKey || "";
   const [draft, setDraft] = useState(spec.value ?? "");
   const edited = useRef(false);
   useEffect(() => setDraft(spec.value ?? ""), [spec.value]);
@@ -34,8 +39,16 @@ export default function BiasValueEditor({ value, unit, onChange, label = "Bias",
       value={draft} onChange={event => { edited.current = true; event.target.setCustomValidity(""); setDraft(event.target.value); }} onBlur={commit}
       onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} />
     <InlineMenuSelect ariaLabel={`${label} units`} title={spec.kind === "percent" ? "Percent of the final UUT tolerance: half-span for two-sided limits, nominal-to-limit distance for known single-sided limits (Excel MUA basis)" : "Signed bias in native units"} value={spec.kind || "absolute"} width="auto" showOptionMeta={false}
-      options={[{ value: "absolute", label: getUnitDisplayLabel(spec.unit || unit) || "Native unit" }, { value: "percent", label: "%" }]}
-      onChange={kind => onChange({ ...spec, kind, unit: unit || spec.unit })} />
+      options={[{ value: "absolute", label: getUnitDisplayLabel(baseUnit) || "Native unit" }, { value: "percent", label: "%" }]}
+      onChange={kind => onChange({ ...spec, kind, unit: spec.unit || unit })} />
+    {spec.kind !== "percent" && definition?.prefixBase && <InlineMenuSelect ariaLabel={`${label} prefix`} title="Bias unit prefix"
+      value={prefix} width="74px" menuWidth={300} prefixTable
+      options={SI_PREFIX_OPTIONS.map(option => ({ value: option.key, label: option.label, shortLabel: option.shortLabel, power: option.power }))}
+      onChange={selectedPrefix => {
+        const candidate = prefixedUnitKey(baseUnit, selectedPrefix);
+        const prefixed = unitSystem.units[candidate]?.prefixBase === baseUnit ? candidate : `${selectedPrefix}(${baseUnit})`;
+        onChange({ ...spec, kind: "absolute", unit: prefixed === "Units" ? "" : prefixed });
+      }} />}
     {allowCorrection && <label className="bias-correction"><input type="checkbox" checked={!!spec.corrected}
       onChange={event => onChange({ ...spec, corrected: event.target.checked })} />Already corrected</label>}
   </span>;
