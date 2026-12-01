@@ -2160,6 +2160,9 @@ const useInlineColumnDismiss = ({
       if (rootRef.current?.closest('.instrument-library-window') && event.target.closest?.('[data-library-toggle]')) return;
       const isPress = event.type === "pointerdown" || event.type === "mousedown";
       if (isPress) { dismissOnRelease = false; scrolling = isInstrumentScrollTarget(event.target); }
+      // The floating composer owns this interaction until it is applied or
+      // closed. Clicking away only snaps its equation into the preview.
+      if (document.querySelector(".custom-unit-dialog")) return;
       if (scrolling || isInstrumentScrollTarget(event.target)) return;
       const target = event.target;
       if (!(target instanceof Node)) return;
@@ -8581,6 +8584,7 @@ const SummaryDashboard = ({
     };
     const onDown = (e) => {
       if (libraryMode && e.target?.closest?.('[data-library-toggle]')) return;
+      if (document.querySelector(".custom-unit-dialog")) return;
       // Resizing is a layout action, not a click-away from the active editor.
       if (isInstrumentScrollTarget(e.target) || rangeClickGroupRef.current?.scrolling) return;
       if (e.target?.closest?.(".instrument-size-control, .instrument-column-insert-button")) return;
@@ -8694,6 +8698,9 @@ const SummaryDashboard = ({
     setIdx((prev) => ({ ...prev, [itemId]: index }));
   };
   const selectRangeRow = (event, kind, item, index, rangeId, stateItemId = item.id) => {
+    // React portal events still capture through their source row. Editing a
+    // floating unit equation must not replace the current row selection.
+    if (event.target.closest(INLINE_EDITOR_PORTAL_SELECTOR)) return;
     onInstrumentSelection();
     if (event.button !== undefined && event.button !== 0) return;
     if (libraryMode && event.target.closest('.inline-tolerance-editor, .inline-resolution-editor, .inline-range-editor.is-editing, .dynamic-budget-editor')) return;
@@ -12367,6 +12374,7 @@ function DetailedView({
       rangeClickGroupRef.current = isInstrumentScrollTarget(e.target) ? { scrolling: true } : getRangeColumnClickContext(e.target);
     };
     const onDown = (e) => {
+      if (document.querySelector(".custom-unit-dialog")) return;
       // Resizing is a layout action, not a click-away from the active editor.
       if (isInstrumentScrollTarget(e.target) || rangeClickGroupRef.current?.scrolling) return;
       if (e.target?.closest?.(".instrument-size-control, .instrument-column-insert-button")) return;
@@ -12489,6 +12497,7 @@ function DetailedView({
     setIdx((prev) => ({ ...prev, [itemId]: index }));
   };
   const selectRangeRowDetail = (event, kind, item, index, rangeId, stateItemId = item.id) => {
+    if (event.target.closest(INLINE_EDITOR_PORTAL_SELECTOR)) return;
     if (event.button !== undefined && event.button !== 0) return;
     setSelectedInstrumentArea(null);
     if (event.target.closest('input, select, textarea, .inline-unit-select, .range-row-add, .range-row-delete, .range-qualifier-add, .instrument-row-tools button, .instrument-order-controls')) return;
@@ -16126,6 +16135,7 @@ function DetailedView({
                               }
                               onMouseDownCapture={(e) => {
                                 if (e.target.closest(".instrument-library-specifications")) return;
+                                if (e.target.closest(INLINE_EDITOR_PORTAL_SELECTOR)) return;
                                     selectRangeRowDetail(e, "uut", uut, index, rangeIdOf(range), uutRowKey);
                                 // With the in-cell range switcher removed, clicking a
                                 // range row is how the active point picks which range
@@ -16925,6 +16935,7 @@ function DetailedView({
                                   }
                                   onMouseDownCapture={(e) => {
                                     if (e.target.closest(".instrument-library-specifications")) return;
+                                    if (e.target.closest(INLINE_EDITOR_PORTAL_SELECTOR)) return;
                                     selectRangeRowDetail(e, "tmde", masterTmde, index, rangeIdOf(range), tmdeRowKey);
                                     // Range switcher removed: activating a range row
                                     // is now how a TMDE's applied range is chosen for

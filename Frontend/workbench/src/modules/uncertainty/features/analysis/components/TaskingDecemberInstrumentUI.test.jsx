@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { EditableDescriptionCell, RangeCell, UnitSelect } from './UncertaintyPanel';
 import BiasValueEditor from '../../../components/common/BiasValueEditor';
@@ -41,7 +41,7 @@ it.each(['Range UUT bias', 'Range TMDE bias'])('stores and calculates %s in the 
  expect(stored.unit).toBe('mA');
 });
 
-it('creates and reuses a session compound unit without closing the range editor', () => {
+it.each(['ft/s^2*(lb/lbf)', '(m/s)^-2'])('types and reuses %s without closing the range editor', async expression => {
  let savedUnits;
  let savedRange;
  function Harness() {
@@ -56,13 +56,30 @@ it('creates and reuses a session compound unit without closing the range editor'
  fireEvent.click(screen.getByTitle('Edit range'));
  fireEvent.click(screen.getByRole('button', { name: 'Range unit base unit' }));
  fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
- fireEvent.click(screen.getByRole('button', { name: 'Edit as text' }));
- fireEvent.change(screen.getByRole('textbox', { name: 'Unit expression' }), { target: { value: 'ft/s^2*(lb/lbf)' } });
+ const field = screen.getByRole('textbox', { name: 'Unit expression' });
+ await waitFor(() => expect(field).toHaveFocus());
+ expect(screen.queryByRole('button', { name: 'Edit as text' })).not.toBeInTheDocument();
+ expect(screen.queryByRole('button', { name: 'Multiply' })).not.toBeInTheDocument();
+ fireEvent.change(field, { target: { value: expression } });
+ fireEvent.mouseDown(document.body);
+ act(() => field.blur());
+ fireEvent.mouseUp(document.body);
+ fireEvent.click(document.body);
+ fireEvent.click(await screen.findByRole('button', { name: 'Edit unit equation' }));
+ expect(screen.getByRole('dialog', { name: 'Custom compound unit' })).toBeInTheDocument();
+ expect(screen.getByPlaceholderText('min')).toBeInTheDocument();
+ fireEvent.keyDown(screen.getByRole('textbox', { name: 'Unit expression' }), { key: 'Enter' });
+ const preview = await screen.findByRole('button', { name: 'Edit unit equation' });
+ expect(preview.querySelector('.katex')).not.toBeNull();
+ expect(savedUnits).toEqual([]);
+ expect(savedRange.unit).toBe('m');
+ fireEvent.click(preview);
+ expect(screen.getByRole('textbox', { name: 'Unit expression' })).toHaveValue(expression);
  fireEvent.click(screen.getByRole('button', { name: 'Use unit' }));
- expect(savedUnits).toEqual(['ft/s^2*(lb/lbf)']);
- expect(savedRange.unit).toBe('ft/s^2*(lb/lbf)');
+ expect(savedUnits).toEqual([expression]);
+ expect(savedRange.unit).toBe(expression);
  expect(screen.getByPlaceholderText('min')).toBeInTheDocument();
  expect(screen.getByRole('button', { name: 'Range unit base unit' })).toHaveFocus();
  fireEvent.click(screen.getByRole('button', { name: 'Another unit base unit' }));
- expect(screen.getByRole('option', { name: 'ft/s^2*(lb/lbf) Custom compound units' })).toBeInTheDocument();
+ expect(screen.getByRole('option', { name: `${expression} Custom compound units` })).toBeInTheDocument();
 });

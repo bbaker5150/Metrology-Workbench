@@ -1,90 +1,99 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import CustomUnitDialog from './CustomUnitDialog';
-import SessionUnitsProvider from '../../context/SessionUnitsContext';
-import { parseCompoundUnit } from '../../utils/uncertaintyMath';
 
-const chooseUnit = (position, name) => {
-  fireEvent.click(screen.getByRole('button', { name: `Equation unit ${position} base unit` }));
-  fireEvent.click(within(screen.getByRole('listbox', { name: `Equation unit ${position}` })).getByRole('option', { name }));
-};
+const input = () => screen.getByRole('textbox', { name: 'Unit expression' });
+const apply = () => screen.getByRole('button', { name: 'Use unit' });
+const type = value => fireEvent.change(input(), { target: { value } });
 
-it('authors a grouped equation with selectable unit and prefix fields, snaps to KaTeX, and preserves edits', () => {
+it('starts with a focused equation field and one labeled action, then snaps typed text to editable KaTeX', async () => {
   const choose = vi.fn();
   render(<CustomUnitDialog isOpen onClose={vi.fn()} onSelect={choose} />);
-  chooseUnit(1, /^ft\/s² Acceleration$/);
-  fireEvent.click(screen.getByRole('button', { name: 'Multiply' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Group units' }));
-  chooseUnit(4, /^lb Mass$/);
-  fireEvent.click(screen.getByRole('button', { name: 'Equation unit 4 prefix' }));
-  fireEvent.click(screen.getByRole('option', { name: /^Milli m 10/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Divide' }));
-  chooseUnit(6, /^lbf Force$/);
-  fireEvent.click(screen.getByRole('button', { name: 'Preview equation' }));
+  await waitFor(() => expect(input()).toHaveFocus());
+  expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label') || button.textContent)).toEqual(['Close custom unit', 'Use unit']);
+  expect(apply()).toBeDisabled();
+  type('ft/s^2*(lb/lbf)');
+  fireEvent.keyDown(input(), { key: 'Enter' });
   const preview = screen.getByRole('button', { name: 'Edit unit equation' });
   expect(preview.querySelector('.katex')).not.toBeNull();
-  expect(screen.queryByRole('group', { name: 'Unit equation fields' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(choose).not.toHaveBeenCalled();
+  await waitFor(() => expect(preview).toHaveFocus());
   fireEvent.click(preview);
-  expect(screen.getByRole('button', { name: 'Equation unit 4 prefix' })).toHaveTextContent('m');
-  fireEvent.click(screen.getByRole('button', { name: 'Use unit' }));
-  expect(choose).toHaveBeenCalledWith('ft/s^2*(mlb/lbf)');
-  expect(parseCompoundUnit(choose.mock.calls[0][0]).to_si).toBeCloseTo(parseCompoundUnit('ft/s^2*(lb/lbf)').to_si / 1000, 12);
+  expect(input()).toHaveValue('ft/s^2*(lb/lbf)');
+  await waitFor(() => expect(input()).toHaveFocus());
+  fireEvent.click(apply());
+  expect(choose).toHaveBeenCalledExactlyOnceWith('ft/s^2*(lb/lbf)');
 });
 
-it('pastes a prefixed equation, keeps menu Enter local, and handles nested Escape before its parent editor', () => {
-  const close = vi.fn(), parentEscape = vi.fn();
-  document.addEventListener('keydown', parentEscape);
-  try {
-    render(<CustomUnitDialog isOpen onClose={close} onSelect={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit as text' }));
-    const expression = screen.getByRole('textbox', { name: 'Unit expression' });
-    fireEvent.change(expression, { target: { value: 'm(ft/s^2)*(lb/lbf)' } });
-    fireEvent.keyDown(expression, { key: 'Enter' });
-    fireEvent.click(screen.getByRole('button', { name: 'Edit unit equation' }));
-    expect(screen.getByRole('button', { name: 'Equation unit 1 prefix' })).toHaveTextContent('m');
-    fireEvent.click(screen.getByRole('button', { name: 'Equation unit 1 base unit' }));
-    const search = screen.getByPlaceholderText('Search units...');
-    fireEvent.change(search, { target: { value: 'A' } });
-    fireEvent.keyDown(search, { key: 'Enter' });
-    expect(screen.getByRole('group', { name: 'Unit equation fields' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Equation unit 1 base unit' })).toHaveTextContent('A');
-    const picker = screen.getByRole('button', { name: 'Equation unit 1 prefix' });
-    fireEvent.click(picker);
-    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Equation unit 1 prefix' }), { key: 'Escape' });
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    expect(picker).toHaveFocus();
-    expect(close).not.toHaveBeenCalled();
-    expect(parentEscape).not.toHaveBeenCalled();
-    fireEvent.keyDown(picker, { key: 'Escape' });
-    expect(close).toHaveBeenCalledOnce();
-    expect(parentEscape).not.toHaveBeenCalled();
-  } finally { document.removeEventListener('keydown', parentEscape); }
-});
-
-it('blocks unfinished equations and resets back to an empty selectable field', () => {
-  render(<CustomUnitDialog isOpen onClose={vi.fn()} onSelect={vi.fn()} />);
-  expect(screen.getByRole('button', { name: 'Use unit' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Edit as text' }));
-  const expression = screen.getByRole('textbox', { name: 'Unit expression' });
-  fireEvent.change(expression, { target: { value: 'm/(' } });
-  fireEvent.keyDown(expression, { key: 'Enter' });
-  expect(expression).toHaveAttribute('aria-invalid', 'true');
-  expect(screen.getByRole('button', { name: 'Use unit' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Clear expression' }));
-  expect(screen.queryByRole('textbox', { name: 'Unit expression' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Equation unit 1 base unit' })).toHaveTextContent('Units');
-});
-
-it('keeps a saved compound field grouped when used as a denominator and powered', () => {
+it('snaps on blur without losing the apply action and saves the latest edited text', async () => {
   const choose = vi.fn();
-  render(<SessionUnitsProvider units={['V/A']} onChange={vi.fn()}><CustomUnitDialog isOpen onClose={vi.fn()} onSelect={choose} /></SessionUnitsProvider>);
-  chooseUnit(1, /^m Length$/);
-  fireEvent.click(screen.getByRole('button', { name: 'Divide' }));
-  chooseUnit(3, /^V\/A Custom units$/);
-  fireEvent.click(screen.getByRole('button', { name: 'Power' }));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Unit exponent 4' }), { target: { value: '-2' } });
-  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Unit exponent 4' }), { key: 'Enter' });
-  expect(screen.getByRole('button', { name: 'Edit unit equation' }).querySelector('.katex')).not.toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Use unit' }));
-  expect(choose).toHaveBeenCalledWith('m/(V/A)^-2');
+  render(<CustomUnitDialog isOpen onClose={vi.fn()} onSelect={choose} />);
+  await waitFor(() => expect(input()).toHaveFocus());
+  type('(m/s)^-2');
+  act(() => apply().focus());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Edit unit equation' })).toBeInTheDocument());
+  expect(apply()).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit unit equation' }));
+  type('(m/s)^-3');
+  fireEvent.click(apply());
+  expect(choose).toHaveBeenCalledExactlyOnceWith('(m/s)^-3');
+});
+
+it('keeps incomplete or unknown units editable, explains the error, and allows correction', () => {
+  const choose = vi.fn();
+  render(<CustomUnitDialog isOpen onClose={vi.fn()} onSelect={choose} />);
+  for (const value of ['m/(', 'notAUnit/s']) {
+    type(value);
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(input()).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('status').textContent).not.toBe('');
+    expect(apply()).toBeDisabled();
+    fireEvent.click(apply());
+  }
+  expect(choose).not.toHaveBeenCalled();
+  type('m(ft/s^2)*(lb/lbf)');
+  expect(input()).toHaveAttribute('aria-invalid', 'false');
+  expect(apply()).toBeEnabled();
+  type('');
+  expect(apply()).toBeDisabled();
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+});
+
+it('keeps the exact draft through rerenders and clears it only when reopened', () => {
+  const choose = vi.fn(), close = vi.fn();
+  const { rerender } = render(<CustomUnitDialog isOpen onClose={close} onSelect={choose} />);
+  type(' ft / s^2 * (lb/lbf) ');
+  rerender(<CustomUnitDialog isOpen onClose={() => close()} onSelect={choose} />);
+  expect(input()).toHaveValue(' ft / s^2 * (lb/lbf) ');
+  fireEvent.keyDown(input(), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('button', { name: 'Edit unit equation' }));
+  expect(input()).toHaveValue(' ft / s^2 * (lb/lbf) ');
+  rerender(<CustomUnitDialog isOpen={false} onClose={close} onSelect={choose} />);
+  rerender(<CustomUnitDialog isOpen onClose={close} onSelect={choose} />);
+  expect(input()).toHaveValue('');
+  expect(choose).not.toHaveBeenCalled();
+});
+
+it('handles Enter and Escape locally without submitting or dismissing the parent editor', () => {
+  const close = vi.fn(), choose = vi.fn(), parentKey = vi.fn();
+  document.addEventListener('keydown', parentKey);
+  try {
+    render(<CustomUnitDialog isOpen onClose={close} onSelect={choose} />);
+    type('V/A');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(parentKey).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Edit unit equation' }), { key: 'Escape' });
+    expect(close).toHaveBeenCalledOnce();
+    expect(choose).not.toHaveBeenCalled();
+    expect(parentKey).not.toHaveBeenCalled();
+  } finally { document.removeEventListener('keydown', parentKey); }
+});
+
+it.each([{ shiftKey: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { isComposing: true }, { keyCode: 229 }])('does not commit modifier or composition Enter (%j)', modifiers => {
+  render(<CustomUnitDialog isOpen onClose={vi.fn()} onSelect={vi.fn()} />);
+  type('V/A');
+  fireEvent.keyDown(input(), { key: 'Enter', ...modifiers });
+  expect(input()).toHaveValue('V/A');
+  expect(screen.queryByRole('button', { name: 'Edit unit equation' })).not.toBeInTheDocument();
 });

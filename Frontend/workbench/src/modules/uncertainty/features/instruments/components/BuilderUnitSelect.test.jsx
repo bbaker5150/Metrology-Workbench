@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import BuilderUnitSelect from "./BuilderUnitSelect";
 import { SessionUnitsProvider } from "../../../context/SessionUnitsContext";
@@ -30,7 +30,7 @@ describe("builder unit menu", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Unit base unit" })).toHaveFocus();
   });
-  it("creates a compound unit in the current session and reuses it without an unsupported prefix picker", () => {
+  it("saves the latest typed expression after previewing and reuses it in the current session", async () => {
     function Harness() {
       const [units, setUnits] = React.useState([]), [value, setValue] = React.useState("V");
       return <SessionUnitsProvider units={units} onChange={setUnits}><BuilderUnitSelect value={value} onChange={setValue} options={[{value:"V",label:"V"}]} /></SessionUnitsProvider>;
@@ -38,11 +38,16 @@ describe("builder unit menu", () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", {name:"Unit base unit"}));
     fireEvent.click(screen.getByRole("button", {name:"Custom"}));
-    fireEvent.click(screen.getByRole("button", {name:"Edit as text"}));
+    await waitFor(() => expect(screen.getByLabelText("Unit expression")).toHaveFocus());
+    fireEvent.change(screen.getByLabelText("Unit expression"), {target:{value:"(m/s)^-2"}});
+    fireEvent.keyDown(screen.getByLabelText("Unit expression"), {key:"Enter"});
+    fireEvent.click(await screen.findByRole("button", {name:"Edit unit equation"}));
+    expect(screen.getByLabelText("Unit expression")).toHaveValue("(m/s)^-2");
     fireEvent.change(screen.getByLabelText("Unit expression"), {target:{value:"ft/s^2*(lb/lbf)"}});
     fireEvent.click(screen.getByRole("button", {name:"Use unit"}));
     expect(screen.getByRole("button", {name:"Unit base unit"})).toHaveTextContent("ft/s^2*(lb/lbf)");
     expect(screen.queryByRole("button", {name:"Unit prefix"})).not.toBeInTheDocument();
+    expect(screen.getByRole("button", {name:"Unit base unit"})).toHaveFocus();
     fireEvent.click(screen.getByRole("button", {name:"Unit base unit"}));
     expect(screen.getByRole("option", {name:/ft\/s\^2\*\(lb\/lbf\)/})).toBeInTheDocument();
   });
