@@ -8514,7 +8514,7 @@ const SummaryDashboard = ({
   useEffect(() => {
     if (!keyboardShortcutsEnabled) return undefined;
     const clearSelection = (event) => {
-      if (event.key !== "Escape" || event.defaultPrevented || hasExpandedSpecifications) return;
+      if (event.key !== "Escape" || event.defaultPrevented || hasExpandedSpecifications || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu')) return;
       if (libraryMode) {
         if (document.querySelector('[role="alertdialog"]')) return;
         document.activeElement?.blur?.();
@@ -9287,7 +9287,7 @@ const SummaryDashboard = ({
   useEffect(() => {
     if (!keyboardShortcutsEnabled) return undefined;
     const deselectArea = event => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu')) return;
       setSelectedInstrumentArea(null);
       setSelectedUutIds([]); setSelectedTmdeIds([]); setSelectedRangeIds({});
       pasteDestinationRef.current = null;
@@ -10963,7 +10963,7 @@ function DetailedView({
   useEffect(() => {
     if (!keyboardShortcutsEnabled) return undefined;
     const clearSelection = (event) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu')) return;
       setSelectedUutIds([]);
       setSelectedTmdeIds([]);
       setSelectedRangeIds({});
@@ -11329,7 +11329,7 @@ function DetailedView({
   const [selectedInstrumentArea, setSelectedInstrumentArea] = useState(null);
   useEffect(() => {
     const deselectArea = event => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu')) return;
       setSelectedInstrumentArea(null);
       setSelectedUutIds([]); setSelectedTmdeIds([]); setSelectedRangeIds({});
       pasteDestinationRef.current = null;

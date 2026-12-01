@@ -1,60 +1,16 @@
-.custom-unit-dialog .custom-unit-panel {
-  width: min(520px, calc(100vw - 32px));
+.custom-unit-dialog {
+  width: min(460px, calc(100vw - 32px));
   max-height: 90vh;
   overflow-y: auto;
   box-sizing: border-box;
-  padding: 22px;
   color: var(--text-color);
   text-align: left;
 }
 
-.custom-unit-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 18px;
-}
-
-.custom-unit-header h3 {
-  margin: 0;
-  font-size: 1.1rem;
-  text-align: left;
-}
-
-.custom-unit-panel .modal-body {
-  display: grid;
-  gap: 10px;
-  padding: 0;
-  font-size: 0.85rem;
-}
-
-.custom-unit-panel p { margin: 0 0 8px; line-height: 1.5; }
-.custom-unit-panel label { text-align: left; font-weight: 600; }
-
-.custom-unit-panel input,
-.custom-unit-panel select,
-.custom-unit-panel button {
-  box-sizing: border-box;
-  min-height: 34px;
-  padding: 7px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 5px;
-  background: var(--input-background);
-  color: var(--text-color);
-  font: inherit;
-}
-
-.custom-unit-panel input { width: 100%; font-variant-numeric: tabular-nums; }
-.custom-unit-panel button { cursor: pointer; }
-.custom-unit-panel button:hover { border-color: var(--primary-color); }
-.custom-unit-panel button:disabled { opacity: 0.45; cursor: default; }
-.custom-unit-panel :is(input, select, button):focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-.custom-unit-panel .custom-unit-close { min-width: 28px; min-height: 28px; padding: 4px; border: 0; background: transparent; }
-
-.custom-unit-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.custom-unit-tools select { flex: 1 1 200px; min-width: 0; }
-.custom-unit-tools button { min-width: 34px; }
-.custom-unit-panel .custom-unit-feedback { min-height: 2em; margin: 2px 0 0; color: var(--text-color-muted); }
-.custom-unit-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
-.custom-unit-panel .custom-unit-apply { background: var(--primary-color); border-color: var(--primary-color); color: var(--button-text-color, #fff); }
+.custom-unit-body { display: grid; gap: 8px; padding: 14px; }
+.custom-unit-expression { width: 100%; font-variant-numeric: tabular-nums; }
+.custom-unit-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.custom-unit-picker { flex: 1 1 100px; width: 100px; min-width: 0; }
+.custom-unit-operators { display: inline-flex; align-items: center; gap: 2px; padding-left: 6px; border-left: 1px solid var(--border-color); }
+.custom-unit-actions { margin-top: 4px; }
+.custom-unit-feedback { margin-right: auto; color: var(--status-bad); font-size: .75rem; }

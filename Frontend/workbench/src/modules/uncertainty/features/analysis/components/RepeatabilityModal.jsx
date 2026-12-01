@@ -7,7 +7,6 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCheck,
   faRotateLeft,
-  faTrashAlt,
 } from "@fortawesome/free-solid-svg-icons";
 import {
   getUnitDisplayLabel,
@@ -160,7 +159,7 @@ const RepeatabilityModal = ({
 
   return ReactDOM.createPortal(
     <div
-      className="modal-content floating-window-content correlation-matrix-modal repeatability-modal"
+      className="modal-content floating-window-content correlation-matrix-modal repeatability-modal analysis-tool-dialog"
       role="dialog"
       aria-modal="true"
       aria-label="Repeatability"
@@ -189,32 +188,35 @@ const RepeatabilityModal = ({
 
       <div className="repeatability-modal-body">
         <div className="repeatability-workspace">
-          <section className="repeatability-readings-panel">
-            <label className="repeatability-input-label" htmlFor="repeatability-reading">
-              Measurement
-            </label>
-            <div className="repeatability-input-row">
-              <GrowingNumericInput
-                id="repeatability-reading"
-                ref={inputRef}
-                type="number"
-                step="any"
-                value={currentInput}
-                onChange={(event) => setCurrentInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    addReading();
-                  }
-                }}
-                placeholder="10.001"
-              />
-              <div className="repeatability-unit-select">
+          <section className="repeatability-readings-panel" aria-label="Measurement readings">
+            <div className="repeatability-input-row repeatability-entry-fields">
+              <label className="repeatability-field" htmlFor="repeatability-reading">
+                <span className="repeatability-input-label analysis-tool-label">Measurement</span>
+                <GrowingNumericInput
+                  id="repeatability-reading"
+                  ref={inputRef}
+                  type="number"
+                  step="any"
+                  className="analysis-tool-input"
+                  value={currentInput}
+                  onChange={(event) => setCurrentInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addReading();
+                    }
+                  }}
+                  placeholder="10.001"
+                />
+              </label>
+              <div className="repeatability-unit-select repeatability-field">
+                <span className="repeatability-input-label analysis-tool-label">Unit</span>
                 <BuilderUnitSelect
                   value={selectedUnit}
                   onChange={setSelectedUnit}
                   options={unitOptions}
                   ariaLabel="Repeatability unit"
+                  width="100%"
                 />
               </div>
               <SymbolButton add
@@ -226,24 +228,14 @@ const RepeatabilityModal = ({
                />
             </div>
 
-            <label className="repeatability-average-control" htmlFor="repeatability-sample-count">
-              <span>Each observation is the average of</span>
-              <GrowingNumericInput
-                id="repeatability-sample-count"
-                type="number"
-                min="1"
-                step="1"
-                value={samplesPerObservation}
-                onChange={(event) => setSamplesPerObservation(event.target.value)}
-                aria-label="Samples per observation"
-                aria-invalid={!validSampleCount}
-              />
-              <span>sample(s)</span>
-            </label>
-            {!validSampleCount && (
-              <span className="repeatability-sample-error" role="alert">Enter a whole number of samples, at least 1.</span>
-            )}
-
+            <div className="repeatability-readings-heading">
+              <span>Readings <span className="repeatability-reading-count" aria-label={`${readings.length} measurement${readings.length === 1 ? "" : "s"}`}>{readings.length}</span></span>
+              <button type="button" className="correlation-modal-icon-button repeatability-clear"
+                title="Clear measurements" aria-label="Clear measurements"
+                disabled={readings.length === 0} onClick={() => setReadings([])}>
+                <FontAwesomeIcon icon={faRotateLeft} aria-hidden="true" />
+              </button>
+            </div>
             <div className="repeatability-reading-list" aria-label="Repeatability measurements">
               {readings.length === 0 ? (
                 <span className="repeatability-empty">No measurements added</span>
@@ -251,7 +243,7 @@ const RepeatabilityModal = ({
                 readings.map((value, index) => (
                   <div className="repeatability-reading" key={`${index}-${value}`}>
                     <span><small>{index + 1}</small>{value}</span>
-                    <button
+                    <SymbolButton
                       type="button"
                       className="correlation-modal-icon-button"
                       title="Remove measurement"
@@ -261,9 +253,7 @@ const RepeatabilityModal = ({
                           current.filter((_, readingIndex) => readingIndex !== index),
                         )
                       }
-                    >
-                      <FontAwesomeIcon icon={faTrashAlt} />
-                    </button>
+                    />
                   </div>
                 ))
               )}
@@ -271,35 +261,45 @@ const RepeatabilityModal = ({
           </section>
 
           <section className="repeatability-results" aria-label="Repeatability results">
+            <label className="repeatability-average-control repeatability-field" htmlFor="repeatability-sample-count">
+              <span className="repeatability-input-label analysis-tool-label">Samples per observation</span>
+              <GrowingNumericInput
+                id="repeatability-sample-count"
+                type="number"
+                min="1"
+                step="1"
+                className="analysis-tool-input"
+                value={samplesPerObservation}
+                onChange={(event) => setSamplesPerObservation(event.target.value)}
+                aria-label="Samples per observation"
+                title="Use 1 for individual readings. For observations reported as averages, enter the number of samples in each average."
+                aria-invalid={!validSampleCount}
+                aria-describedby={!validSampleCount ? "repeatability-sample-error" : undefined}
+              />
+            </label>
+            {!validSampleCount && (
+              <span id="repeatability-sample-error" className="repeatability-sample-error" role="alert">Enter a whole number of samples, at least 1.</span>
+            )}
             <div className="repeatability-primary-result">
-              <span>Repeatability uncertainty</span>
-              <strong>{standardUncertainty === null ? "—" : formatStat(standardUncertainty)}</strong>
-              <small>{getUnitDisplayLabel(selectedUnit)}</small>
+              <span>Standard uncertainty</span>
+              <div className="repeatability-summary-value">
+                <strong>{standardUncertainty === null ? "—" : formatStat(standardUncertainty)}</strong>
+                <small>{getUnitDisplayLabel(selectedUnit)}</small>
+              </div>
             </div>
             <dl className="repeatability-stat-grid">
               <div><dt>Mean</dt><dd>{readings.length ? formatStat(stats.mean) : "—"}</dd></div>
               <div><dt>Standard deviation</dt><dd>{formatStat(stats.stdDev)}</dd></div>
               <div><dt>DOF</dt><dd>{stats.dof || "—"}</dd></div>
-              <div><dt>Count</dt><dd>{readings.length}</dd></div>
               <div><dt>Range</dt><dd>{range === null ? "—" : formatStat(range)}</dd></div>
             </dl>
           </section>
         </div>
 
-        <div className="correlation-modal-actions">
+        <div className="correlation-modal-actions repeatability-footer">
           <button
             type="button"
-            className="correlation-modal-icon-button"
-            title="Clear measurements"
-            aria-label="Clear measurements"
-            disabled={readings.length === 0}
-            onClick={() => setReadings([])}
-          >
-            <FontAwesomeIcon icon={faRotateLeft} />
-          </button>
-          <button
-            type="button"
-            className="correlation-modal-icon-button is-primary"
+            className="correlation-modal-icon-button is-primary repeatability-apply"
             title="Add repeatability"
             aria-label="Add repeatability"
             disabled={!validSampleCount}
