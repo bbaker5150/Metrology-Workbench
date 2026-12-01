@@ -62,6 +62,16 @@ it('shows the live instrument identity for a linked table even when its definiti
   rerender(view({...component,name:'Renamed meter - Thermal'}));
   expect(screen.getByRole('button',{name:'Edit error source name'})).toHaveTextContent('Renamed meter - Thermal');
 });
+it.each(['table', 'equation'])('keeps the uncertainty-first label on a calculated %s instrument source', kind => {
+  const definition = { ...createDynamicDefinition(kind, { unit: 'V' }), name: 'Thermal drift' };
+  const component = { ...createDynamicComponent(definition), sourceTmdeId: 'instance', sourceTmdeMasterId: 'meter',
+    tmdeUncertaintySourceId: 'thermal', name: 'Thermal drift – Fluke 5790B' };
+  const view = row => <table><tbody><DynamicBudgetComponentRow component={row} referencePoint={{value:1,unit:'V'}} /></tbody></table>;
+  const { rerender } = render(view(component));
+  expect(screen.getByRole('button', { name: 'Edit error source name' })).toHaveTextContent(component.name);
+  rerender(view({ ...component, name: 'Thermal drift – Renamed reference' }));
+  expect(screen.getByRole('button', { name: 'Edit error source name' })).toHaveTextContent('Thermal drift – Renamed reference');
+});
 it.each(['table', 'equation'])("keeps %s source-name editing single-line and commits with Enter", async kind => {
   const definition = createDynamicDefinition(kind, {unit:'V'});
   definition.name = 'Shared source';

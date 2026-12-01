@@ -1,5 +1,6 @@
-.custom-unit-dialog {
-  width: min(460px, calc(100vw - 32px));
+.custom-unit-dialog.analysis-tool-dialog {
+  width: min(600px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
   max-height: 90vh;
   overflow-y: auto;
   box-sizing: border-box;
@@ -10,7 +11,60 @@
 .custom-unit-body { display: grid; gap: 8px; padding: 14px; }
 .custom-unit-expression { width: 100%; font-variant-numeric: tabular-nums; }
 .custom-unit-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.custom-unit-picker { flex: 1 1 100px; width: 100px; min-width: 0; }
 .custom-unit-operators { display: inline-flex; align-items: center; gap: 2px; padding-left: 6px; border-left: 1px solid var(--border-color); }
 .custom-unit-actions { margin-top: 4px; }
 .custom-unit-feedback { margin-right: auto; color: var(--status-bad); font-size: .75rem; }
+.custom-unit-equation-edit { display: grid; gap: 10px; }
+.custom-unit-equation-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  padding: 8px 2px;
+  min-height: 64px;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+}
+.custom-unit-term { max-width: 100%; }
+.custom-unit-term .builder-unit-select { align-items: end; height: auto; }
+.custom-unit-term .builder-unit-control-label { padding-left: 4px; font-size: .65rem; }
+.custom-unit-term .inline-unit-combobox { min-height: 30px; }
+.custom-unit-term .builder-unit-control-field > .inline-menu-select { flex: 0 0 auto; height: 30px; }
+.custom-unit-equation-operator {
+  padding: 4px 1px;
+  margin-top: 16px;
+  border: 0;
+  background: transparent;
+  color: var(--text-color);
+  font-size: 1.1rem;
+  cursor: text;
+}
+.custom-unit-insertion-point {
+  width: 7px;
+  height: 30px;
+  margin-top: 16px;
+  padding: 0;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: transparent;
+  cursor: text;
+}
+.custom-unit-insertion-point:hover,
+.custom-unit-insertion-point:focus-visible,
+.custom-unit-insertion-point.is-current { border-left-color: var(--primary-color, #3b82f6); }
+.custom-unit-power { width: 42px; align-self: start; margin-top: 5px; font-size: .75rem; }
+.custom-unit-source-action { margin-left: auto; }
+.custom-unit-equation-preview {
+  display: block;
+  min-height: 82px;
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-color);
+  cursor: text;
+  padding: 12px;
+  overflow-x: auto;
+}
+.custom-unit-equation-preview:hover { border-color: var(--primary-color, #3b82f6); }
+.custom-unit-equation-preview .katex-display { margin: 0; }

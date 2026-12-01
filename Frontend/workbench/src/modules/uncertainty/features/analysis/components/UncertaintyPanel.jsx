@@ -851,7 +851,7 @@ export const UnitSelect = ({
               )}
             </div>
             <button type="button" className="inline-unit-option inline-unit-custom-action"
-              onClick={() => { setCustomDialogOpen(true); closeMenu(); }}>Custom / compound…</button>
+              onClick={() => { setCustomDialogOpen(true); closeMenu(); }}>Custom</button>
           </div>,
           document.body,
         )}
@@ -2107,6 +2107,15 @@ const INLINE_EDITOR_PORTAL_SELECTOR =
 
 const isInstrumentScrollTarget = target => target?.matches?.(".instrument-panel-table-container, .instrument-floating-scrollbar, .budget-section-table-wrap, .dynamic-table-scroll");
 
+// Commit the field without letting Enter activate a surrounding table/host
+// control after blur has replaced the input with its read-only cell.
+const finishInstrumentFieldOnEnter = event => {
+  if (event.defaultPrevented || event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent?.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.currentTarget.blur();
+};
+
 const activeInlineEditors = new WeakMap();
 
 // All instrument columns share one handoff. Close the previous editor before
@@ -2401,7 +2410,7 @@ export const EditableDescriptionCell = ({
     },
     onKeyDown: (e) => {
       if (e.key === "ArrowDown" && open) { e.preventDefault(); document.querySelector('.inline-desc-search [role="option"]')?.focus(); }
-      if (e.key === "Enter") e.currentTarget.blur();
+      finishInstrumentFieldOnEnter(e);
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -2639,7 +2648,7 @@ const EditableCustomFieldCell = ({ value = "", onCommit, ariaLabel, editLabel, e
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
+        finishInstrumentFieldOnEnter(event);
         if (event.key === "Escape") {
           event.preventDefault();
           cancel();
@@ -2731,7 +2740,7 @@ const EditableCustomColumnHeader = ({
       onFocus={(event) => event.currentTarget.select()}
       onBlur={finish}
       onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
+        finishInstrumentFieldOnEnter(event);
         if (event.key === "Escape") {
           setDraft(column.label || "Name");
           event.currentTarget.blur();
@@ -3674,7 +3683,7 @@ export const ResolutionCellInput = ({
           if ((e.target.value || "") !== String(value ?? "")) onCommit(e.target.value);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
+          finishInstrumentFieldOnEnter(e);
         }}
         className="inline-tolerance-input inline-resolution-input"
         style={{ width: `${Math.max(8, String(v).length + 2)}ch`, minWidth: `${Math.max(8, String(v).length + 2)}ch` }}
@@ -4512,7 +4521,7 @@ const ToleranceTermEditor = ({
               placeholder="0"
               onChange={(e) => setHighValue(e.target.value)}
               onBlur={(e) => commitLimit("high", e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              onKeyDown={finishInstrumentFieldOnEnter}
               className="inline-tolerance-input"
               style={toleranceInputStyleFor(highValue)}
             />
@@ -4542,7 +4551,7 @@ const ToleranceTermEditor = ({
                   commitSingleValue(e.target.value);
                 }
               }}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              onKeyDown={finishInstrumentFieldOnEnter}
               className="inline-tolerance-input"
               style={toleranceInputStyleFor(singleValue)}
             />
@@ -4568,7 +4577,7 @@ const ToleranceTermEditor = ({
               placeholder="0"
               onChange={(e) => setLowValue(e.target.value)}
               onBlur={(e) => commitLimit("low", e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              onKeyDown={finishInstrumentFieldOnEnter}
               className="inline-tolerance-input"
               style={toleranceInputStyleFor(lowValue)}
             />
@@ -4580,7 +4589,7 @@ const ToleranceTermEditor = ({
               placeholder="0"
               onChange={(e) => setHighValue(e.target.value)}
               onBlur={(e) => commitLimit("high", e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              onKeyDown={finishInstrumentFieldOnEnter}
               className="inline-tolerance-input"
               style={toleranceInputStyleFor(highValue)}
             />
@@ -4657,7 +4666,7 @@ const ToleranceTermEditor = ({
             onInput={(e) => setFullScaleDraft(e.currentTarget.value)}
             onChange={(e) => setFullScaleDraft(e.target.value)}
             onBlur={(e) => commitFullScale(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onKeyDown={finishInstrumentFieldOnEnter}
             className="inline-tolerance-input inline-tolerance-input--fs"
             style={{ ...toleranceInputStyleFor(fullScale, { minCh: 6 }), fontStyle: automaticFS && fullScaleDraft === null ? "italic" : "normal" }}
           />
@@ -4823,7 +4832,7 @@ const SingleSidedToleranceEditor = ({
             const next = event.target.value.trim();
             if (next !== toPlainNumber(component.limit)) commit({ limit: next });
           }}
-          onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+          onKeyDown={finishInstrumentFieldOnEnter}
           className="inline-tolerance-input"
         />
       </span>
@@ -5114,7 +5123,15 @@ export const InlineToleranceCell = ({
       className="inline-tolerance-editor inline-tolerance-editor--all"
       onKeyDownCapture={(event) => {
         if (event.target.closest(".inline-unit-menu, .custom-unit-dialog")) return;
-        if (event.key === "Escape" || (event.key === "Enter" && !event.nativeEvent.isComposing && event.target.matches("input, textarea"))) {
+        if (event.key === "Enter" && event.defaultPrevented) {
+          // A parent already handled this key; do not let a field-level Enter
+          // handler commit it again after this capture handler yields.
+          event.stopPropagation();
+          return;
+        }
+        const finishField = event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey &&
+          !event.nativeEvent?.isComposing && event.keyCode !== 229 && event.target.matches("input, textarea");
+        if (event.key === "Escape" || finishField) {
           event.preventDefault();
           event.stopPropagation();
           event.target.blur?.();
@@ -5573,7 +5590,7 @@ export const RangeCell = ({
             const text = event.target.value;
             if (text !== formatQualifierValue(activeRange)) onPatchRange?.({ text, min: "", max: "", value: "", unit: "", isSingleValue: false });
           }}
-          onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); event.currentTarget.blur(); } }} /> : <>
+          onKeyDown={finishInstrumentFieldOnEnter} /> : <>
 
             <GrowingNumericInput
               key={`min-${rangeIdOf(activeRange) || "new"}`}
@@ -5582,7 +5599,7 @@ export const RangeCell = ({
               defaultValue={toPlainNumber(activeRange.min ?? (activeRange.isSingleValue ? activeRange.value : ""))}
               placeholder="min"
               onBlur={(e) => commitBounds("min", e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              onKeyDown={finishInstrumentFieldOnEnter}
               className="inline-tolerance-input inline-range-bound-input"
             />
             <span style={{ color: "var(--text-color-muted)" }}>–</span>
@@ -5594,7 +5611,7 @@ export const RangeCell = ({
               placeholder="max"
               onBlur={(e) => commitBounds("max", e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
+                finishInstrumentFieldOnEnter(e);
               }}
               className="inline-tolerance-input inline-range-bound-input"
             />
@@ -5701,7 +5718,7 @@ export const GhostRangeRow = ({
                     placeholder="+ min"
                     aria-label="New range minimum"
                     onChange={(e) => setMin(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                    onKeyDown={finishInstrumentFieldOnEnter}
                     className="inline-tolerance-input inline-range-bound-input"
                   />
                   <span style={{ color: "var(--text-color-muted)" }}>–</span>
@@ -5713,7 +5730,7 @@ export const GhostRangeRow = ({
                     aria-label="New range maximum"
                     onChange={(e) => setMax(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
+                      finishInstrumentFieldOnEnter(e);
                     }}
                     className="inline-tolerance-input inline-range-bound-input"
                   />
@@ -15319,6 +15336,7 @@ function DetailedView({
           className="budget-settings-menu budget-tmde-picker-menu"
           data-tour="budget-component-menu"
           style={{
+            "--budget-picker-accent": measurementAreaAccent(detailFunctionColorByKey.get(activePointFunctionKey)) || "var(--primary-color)",
             position: "fixed",
             inset: "auto",
             minWidth: 0,

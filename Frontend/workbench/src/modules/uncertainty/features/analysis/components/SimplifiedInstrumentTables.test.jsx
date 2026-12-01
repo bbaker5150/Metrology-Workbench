@@ -201,6 +201,31 @@ it.each(['point', 'session'])('commits a focused specification edit before Escap
   expect(Number(reader.functions[0].ranges[1].resolution)).toBe(2e-7);
 });
 
+it.each(['point', 'session'])('Enter saves only the edited field and cannot activate surrounding controls in %s view', viewMode => {
+  const { container, save, rerender, panel } = setup(viewMode);
+  const table = container.querySelector('[data-tour="tmde-table"]');
+  fireEvent.click(specifications(table));
+  const rowCount = table.querySelectorAll('[data-range-id]').length;
+  const row = table.querySelector('[data-range-id="fluke-5790b-generic-medium-slow-2.2"]');
+  fireEvent.click(row.querySelector('[title="Edit resolution"]'));
+  const input = row.querySelector('.inline-resolution-input');
+  input.focus();
+  fireEvent.change(input, { target: { value: '0.0000002' } });
+  const hostEnter = vi.fn();
+  document.addEventListener('keydown', hostEnter);
+  try {
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+    expect(hostEnter).not.toHaveBeenCalled();
+  } finally { document.removeEventListener('keydown', hostEnter); }
+  expect(input).not.toHaveFocus();
+  const saved = save.mock.calls.at(-1)[0];
+  expect(Number(saved.tmdes[0].instrument.functions[0].ranges[1].resolution)).toBe(2e-7);
+  rerender(panel(viewMode, saved));
+  expect(specifications(table)).toHaveAttribute('aria-expanded', 'true');
+  expect(table.querySelectorAll('[data-range-id]')).toHaveLength(rowCount);
+  expect(table.querySelector('.inline-resolution-input')).toBeNull();
+});
+
 it.each(['point', 'session'])('dismisses an open view menu before collapsing specifications in %s view', viewMode => {
   const { container } = setup(viewMode);
   const table = container.querySelector('[data-tour="tmde-table"]');

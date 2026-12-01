@@ -5,6 +5,17 @@ import BuilderUnitSelect from "./BuilderUnitSelect";
 import { SessionUnitsProvider } from "../../../context/SessionUnitsContext";
 
 describe("builder unit menu", () => {
+  it("shows the labeled SI prefix multiplier and changes the selected scale", () => {
+    const onChange = vi.fn();
+    render(<BuilderUnitSelect value="V" onChange={onChange} controlLabels options={[{ value: "V", label: "V" }]} />);
+    expect(screen.getByText("Unit")).toBeInTheDocument();
+    expect(screen.getByText("Prefix")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Unit prefix" }));
+    const milli = screen.getByRole("option", { name: /^Milli m 10/ });
+    expect(milli.querySelector('sup')).toHaveTextContent('-3');
+    fireEvent.click(milli);
+    expect(onChange).toHaveBeenCalledWith('mV');
+  });
   it("focuses search immediately on opening and preserves keyboard selection", () => {
     const onChange = vi.fn();
     render(<BuilderUnitSelect value="V" onChange={onChange}
@@ -26,7 +37,8 @@ describe("builder unit menu", () => {
     }
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", {name:"Unit base unit"}));
-    fireEvent.click(screen.getByRole("button", {name:"Custom / compound…"}));
+    fireEvent.click(screen.getByRole("button", {name:"Custom"}));
+    fireEvent.click(screen.getByRole("button", {name:"Edit as text"}));
     fireEvent.change(screen.getByLabelText("Unit expression"), {target:{value:"ft/s^2*(lb/lbf)"}});
     fireEvent.click(screen.getByRole("button", {name:"Use unit"}));
     expect(screen.getByRole("button", {name:"Unit base unit"})).toHaveTextContent("ft/s^2*(lb/lbf)");

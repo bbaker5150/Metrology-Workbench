@@ -17,6 +17,27 @@ function Budget({ initialMode = 'absolute', value = 10, measurementType = 'direc
     uncertaintyDisplayMode={mode} onUncertaintyDisplayModeChange={next => { setMode(next); onChange(next); }} {...props} />;
 }
 
+it.each(['direct', 'derived'])('shows uncertainty-first secondary and resolution names for saved %s budgets', measurementType => {
+  const instrument = { id: 'reference', name: 'Current shunt', instrument: { manufacturer: 'HBM', model: 'T40' } };
+  const rows = [
+    { ...components[0], id: 'secondary', tmdeBudgetSourceId: 'reference', tmdeUncertaintySourceId: 'thermal',
+      tmdeUncertaintySourceName: 'Thermal drift', name: 'Old meter - Thermal drift', sourceDisplayName: 'Old label' },
+    { ...components[0], id: 'resolution', sourceTmdeId: 'reference', isResolution: true,
+      tmdeBudgetComponentKind: 'Resolution', name: 'Old meter - Resolution', sourceDisplayName: 'Old label' },
+  ];
+  const results = measurementType === 'derived' ? { ...calcResults, calculatedBudgetGroups: [{
+    id: 'input_x', kind: 'input', variableType: 'Current', label: 'Current Uncertainty Budget', unit: 'A',
+    nominalPoint: { value: 10, unit: 'A' }, components: rows,
+    results: { combined: .00002, expanded: .00004, k_value: 2, effective_dof: 9 },
+  }] } : calcResults;
+  const before = JSON.stringify(rows);
+  render(<Budget measurementType={measurementType} components={rows} calcResults={results} budgetInstruments={[instrument]} />);
+  expect(screen.getByText('Thermal drift – HBM T40 Current shunt')).toBeInTheDocument();
+  expect(screen.getByText('Resolution – HBM T40 Current shunt')).toBeInTheDocument();
+  expect(screen.queryByText('Old label')).not.toBeInTheDocument();
+  expect(JSON.stringify(rows)).toBe(before);
+});
+
 describe('direct budget display selection', () => {
   it('automatically displays an all-ppm budget in ppm, retaining an explicit absolute override', () => {
     const rows = [35, 5].flatMap((value, index) => getBudgetComponentsFromTolerance({ id: `source${index}`,

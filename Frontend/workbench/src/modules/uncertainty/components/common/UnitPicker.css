@@ -1,0 +1,8 @@
+.builder-unit-control-field { display: contents; }
+.builder-unit-select--labeled > .builder-unit-control-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.builder-unit-control-label { display: block; }

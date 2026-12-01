@@ -144,7 +144,12 @@ export default function DynamicBudgetComponentRow({
   const preview = resolveDynamicComponent(component, draft, referencePoint || {}, measurementPoint || {});
   const displayedStd = displayUncertainty({ value: preview.value_native, unit: preview.unit_native });
   const kindLabel = draft.kind === "table" ? "Tabular" : "Equation";
-  const sourceName = component.tmdeBudgetSourceId ? component.name : draft.name;
+  // Calculated instrument rows carry sourceTmdeId/master identity rather than
+  // the persistent link used by explicitly added budget rows. Both display the
+  // uncertainty-first label prepared by the budget, not the bare definition.
+  const instrumentSource = component.tmdeBudgetSourceId != null || component.sourceTmdeId != null ||
+    component.sourceTmdeMasterId != null || Boolean(component.tmdeIdentity);
+  const sourceName = instrumentSource ? component.sourceDisplayName || component.name : draft.name;
   const distributionOption = DISTRIBUTIONS.find(option => Number(option.value) === Number(draft.distribution));
   const distributionValue = distributionOption?.value || String(draft.distribution || "");
   const distributionLabel = resolveErrorDistribution(draft.distribution)?.label || (Number(draft.distribution) > 0 ? `k=${draft.distribution}` : "Not Set");

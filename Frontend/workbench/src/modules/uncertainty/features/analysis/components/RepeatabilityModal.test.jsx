@@ -27,7 +27,12 @@ describe("RepeatabilityModal", () => {
     expect(dialog).toHaveClass("repeatability-modal");
     expect(screen.queryByText("Repeatability Calculator")).not.toBeInTheDocument();
 
-    const input = screen.getByLabelText("Measurement");
+    expect(screen.getByText("Each observation is the average of")).toBeInTheDocument();
+    expect(screen.getByText("sample(s)")).toBeInTheDocument();
+    expect(screen.getByText("Unit")).toBeInTheDocument();
+    expect(screen.getByText("Prefix")).toBeInTheDocument();
+    expect(screen.getByLabelText("Samples per observation")).toHaveValue(1);
+    const input = screen.getByLabelText("Observations");
     fireEvent.change(input, { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: "Add measurement" }));
     fireEvent.change(input, { target: { value: "3" } });
@@ -57,6 +62,7 @@ describe("RepeatabilityModal", () => {
     render(<RepeatabilityModal isOpen onSave={onSave} onClose={vi.fn()}
       existingData={{ savedInputs: { readings, unit: "V", samplesPerObservation: 5 } }} />);
     expect(screen.getByLabelText("Samples per observation")).toHaveValue(5);
+    expect(screen.getByLabelText("Average of Observation")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add repeatability" }));
     const saved = onSave.mock.calls[0][0];
     expect(saved.mean).toBe(17);
@@ -64,6 +70,19 @@ describe("RepeatabilityModal", () => {
     expect(saved.standardUncertainty).toBeCloseTo(0.942809042, 9);
     expect(saved.dof).toBe(9);
     expect(saved.samplesPerObservation).toBe(5);
+  });
+
+  it("switches the observation field label without discarding a reading being entered", () => {
+    render(<RepeatabilityModal isOpen onSave={vi.fn()} onClose={vi.fn()}
+      uutNominal={{ value: 2, unit: "V" }} />);
+    const input = screen.getByLabelText("Observations");
+    fireEvent.change(input, { target: { value: "2.5" } });
+    fireEvent.change(screen.getByLabelText("Samples per observation"), { target: { value: "5" } });
+    expect(screen.getByLabelText("Average of Observation")).toBe(input);
+    expect(input).toHaveValue(2.5);
+    fireEvent.change(screen.getByLabelText("Samples per observation"), { target: { value: "1" } });
+    expect(screen.getByLabelText("Observations")).toBe(input);
+    expect(input).toHaveValue(2.5);
   });
 
   it("defaults older data to one sample and rejects invalid average counts", () => {

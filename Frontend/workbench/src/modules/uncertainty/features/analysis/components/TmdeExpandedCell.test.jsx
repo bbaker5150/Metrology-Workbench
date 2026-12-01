@@ -4,6 +4,44 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { InstrumentUncertaintyRow, InlineToleranceCell, applyToleranceCaseChange, getTmdeAccuracyReadiness } from "./UncertaintyPanel";
 
+it.each([
+  ["Shift", {shiftKey:true}], ["Ctrl", {ctrlKey:true}], ["Meta", {metaKey:true}], ["Alt", {altKey:true}],
+  ["IME composition", {isComposing:true}], ["IME keyCode 229", {keyCode:229}], ["already handled", {handled:true}],
+])("does not dismiss or commit a tolerance field on %s Enter", (_label, flags) => {
+  const save=vi.fn(), editing=vi.fn();
+  const {container}=render(<div onKeyDownCapture={event=>{if(flags.handled)event.preventDefault();}}>
+    <InlineToleranceCell editable openRequested activeRange={{unit:"V"}}
+      tolerance={{reading:{high:1,low:-1,unit:"%",symmetric:true}}} onCommit={save} onEditingChange={editing}/>
+  </div>);
+  const input=container.querySelector('.inline-tolerance-input');
+  input.focus();fireEvent.change(input,{target:{value:"2"}});save.mockClear();editing.mockClear();
+  fireEvent.keyDown(input,{key:"Enter",...flags});
+  expect(input).toHaveFocus();
+  expect(container.querySelector('.inline-tolerance-editor')).toBeInTheDocument();
+  expect(save).not.toHaveBeenCalled();expect(editing).not.toHaveBeenCalled();
+});
+
+it("commits ordinary Enter and dismisses only the edited tolerance cell", () => {
+  let saved;
+  function Harness(){
+    const [source,setSource]=useState({id:"first",name:"Primary",kind:"parametric",tolerance:{reading:{high:1,low:-1,unit:"%",symmetric:true}}});
+    saved=source;
+    return <table><tbody>
+      <InstrumentUncertaintyRow source={source} activeRange={{unit:"V"}} onChange={setSource}/>
+      <InstrumentUncertaintyRow source={{id:"other",name:"Other range",kind:"parametric",tolerance:{}}} activeRange={{unit:"V"}} onChange={()=>{}}/>
+    </tbody></table>;
+  }
+  const {container}=render(<Harness/>);
+  const first=container.querySelector('[data-uncertainty-source-id="first"]');
+  fireEvent.click(first.querySelector('.cell-tolerance button'));
+  const input=first.querySelector('.inline-tolerance-input');
+  input.focus();fireEvent.change(input,{target:{value:"2"}});
+  expect(fireEvent.keyDown(input,{key:"Enter"})).toBe(false);
+  expect(Number(saved.tolerance.reading.high)).toBe(2);
+  expect(first.querySelector('.inline-tolerance-editor')).toBeNull();
+  expect(container.querySelectorAll('[data-range-id]')).toHaveLength(2);
+});
+
 it("immediately creates a manual independent row and tabs from its name into the editor", () => {
   let saved;
   function Harness() {

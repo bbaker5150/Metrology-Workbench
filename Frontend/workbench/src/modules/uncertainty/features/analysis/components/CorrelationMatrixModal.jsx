@@ -1,6 +1,6 @@
 import SymbolButton from "../../../components/common/SymbolButton";
 import GrowingNumericInput from "../../../components/common/GrowingNumericInput";
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import ReactDOM from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faCheck, faLayerGroup, faRotateLeft } from "@fortawesome/free-solid-svg-icons";
@@ -22,7 +22,7 @@ const EMPTY_GROUPS = [];
  * Correlations are stored sparsely as { "<idA>|<idB>": rho } with sorted keys;
  * an empty map means independent inputs (RSS).
  */
-const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, correlations = EMPTY_MATRIX, sourceGroups = EMPTY_GROUPS, sourceCorrelations = EMPTY_MATRIX, onSave }) => {
+const CorrelationMatrixModal = ({ isOpen, onClose, editorKey, components = EMPTY_GROUPS, correlations = EMPTY_MATRIX, sourceGroups = EMPTY_GROUPS, sourceCorrelations = EMPTY_MATRIX, onSave }) => {
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
@@ -30,22 +30,29 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, co
   const [sources, setSources] = useState({});
   const [sourcePair, setSourcePair] = useState(null);
   const [sourceError, setSourceError] = useState("");
+  const [coefficientDrafts, setCoefficientDrafts] = useState({});
+  const editingContext = useRef({ isOpen: false, editorKey: undefined });
   const matrixWidth = Math.min(720, Math.max(440, 220 + components.length * 110));
   const sourceWidth = 620;
 
   useEffect(() => {
-    if (isOpen) {
+    // Calculations can refresh the parent while this editor is open, including
+    // fresh empty objects. Only opening it or changing points starts a draft.
+    const initialize = isOpen && (!editingContext.current.isOpen || editingContext.current.editorKey !== editorKey);
+    editingContext.current = { isOpen, editorKey };
+    if (initialize) {
       setMatrix({ ...(correlations || {}) });
       setSources({ ...(sourceCorrelations || {}) });
       setSourcePair(null);
       setSourceError("");
+      setCoefficientDrafts({});
       const width = typeof window === "undefined" ? matrixWidth : Math.min(matrixWidth, window.innerWidth * .95);
       const height = Math.min(480, 170 + components.length * 44);
       const x = typeof window !== "undefined" ? Math.max(0, (window.innerWidth - width) / 2) : 0;
       const y = typeof window !== "undefined" ? Math.max(0, (window.innerHeight - height) / 2) : 0;
       setPosition({ x, y });
     }
-  }, [isOpen, correlations, sourceCorrelations, matrixWidth, components.length]);
+  }, [isOpen, editorKey, correlations, sourceCorrelations, matrixWidth, components.length]);
 
   const handleMouseDown = (e) => {
     setIsDragging(true);
@@ -67,8 +74,13 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, co
     };
   }, [isDragging, dragOffset]);
 
-  const setCell = (idRow, idCol, raw) => {
+  const setCell = (idRow, idCol, value) => {
     const key = correlationKey(idRow, idCol);
+    const leftGroup = sourceGroups.find(group => group.id === idRow), rightGroup = sourceGroups.find(group => group.id === idCol);
+    if (leftGroup && rightGroup) {
+      const sourcePrefix = `source:${sourceGroupPairKey(leftGroup, rightGroup)}:`;
+      setCoefficientDrafts(previous => Object.fromEntries(Object.entries(previous).filter(([draftKey]) => !draftKey.startsWith(sourcePrefix))));
+    }
     // An authored aggregate coefficient takes precedence over a former source
     // model for this pair; never silently overwrite the user's new coefficient.
     setSources(previous => {
@@ -80,12 +92,9 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, co
     });
     setMatrix((prev) => {
       const next = { ...prev };
-      let n = parseFloat(raw);
-      if (!Number.isFinite(n)) n = 0;
-      n = Math.max(-1, Math.min(1, n));
       // Keep storage identity-clean: drop pairs that round back to zero.
-      if (Math.abs(n) < 1e-9) delete next[key];
-      else next[key] = n;
+      if (Math.abs(value) < 1e-9) delete next[key];
+      else next[key] = value;
       return next;
     });
   };
@@ -98,17 +107,35 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, co
   const activeRight = sourceGroups.find(group => group.id === sourcePair?.[1]);
   const activePairKey = activeLeft && activeRight ? sourceGroupPairKey(activeLeft, activeRight) : "";
   const activeSourceMatrix = sources[activePairKey] || {};
-  const setSourceCell = (left, right, raw) => {
-    const value = raw === "" ? 0 : Number(raw);
+  const setSourceCell = (left, right, value) => {
     setSources(previous => ({ ...previous, [activePairKey]: { ...(previous[activePairKey] || {}), [sourcePairKey(left, right)]: value } }));
     setSourceError("");
   };
+  const invalidCoefficientDraft = draft => Boolean(draft?.badInput) ||
+    (draft?.text !== undefined && (!Number.isFinite(Number(draft.text)) || Math.abs(Number(draft.text)) > 1));
+  const coefficientInput = (key, value, commit) => ({
+    value: coefficientDrafts[key]?.text ?? value,
+    "aria-invalid": invalidCoefficientDraft(coefficientDrafts[key]),
+    onChange: event => {
+      // Keep native numeric editing drafts (including the empty DOM value of
+      // a lone minus) instead of replacing them with zero on each keystroke.
+      const draft = { text: event.target.value, badInput: event.target.validity.badInput };
+      setCoefficientDrafts(previous => ({ ...previous, [key]: draft }));
+      setSourceError("");
+      if (!invalidCoefficientDraft(draft)) commit(Number(draft.text));
+    },
+  });
   const navigateSources = pair => {
     const viewport = typeof window === "undefined" ? 1024 : window.innerWidth;
     const before = Math.min(sourcePair ? sourceWidth : matrixWidth, viewport * .95);
     const after = Math.min(pair ? sourceWidth : matrixWidth, viewport * .95);
     setPosition(previous => ({ ...previous, x: Math.max(0, Math.min(viewport - after, previous.x + (before - after) / 2)) }));
     setSourcePair(pair);
+    if (pair) setCoefficientDrafts(previous => {
+      const next = { ...previous };
+      delete next[`input:${correlationKey(...pair)}`];
+      return next;
+    });
     setSourceError("");
   };
 
@@ -186,7 +213,6 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, co
       </div>
 
       <div className="correlation-modal-body">
-        <p className="correlation-modal-hint">−1 opposed · 0 independent · +1 correlated</p>
         {activeLeft && activeRight ? (
           <div className="source-correlation-editor">
             <div className="correlation-source-context">
@@ -206,8 +232,9 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, co
               {activeLeft.sources.flatMap(left => activeRight.sources.map(right => <tr key={sourcePairKey(left.id, right.id)}>
                 <td>{left.label}</td><td>{right.label}</td><td><GrowingNumericInput type="number" min="-1" max="1" step="0.1"
                   className="analysis-tool-input correlation-coefficient-input" aria-label={`${left.label} and ${right.label} source correlation`}
-                  value={activeSourceMatrix[sourcePairKey(left.id, right.id)] ?? 0}
-                  onChange={event => setSourceCell(left.id, right.id, event.target.value)} /></td>
+                  {...coefficientInput(`source:${activePairKey}:${sourcePairKey(left.id, right.id)}`,
+                    activeSourceMatrix[sourcePairKey(left.id, right.id)] ?? 0,
+                    value => setSourceCell(left.id, right.id, value))} /></td>
               </tr>))}
             </tbody></table>
           </div>
@@ -262,8 +289,8 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, co
                           step="0.1"
                           min="-1"
                           max="1"
-                          value={rho}
-                          onChange={(e) => setCell(rowC.id, colC.id, e.target.value)}
+                          {...coefficientInput(`input:${correlationKey(rowC.id, colC.id)}`, rho,
+                            value => setCell(rowC.id, colC.id, value))}
                           className="analysis-tool-input correlation-coefficient-input"
                           aria-label={`Correlation between ${rowC.label} and ${colC.label}`}
                           title="0: independent · −1: fully opposed · +1: fully correlated"
@@ -296,7 +323,12 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, co
         <div className="correlation-modal-actions">
           <button
             type="button"
-            onClick={() => onSave({}, {})}
+            onClick={() => {
+              setMatrix({});
+              setSources({});
+              setCoefficientDrafts({});
+              setSourceError("");
+            }}
             title="Reset all correlations to zero (independent)"
             aria-label="Reset all correlations"
             className="correlation-modal-icon-button"
@@ -306,6 +338,10 @@ const CorrelationMatrixModal = ({ isOpen, onClose, components = EMPTY_GROUPS, co
           <button
             type="button"
             onClick={() => {
+              if (Object.values(coefficientDrafts).some(invalidCoefficientDraft)) {
+                setSourceError("Enter a correlation between -1 and +1.");
+                return;
+              }
               try { onSave(resolveSourceCorrelations(sourceGroups, sources, matrix), sources); }
               catch (error) { setSourceError(error.message); }
             }}

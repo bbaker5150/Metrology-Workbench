@@ -55,7 +55,8 @@ it('creates and reuses a session compound unit without closing the range editor'
  render(<Harness />);
  fireEvent.click(screen.getByTitle('Edit range'));
  fireEvent.click(screen.getByRole('button', { name: 'Range unit base unit' }));
- fireEvent.click(screen.getByRole('button', { name: 'Custom / compound…' }));
+ fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
+ fireEvent.click(screen.getByRole('button', { name: 'Edit as text' }));
  fireEvent.change(screen.getByRole('textbox', { name: 'Unit expression' }), { target: { value: 'ft/s^2*(lb/lbf)' } });
  fireEvent.click(screen.getByRole('button', { name: 'Use unit' }));
  expect(savedUnits).toEqual(['ft/s^2*(lb/lbf)']);

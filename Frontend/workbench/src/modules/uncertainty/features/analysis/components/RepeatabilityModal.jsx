@@ -187,11 +187,31 @@ const RepeatabilityModal = ({
       </div>
 
       <div className="repeatability-modal-body">
+        <label className="repeatability-average-control" htmlFor="repeatability-sample-count">
+          <span>Each observation is the average of</span>
+          <GrowingNumericInput
+            id="repeatability-sample-count"
+            type="number"
+            min="1"
+            step="1"
+            className="analysis-tool-input"
+            value={samplesPerObservation}
+            onChange={(event) => setSamplesPerObservation(event.target.value)}
+            aria-label="Samples per observation"
+            title="Use 1 for individual readings. For observations reported as averages, enter the number of samples in each average."
+            aria-invalid={!validSampleCount}
+            aria-describedby={!validSampleCount ? "repeatability-sample-error" : undefined}
+          />
+          <span>sample(s)</span>
+        </label>
+        {!validSampleCount && (
+          <span id="repeatability-sample-error" className="repeatability-sample-error" role="alert">Enter a whole number of samples, at least 1.</span>
+        )}
         <div className="repeatability-workspace">
           <section className="repeatability-readings-panel" aria-label="Measurement readings">
             <div className="repeatability-input-row repeatability-entry-fields">
               <label className="repeatability-field" htmlFor="repeatability-reading">
-                <span className="repeatability-input-label analysis-tool-label">Measurement</span>
+                <span className="repeatability-input-label analysis-tool-label">{sampleCount === 1 ? "Observations" : "Average of Observation"}</span>
                 <GrowingNumericInput
                   id="repeatability-reading"
                   ref={inputRef}
@@ -210,13 +230,13 @@ const RepeatabilityModal = ({
                 />
               </label>
               <div className="repeatability-unit-select repeatability-field">
-                <span className="repeatability-input-label analysis-tool-label">Unit</span>
                 <BuilderUnitSelect
                   value={selectedUnit}
                   onChange={setSelectedUnit}
                   options={unitOptions}
                   ariaLabel="Repeatability unit"
                   width="100%"
+                  controlLabels
                 />
               </div>
               <SymbolButton add
@@ -261,25 +281,6 @@ const RepeatabilityModal = ({
           </section>
 
           <section className="repeatability-results" aria-label="Repeatability results">
-            <label className="repeatability-average-control repeatability-field" htmlFor="repeatability-sample-count">
-              <span className="repeatability-input-label analysis-tool-label">Samples per observation</span>
-              <GrowingNumericInput
-                id="repeatability-sample-count"
-                type="number"
-                min="1"
-                step="1"
-                className="analysis-tool-input"
-                value={samplesPerObservation}
-                onChange={(event) => setSamplesPerObservation(event.target.value)}
-                aria-label="Samples per observation"
-                title="Use 1 for individual readings. For observations reported as averages, enter the number of samples in each average."
-                aria-invalid={!validSampleCount}
-                aria-describedby={!validSampleCount ? "repeatability-sample-error" : undefined}
-              />
-            </label>
-            {!validSampleCount && (
-              <span id="repeatability-sample-error" className="repeatability-sample-error" role="alert">Enter a whole number of samples, at least 1.</span>
-            )}
             <div className="repeatability-primary-result">
               <span>Standard uncertainty</span>
               <div className="repeatability-summary-value">

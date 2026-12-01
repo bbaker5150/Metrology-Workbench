@@ -965,6 +965,7 @@ function Analysis({
 
       <CorrelationMatrixModal
         isOpen={isCorrelationModalOpen}
+        editorKey={testPointData.id}
         onClose={() => setCorrelationModalOpen(false)}
         components={correlationComponents}
         correlations={testPointData.inputCorrelations || {}}

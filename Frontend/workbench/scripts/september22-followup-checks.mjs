@@ -99,7 +99,7 @@ export async function checkSeptember22Followup({ frame, page, saved, until, chec
   await frame.getByRole('button', { name: 'Add component to budget', exact: true }).first().click();
   await frame.getByRole('dialog', { name: 'Add component to budget', exact: true }).getByRole('button', { name: /Repeatability/ }).click();
   const modal = frame.locator('.repeatability-modal');
-  const readings = modal.getByLabel('Measurement', { exact: true });
+  const readings = modal.getByLabel('Observations', { exact: true });
   for (const value of ['1', '2', '3']) { await readings.fill(value); await readings.press('Enter'); }
   await modal.getByRole('button', { name: 'Repeatability unit base unit', exact: true }).click();
   await frame.getByPlaceholder('Search units...', { exact: true }).fill('A');
