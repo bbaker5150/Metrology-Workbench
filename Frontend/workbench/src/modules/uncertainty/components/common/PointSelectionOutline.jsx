@@ -6,6 +6,11 @@ const outlineClasses = value => (value || '').split(/\s+/)
   .filter(name => name && !['is-cell-hovered', 'is-run-hovered', 'is-point-row-hovered'].includes(name)).sort().join(' ');
 const outlineStyles = value => (value || '')
   .replace(/--point-hover-(?:left|right)\s*:[^;]*(?:;|$)/g, '').trim();
+const selectionClasses = new Set(['active', 'active-point', 'table-highlight', 'point-grouped-cell--highlighted']);
+const geometryClasses = value => outlineClasses(value).split(' ').filter(name => !selectionClasses.has(name)).join(' ');
+const selectionOnly = record => record.type === 'attributes' && record.attributeName === 'class' &&
+  record.target.closest('.point-grid-item') &&
+  geometryClasses(record.oldValue) === geometryClasses(record.target.getAttribute('class'));
 
 export const pointMutationAffectsOutline = record => {
   if (record.type !== 'attributes') return true;
@@ -31,25 +36,48 @@ export default function PointSelectionOutline() {
     const scroller = content.closest('.measurement-point-list') || content.parentElement;
     let frame = null;
     let previous = "";
-    const sync = () => {
+    let geometry = null;
+    const sync = (changedRows = null) => {
       if (frame !== null) cancelAnimationFrame(frame);
       frame = null;
       const bounds = content.getBoundingClientRect();
       if (!bounds.width) return;
       const scale = bounds.width / content.offsetWidth || 1;
-      const groups = new Map();
-      const areas = new Map();
-      content.querySelectorAll(".point-grid-item").forEach(row => {
-        const rowBounds = row.getBoundingClientRect();
-        const selected = row.matches(".active, .active-point, .table-highlight");
-        const columnOrder = getComputedStyle(row).gridTemplateAreas.replaceAll('"', '').split(/\s+/);
+      const measureRow = (row, rowBounds = row.getBoundingClientRect()) => {
+        const style = getComputedStyle(row);
+        const columnOrder = style.gridTemplateAreas.replaceAll('"', '').split(/\s+/);
         const cells = [...row.querySelectorAll(":scope > [data-sidebar-column]")]
           .filter(cell => cell.getClientRects().length)
           .sort((a, b) => columnOrder.indexOf(a.dataset.sidebarColumn) - columnOrder.indexOf(b.dataset.sidebarColumn));
         const boxes = cells.map(cell => cell.getBoundingClientRect());
+        return { row, rowBounds, cells, boxes, area: row.closest('.measurement-area-points'),
+          color: style.getPropertyValue('--sidebar-function-color').trim() || 'var(--primary-color)' };
+      };
+      // Selection changes normally affect only two rows. Retain the other
+      // cell boxes, but remeasure changed rows because selection typography
+      // may change their contents. If a row moves or grows, refresh the whole
+      // list so following rows and merged-cell outlines stay exact.
+      let reuse = geometry && changedRows && geometry.scale === scale &&
+        ['left', 'top', 'width', 'height'].every(key => geometry.bounds[key] === bounds[key]);
+      const updates = new Map();
+      if (reuse) {
+        for (const row of changedRows) {
+          const cached = geometry.rows.get(row), rowBounds = row.getBoundingClientRect();
+          if (!cached || ['left', 'right', 'top', 'bottom'].some(key => cached.rowBounds[key] !== rowBounds[key])) {
+            reuse = false;
+            break;
+          }
+          updates.set(row, measureRow(row, rowBounds));
+        }
+      }
+      if (reuse) updates.forEach((value, row) => geometry.rows.set(row, value));
+      else geometry = { bounds, scale, rows: new Map([...content.querySelectorAll('.point-grid-item')].map(row => [row, measureRow(row)])) };
+      const groups = new Map();
+      const areas = new Map();
+      geometry.rows.forEach(({ row, rowBounds, cells, boxes, area, color }) => {
+        const selected = row.matches('.active, .active-point, .table-highlight');
         // Draw one full-height rule per visual boundary, independent of
         // row padding or clipped metric cells. Reuse measured row geometry.
-        const area = row.closest(".measurement-area-points");
         if (area && cells.length) {
           if (!areas.has(area)) areas.set(area, {
             top: (rowBounds.top - bounds.top) / scale,
@@ -58,7 +86,6 @@ export default function PointSelectionOutline() {
           });
           areas.get(area).bottom = (rowBounds.bottom - bounds.top) / scale;
         }
-        const color = getComputedStyle(row).getPropertyValue("--sidebar-function-color").trim() || "var(--primary-color)";
         cells.forEach((cell, index) => {
           if (!selected && !cell.classList.contains("point-grouped-cell--highlighted")) return;
           // Tile the row, including its padding/gaps. Tiles abut exactly; their
@@ -93,24 +120,30 @@ export default function PointSelectionOutline() {
         return path;
       }));
     };
-    const schedule = () => { if (frame === null) frame = requestAnimationFrame(sync); };
+    const schedule = () => { geometry = null; if (frame === null) frame = requestAnimationFrame(() => sync()); };
     // Ignore our own SVG mutations: observing the outline itself creates an
     // unnecessary repaint loop, the same class of issue as table hover jitter.
     const mutations = new MutationObserver(records => {
       // Editor/column handoffs must move the outline in the same paint as the
       // cells, rather than showing the previous geometry for another frame.
-      if (records.some(record => !overlay.contains(record.target) && pointMutationAffectsOutline(record))) sync();
+      const changes = records.filter(record => !overlay.contains(record.target) && pointMutationAffectsOutline(record));
+      if (changes.length) sync(changes.every(selectionOnly)
+        ? new Set(changes.map(record => record.target.closest('.point-grid-item'))) : null);
     });
-    mutations.observe(content, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "style"] });
+    mutations.observe(content, { childList: true, characterData: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "style"] });
+    const theme = new MutationObserver(schedule);
+    theme.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     resize?.observe(content);
     scroller.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
+    document.fonts?.addEventListener('loadingdone', schedule);
     sync();
     return () => {
-      mutations.disconnect(); resize?.disconnect();
+      mutations.disconnect(); theme.disconnect(); resize?.disconnect();
       scroller.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      document.fonts?.removeEventListener('loadingdone', schedule);
       if (frame !== null) cancelAnimationFrame(frame);
     };
   }, []);

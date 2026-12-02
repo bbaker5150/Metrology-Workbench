@@ -131,11 +131,13 @@ describe("UncertaintyApp", () => {
       ? Promise.resolve({ data: [image] }) : originalGet(url, ...args));
     try {
       render(<ThemeProvider><NotificationProvider><MemoryRouter><UncertaintyApp /></MemoryRouter></NotificationProvider></ThemeProvider>);
-      fireEvent.click(await screen.findByRole('button', { name: 'Export session JSON backup' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Export session' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Session backup/ }));
       await waitFor(() => expect(saveJson).toHaveBeenCalledOnce());
       expect(saveJson.mock.calls[0][0].name).toBe('Bench');
       expect(saveJson.mock.calls[0][1].get('7')).toBe(image.data);
-      expect(screen.getByRole('button', { name: 'Export session to PDF' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Export session' }));
+      expect(screen.getByRole('menuitem', { name: /PDF report/ })).toBeInTheDocument();
     } finally { apiMock.get.mockImplementation(originalGet); }
   });
 

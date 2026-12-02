@@ -8,6 +8,8 @@
   background: var(--content-background-solid, #fff); border: 1px solid var(--border-color); box-shadow: 0 12px 40px #0005;
 }
 .instrument-library-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+/* The first child is the entire library, not a window drag handle. */
+.instrument-library-window.floating-window-content > .instrument-library-content { cursor: default; }
 .instrument-library-header { cursor: move; flex-shrink: 0; }
 .instrument-library-header .panel-card-actions { margin-left: auto; gap: 6px; }
 .instrument-library-window .configuration-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 0; }
@@ -33,6 +35,26 @@
 .instrument-library-name { display: block; width: 100%; border: 0; border-radius: 0; padding: 12px 16px; text-align: left; background: transparent; color: var(--text-color); font: inherit; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
 .instrument-library-name:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
 .instrument-library-window .instrument-library-names-only { width: 100% !important; min-width: 0 !important; }
+
+/* Share the budget pill's section wrapping; its inherited 24px control height
+   otherwise clips the distribution when the summary takes a second line. */
+.instrument-library-window .instrument-range-menu,
+.instrument-library-window .instrument-range-menu .inline-menu-select-trigger {
+  height: auto; min-height: 24px; white-space: normal; overflow-wrap: anywhere;
+}
+.instrument-library-window .instrument-range-menu .inline-menu-select-trigger {
+  padding-block: 2px; line-height: 1.35;
+}
+.instrument-library-window .instrument-range-menu .inline-menu-select-trigger > span {
+  flex: 1 1 auto; text-overflow: clip;
+}
+.instrument-library-window .instrument-range-menu .range-summary-label,
+.instrument-library-window .instrument-range-menu .range-summary-section {
+  max-width: 100%; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip;
+}
+.instrument-library-window .instrument-range-menu .range-summary-section {
+  flex: 0 1 auto; overflow-wrap: anywhere;
+}
 
 .instrument-library-save-error { display: flex; align-items: center; gap: 10px; padding: 8px 16px; color: var(--danger-color, #e76b6b); font-size: .8rem; }
 .instrument-library-save-error button { border: 0; background: transparent; color: inherit; cursor: pointer; }

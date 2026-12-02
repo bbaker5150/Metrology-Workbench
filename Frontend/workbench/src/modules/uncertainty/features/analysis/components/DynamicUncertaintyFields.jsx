@@ -6,7 +6,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {  faLink } from "@fortawesome/free-solid-svg-icons";
 import GrowingNumericInput from "../../../components/common/GrowingNumericInput";
 import { getUnitDisplayLabel } from "../../../utils/uncertaintyMath";
-import { resolveDynamicComponent, validateBudgetEquation, dynamicMeasurementUnit, dynamicMeasurementValue } from "../../../utils/dynamicBudgetComponents";
+import { resolveDynamicComponent, validateBudgetEquation, dynamicMeasurementUnit, dynamicMeasurementValue, convertDynamicTablePoint, dynamicTablePointErrors, parseDynamicTablePoint } from "../../../utils/dynamicBudgetComponents";
 import { parse } from "../../../utils/equationMath";
 import { equationTexOptions } from "../../../utils/equationPresentation";
 import katex from "katex";
@@ -96,8 +96,11 @@ export default function DynamicUncertaintyFields({
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const variableCache = useRef(draft?.variables || {});
+  const [pointDraft, setPointDraft] = useState(null);
+  const [tableUnitError, setTableUnitError] = useState(null);
   const change = patch => {
     if (readOnly) return;
+    setTableUnitError(null);
     draftRef.current = { ...draftRef.current, ...patch };
     onChange(patch);
   };
@@ -116,17 +119,23 @@ export default function DynamicUncertaintyFields({
   }
   const displayPoint = value => {
     if (value === "" || value == null || measurementUnit === draft.measurementUnit) return value;
-    try { return Number(dynamicMeasurementValue({ value, unit: draft.measurementUnit }, measurementUnit).toPrecision(14)); } catch { return value; }
+    try { return convertDynamicTablePoint(value, draft.measurementUnit, measurementUnit, true); } catch { return value; }
   };
+  const pointValue = row => pointDraft?.definitionId === draft.id && pointDraft.rowId === row.id && pointDraft.unit === measurementUnit
+    ? pointDraft.value : displayPoint(row.point);
+  const pointErrors = draft.kind === "table" ? dynamicTablePointErrors(draft.rows) : [];
+  const firstPointError = pointErrors.findIndex(Boolean);
+  const unitChangeError = tableUnitError?.definitionId === draft.id && draft.kind === "table" ? tableUnitError.message : null;
+  const previewError = unitChangeError || (firstPointError >= 0 ? `Row ${firstPointError + 1}: ${pointErrors[firstPointError]}` : preview.pendingReason);
   const displayColumns = draft.columns.filter(column => column.id === (component.dynamicOutputId || draft.columns[0]?.id));
   const cells = [{ label: "Measurement point", key: "point" }, ...displayColumns.flatMap(column =>
     (draft.mode === "limits" ? ["low", "high"] : ["value"]).map(key => ({ column: column.id, key, label: key === "low" ? "Low" : key === "high" ? "High" : "Uncertainty" })))];
-  const columnWidths = cells.map(cell => `calc(${Math.max(1, ...(draft.rows || []).map(row => String(cell.key === "point" ? displayPoint(row.point) : row.values?.[cell.column]?.[cell.key] ?? "").length))}ch + 8px)`);
+  const columnWidths = cells.map(cell => `calc(${Math.max(1, ...(draft.rows || []).map(row => String(cell.key === "point" ? pointValue(row) : row.values?.[cell.column]?.[cell.key] ?? "").length))}ch + 8px)`);
   const setCell = (rows, index, cell, value) => {
     const row = rows[index];
     let point = value;
-    if (cell.key === "point" && value !== "" && Number.isFinite(Number(value)) && measurementUnit !== draft.measurementUnit) {
-      try { point = dynamicMeasurementValue({ value, unit: measurementUnit }, draft.measurementUnit); } catch { /* Validation remains visible. */ }
+    if (cell.key === "point" && measurementUnit !== draft.measurementUnit) {
+      try { point = convertDynamicTablePoint(value, measurementUnit, draft.measurementUnit); } catch { /* Validation remains visible. */ }
     }
     rows[index] = cell.key === "point" ? { ...row, point } : { ...row, values: { ...row.values, [cell.column]: { ...row.values?.[cell.column], [cell.key]: value } } };
   };
@@ -178,11 +187,20 @@ export default function DynamicUncertaintyFields({
       <CollapsibleUnitControl label={label} readOnly={readOnly} value={key === "measurementUnit" ? measurementUnit : draft[key] || referencePoint?.unit} onChange={value => {
           if (key !== 'measurementUnit') { change({ [key]: value }); return; }
           if (draft.kind === "equation") { change({ measurementUnit: value, measurementUnitExplicit: true }); return; }
-          const rows = draftRef.current.rows.map(row => {
-            if (row.point === '' || row.point == null) return row;
-            try { return { ...row, point: dynamicMeasurementValue({ value: row.point, unit: draftRef.current.measurementUnit }, value) }; }
-            catch { return row; }
-          });
+          let rows;
+          try {
+            rows = draftRef.current.rows.map((row, index) => {
+              const bounds = parseDynamicTablePoint(row.point);
+              if (bounds.error) throw Error(`Row ${index + 1}: ${bounds.error}`);
+              return { ...row, point: convertDynamicTablePoint(row.point, draftRef.current.measurementUnit, value) };
+            });
+          } catch (error) {
+            // Unit and coordinates form one edit. Retaining failed rows under
+            // the new unit would silently change their physical meaning.
+            setTableUnitError({ definitionId: draft.id, message: error.message });
+            return;
+          }
+          setPointDraft(null);
           change({ measurementUnit: value, measurementUnitExplicit: true, rows });
         }} UnitSelectComponent={UnitSelectComponent} />
     </span>
@@ -210,7 +228,7 @@ export default function DynamicUncertaintyFields({
             {draft.kind === "table" ? <>
               <div className="dynamic-table-scroll"><table className="dynamic-input-table dynamic-lookup-table">
                 <thead>
-                <tr><th aria-label={`Point ${getUnitDisplayLabel(measurementUnit)}`.trim()}><span className="dynamic-column-heading">Point {unitField("measurementUnit", "Point unit")}</span></th>
+                <tr><th aria-label={`Point ${getUnitDisplayLabel(measurementUnit)}`.trim()} title="Enter a point or an inclusive range, such as 50 to 100."><span className="dynamic-column-heading">Point {unitField("measurementUnit", "Point unit")}</span></th>
                   {cells.slice(1).map(cell => {
                     const heading = cell.key === "value" ? "Uncertainty" : cell.key === "low" ? "Uncertainty (Low)" : "Uncertainty (High)";
                     const label = `${heading} ${getUnitDisplayLabel(draft.outputUnit)}`.trim();
@@ -221,15 +239,24 @@ export default function DynamicUncertaintyFields({
                   {cells.map((cell, col) => <td key={`${cell.column || "point"}:${cell.key}`}>
                     <span className="dynamic-cell-value">
                     {cell.key === "value" && <span aria-hidden="true">±</span>}
-                    <GrowingNumericInput readOnly={readOnly} style={{ "--dynamic-column-width": columnWidths[col] }} inputMode="decimal" data-dynamic-cell={`${index}:${col}`} aria-label={`${cell.label} row ${index + 1}`}
+                    <GrowingNumericInput readOnly={readOnly} style={{ "--dynamic-column-width": columnWidths[col] }} inputMode={cell.key === "point" ? "text" : "decimal"} data-dynamic-cell={`${index}:${col}`} aria-label={`${cell.label} row ${index + 1}`}
+                      aria-invalid={cell.key === "point" && Boolean(pointErrors[index])}
+                      title={cell.key === "point" ? pointErrors[index] || "Enter a point or an inclusive range, such as 50 to 100." : undefined}
                       data-has-value={String(cell.key === "point" ? row.point ?? "" : row.values?.[cell.column]?.[cell.key] ?? "").trim() !== ""}
-                      placeholder="—" value={cell.key === "point" ? displayPoint(row.point) : row.values?.[cell.column]?.[cell.key] ?? ""}
-                      onChange={event => { const rows = [...draft.rows]; setCell(rows, index, cell, event.target.value); change({ rows }); }}
+                      placeholder="—" value={cell.key === "point" ? pointValue(row) : row.values?.[cell.column]?.[cell.key] ?? ""}
+                      onFocus={() => { if (!readOnly && cell.key === "point") setPointDraft({ definitionId: draft.id, rowId: row.id, unit: measurementUnit, value: String(displayPoint(row.point) ?? "") }); }}
+                      onBlur={() => { if (cell.key === "point") setPointDraft(null); }}
+                      onChange={event => {
+                        if (readOnly) return;
+                        if (cell.key === "point") setPointDraft({ definitionId: draft.id, rowId: row.id, unit: measurementUnit, value: event.target.value });
+                        const rows = [...draft.rows]; setCell(rows, index, cell, event.target.value); change({ rows });
+                      }}
                       onPaste={event => {
                         if (readOnly) return;
                         const text = event.clipboardData.getData("text/plain");
                         if (!/[\t\n]/.test(text)) return;
                         event.preventDefault();
+                        setPointDraft(null);
                         const matrix = text.replace(/\r?\n$/, "").split(/\r?\n/).slice(0, 1000).map(line => line.split("\t"));
                         const rows = [...draft.rows];
                         matrix.forEach((values, r) => {
@@ -278,9 +305,9 @@ export default function DynamicUncertaintyFields({
               </table></div>}
               <div className="dynamic-equation-result-unit">Result unit {unitField("outputUnit", "Uncertainty unit")}</div>
             </>}
-            {showPreview && preview.pendingReason !== "This uncertainty column was removed from the shared table." && <div className="dynamic-editor-footer">
-              <span className={`dynamic-editor-preview${preview.pendingReason ? " is-pending" : ""}`} role="status">
-                {preview.pendingReason || <><span>This point</span> {preview.dynamicSummary}</>}
+            {(showPreview || unitChangeError) && preview.pendingReason !== "This uncertainty column was removed from the shared table." && <div className="dynamic-editor-footer">
+              <span className={`dynamic-editor-preview${previewError ? " is-pending" : ""}`} role="status">
+                {previewError || <><span>This point</span> {preview.dynamicSummary}</>}
               </span>
             </div>}
           </div>);

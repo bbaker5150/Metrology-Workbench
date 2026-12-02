@@ -80,6 +80,7 @@ import GuidedWalkthrough from "./components/common/GuidedWalkthrough";
 import MeasurementAreaPopover from "./components/common/MeasurementAreaPopover";
 import SidebarColumnPopover from "./components/common/SidebarColumnPopover";
 import InlineMenuSelect from "./components/common/InlineMenuSelect";
+import SessionExportMenu from "./components/common/SessionExportMenu";
 
 // --- Brand emblem (shared 3D medallion recipe) ---
 import HeaderEmblem from "./components/HeaderEmblem";
@@ -118,8 +119,6 @@ import {
   faBookOpen,
   faHistory,
   faRightLeft,
-  faSave,
-  faFilePdf,
   faFolderOpen,
   faCopy,
   faCut,
@@ -6049,24 +6048,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                   className="app-chrome-meta-group app-chrome-meta-group--tools"
                   aria-label="Import and export"
                 >
-                  <button
-                    type="button"
-                    className="app-chrome-meta-icon"
-                    onClick={handleSaveJsonBackup}
-                    title="Export session JSON backup (restorable)"
-                    aria-label="Export session JSON backup"
-                  >
-                    <FontAwesomeIcon icon={faSave} />
-                  </button>
-                  <button
-                    type="button"
-                    className="app-chrome-meta-icon"
-                    onClick={handleSaveToFile}
-                    title="Export PDF report (use JSON backup to restore)"
-                    aria-label="Export session to PDF"
-                  >
-                    <FontAwesomeIcon icon={faFilePdf} />
-                  </button>
+                  <SessionExportMenu onPdf={handleSaveToFile} onBackup={handleSaveJsonBackup} />
                   <label
                     className="app-chrome-meta-icon"
                     htmlFor="uncertainty-load-pdf"

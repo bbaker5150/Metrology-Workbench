@@ -2,7 +2,123 @@ import React, {useState} from 'react';
 import {fireEvent, render, screen, within} from '@testing-library/react';
 import {expect, it, vi} from 'vitest';
 import DynamicUncertaintyFields from './DynamicUncertaintyFields';
-import {createDynamicDefinition} from '../../../utils/dynamicBudgetComponents';
+import {createDynamicDefinition, resolveDynamicComponent, createDynamicComponent} from '../../../utils/dynamicBudgetComponents';
+
+function RangeTable({ initial, referencePoint = {value:12,unit:'V'}, onSave = () => {}, showPreview = true }) {
+  const [definition, save] = useState(initial);
+  const UnitPicker = ({ariaLabel,value,onChange}) => <select aria-label={ariaLabel} value={value} onChange={event=>onChange(event.target.value)}>
+    {['V','mV','degC','degF','K','W','dBm'].map(unit=><option key={unit}>{unit}</option>)}
+  </select>;
+  return <DynamicUncertaintyFields definition={definition} referencePoint={referencePoint} UnitSelectComponent={UnitPicker} showPreview={showPreview}
+    onChange={patch=>save(previous=>{const next={...previous,...patch};onSave(next);return next;})}/>;
+}
+const rangeDefinition = (point='10 to 13', unit='V') => {
+  const definition=createDynamicDefinition('table',{unit});
+  return {...definition,mode:'standard',rows:[{...definition.rows[0],point,values:{[definition.columns[0].id]:{value:.2}}}]};
+};
+
+it('edits an interval using the text keyboard and preserves every intermediate space in a converted unit', () => {
+  const initial=rangeDefinition('0.01 to 0.013'), save=vi.fn();
+  render(<RangeTable initial={initial} referencePoint={{value:60,unit:'mV'}} onSave={save}/>);
+  const input=screen.getByLabelText('Measurement point row 1');
+  expect(input).toHaveAttribute('inputmode','text');
+  expect(input).toHaveValue('10 to 13');
+  fireEvent.focus(input);
+  for(const value of ['5','50','50 ','50 t','50 to','50 to ','50 to 1','50 to 100']) {
+    fireEvent.change(input,{target:{value}});
+    expect(input).toHaveValue(value);
+  }
+  expect(save.mock.calls.at(-1)[0].rows[0].point).toBe('0.05 to 0.1');
+  expect(save.mock.calls.at(-1)[0].measurementUnit).toBe('V');
+  expect(save.mock.calls.at(-1)[0].outputUnit).toBe('V');
+  fireEvent.blur(input);
+  expect(input).toHaveValue('50 to 100');
+  expect(screen.getByRole('status')).toHaveTextContent('± 0.2 V');
+});
+
+it('pastes mixed intervals and exact rows, persisting their values and evaluated uncertainty', () => {
+  const initial=rangeDefinition(''), save=vi.fn();
+  render(<RangeTable initial={initial} onSave={save}/>);
+  const input=screen.getByLabelText('Measurement point row 1');
+  fireEvent.focus(input);
+  fireEvent.paste(input,{clipboardData:{getData:()=> '10 to 13\t.2\n14\t.3\n15\t.4'}});
+  expect(input).toHaveValue('10 to 13');
+  expect(screen.getByLabelText('Measurement point row 2')).toHaveValue('14');
+  expect(screen.getByLabelText('Uncertainty row 3')).toHaveValue('.4');
+  const restored=JSON.parse(JSON.stringify(save.mock.calls.at(-1)[0]));
+  for(const [value,expected] of [[10,.2],[11.5,.2],[13,.2],[14,.3],[15,.4]]) {
+    expect(resolveDynamicComponent(createDynamicComponent(restored),restored,{value,unit:'V'}).value_native).toBe(expected);
+  }
+});
+
+it('converts pasted range bounds and exact points back to the stored measurement scale', () => {
+  const initial=rangeDefinition(''), save=vi.fn();
+  render(<RangeTable initial={initial} referencePoint={{value:12000,unit:'mV'}} onSave={save}/>);
+  fireEvent.paste(screen.getByLabelText('Measurement point row 1'),{clipboardData:{getData:()=> '10000 to 13000\t.2\n14000\t.3'}});
+  const saved=save.mock.calls.at(-1)[0];
+  expect(saved.rows.map(row=>row.point)).toEqual(['10 to 13',14]);
+  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('10000 to 13000');
+  expect(screen.getByLabelText('Measurement point row 2')).toHaveValue('14000');
+});
+
+it('converts both bounds when changing the table unit and restores them after reopening', () => {
+  const initial=rangeDefinition(), save=vi.fn();
+  const view=render(<RangeTable initial={initial} onSave={save}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Edit point unit'}));
+  fireEvent.change(screen.getByRole('combobox',{name:'Point unit'}),{target:{value:'mV'}});
+  const saved=save.mock.calls.at(-1)[0];
+  expect(saved.measurementUnit).toBe('mV');
+  expect(saved.measurementUnitExplicit).toBe(true);
+  expect(saved.outputUnit).toBe('V');
+  expect(saved.rows[0].point).toBe('10000 to 13000');
+  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('10000 to 13000');
+  view.unmount();
+  render(<RangeTable initial={JSON.parse(JSON.stringify(saved))}/>);
+  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('10000 to 13000');
+  expect(screen.getByRole('status')).toHaveTextContent('± 0.2 V');
+});
+
+it('shows invalid and overlapping entries on the affected cells and in the editor status', () => {
+  render(<RangeTable initial={rangeDefinition()}/>);
+  const input=screen.getByLabelText('Measurement point row 1');
+  fireEvent.change(input,{target:{value:'13 to 10'}});
+  expect(input).toHaveAttribute('aria-invalid','true');
+  expect(screen.getByRole('status')).toHaveTextContent('upper range bound');
+  fireEvent.paste(input,{clipboardData:{getData:()=> '10 to 13\t.2\n13 to 15\t.3'}});
+  expect(input).toHaveAttribute('aria-invalid','true');
+  expect(screen.getByLabelText('Measurement point row 2')).toHaveAttribute('aria-invalid','true');
+  expect(screen.getByRole('status')).toHaveTextContent('Overlapping');
+  fireEvent.change(screen.getByLabelText('Measurement point row 2'),{target:{value:'14 to 15'}});
+  expect(input).toHaveAttribute('aria-invalid','false');
+  expect(screen.getByRole('status')).toHaveTextContent('± 0.2 V');
+});
+
+it('retains every authored row and the original unit if any bound cannot be converted', () => {
+  const initial=rangeDefinition('1 to 2','W'), save=vi.fn();
+  initial.rows.push({...initial.rows[0],id:'zero-power',point:'0 to 0.5'});
+  const snapshot=JSON.stringify(initial);
+  render(<RangeTable initial={initial} referencePoint={{value:1.5,unit:'W'}} onSave={save} showPreview={false}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Edit point unit'}));
+  fireEvent.change(screen.getByRole('combobox',{name:'Point unit'}),{target:{value:'dBm'}});
+  expect(screen.getByRole('status')).toHaveTextContent('Power must be greater than zero');
+  expect(screen.getByRole('columnheader',{name:'Point W'})).toBeInTheDocument();
+  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('1 to 2');
+  expect(screen.getByLabelText('Measurement point row 2')).toHaveValue('0 to 0.5');
+  expect(screen.getByRole('combobox',{name:'Point unit'})).toHaveValue('W');
+  expect(save).not.toHaveBeenCalled();
+  expect(JSON.stringify(initial)).toBe(snapshot);
+});
+
+it('does not reinterpret an incomplete range when the table unit is changed', () => {
+  const initial=rangeDefinition('10 to '), save=vi.fn();
+  render(<RangeTable initial={initial} onSave={save}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Edit point unit'}));
+  fireEvent.change(screen.getByRole('combobox',{name:'Point unit'}),{target:{value:'mV'}});
+  expect(screen.getByRole('status')).toHaveTextContent('Row 1: Enter a measurement point or a range');
+  expect(screen.getByRole('columnheader',{name:'Point V'})).toBeInTheDocument();
+  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('10 to ');
+  expect(save).not.toHaveBeenCalled();
+});
 
 function Harness() {
   const [definition,setDefinition] = useState(createDynamicDefinition('equation',{value:20,unit:'A'}));

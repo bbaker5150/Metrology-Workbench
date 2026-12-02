@@ -3,7 +3,11 @@ import GrowingNumericInput from "../common/GrowingNumericInput";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faMinus, faExchangeAlt, faCopy, faRightLeft } from "@fortawesome/free-solid-svg-icons";
-import { getUnitDisplayLabel, unitSystem } from "../../utils/uncertaintyMath";
+import UnitPicker from "../common/UnitPicker";
+import InlineMenuSelect from "../common/InlineMenuSelect";
+import { useSessionUnits } from "../../context/SessionUnitsContext";
+import { conversionQuantity, conversionUnitBase, convertMeasurementUnit, unitConverterCatalog } from "../../utils/unitConversion";
+import './UnitConverter.css';
 
 const UnitConverter = ({ isOpen, onClose }) => {
   const [position, setPosition] = useState({ x: 420, y: 150 });
@@ -12,36 +16,36 @@ const UnitConverter = ({ isOpen, onClose }) => {
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const nodeRef = useRef(null);
 
-  // Converter Logic
-  const categories = useMemo(() => {
-    const cats = new Set();
-    Object.values(unitSystem.units).forEach(u => {
-        if(u.quantity && u.quantity !== "Ratio") cats.add(u.quantity);
-    });
-    return Array.from(cats).sort();
-  }, []);
-
-  const [category, setCategory] = useState(categories[0] || "Voltage");
-  const [fromUnit, setFromUnit] = useState("");
-  const [toUnit, setToUnit] = useState("");
+  const { customUnits } = useSessionUnits();
+  const customUnitSignature = customUnits.join('\0');
+  const catalog = useMemo(() => isOpen ? unitConverterCatalog(customUnits) : [], [isOpen, customUnitSignature]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [category, setCategory] = useState('Voltage');
+  const [fromUnit, setFromUnit] = useState('V');
+  const [toUnit, setToUnit] = useState('mV');
   const [inputValue, setInputValue] = useState("");
-  
-  const activeUnits = useMemo(() => {
-    return Object.keys(unitSystem.units)
-        .filter(key => unitSystem.units[key].quantity === category)
-        .sort();
-  }, [category]);
-
+  const [temperatureMode, setTemperatureMode] = useState('absolute');
+  const [decibelMode, setDecibelMode] = useState('power');
+  const activeGroup = catalog.find(group => group.label === category) || catalog[0];
+  const activeUnits = activeGroup?.options || [];
+  const changeCategory = value => {
+    const units = catalog.find(group => group.label === value)?.options || [];
+    setCategory(value);
+    setFromUnit(units[0]?.value || 'Units');
+    setToUnit(units[1]?.value || units[0]?.value || 'Units');
+  };
+  // Changing sessions cannot retain a unit that belonged only to the old session.
   useEffect(() => {
-      if (activeUnits.length > 0) {
-          setFromUnit(activeUnits[0]);
-          setToUnit(activeUnits.length > 1 ? activeUnits[1] : activeUnits[0]);
-      }
-  }, [activeUnits]);
+    if (!isOpen) return;
+    const available = new Set(catalog.flatMap(group => group.options.map(option => option.value)));
+    if (!available.has(fromUnit || 'Units') || !available.has(toUnit || 'Units')) changeCategory(activeGroup?.label || 'Voltage');
+  }, [catalog, isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const quantity = conversionQuantity(fromUnit);
+  const temperature = ['Temperature', 'DewPoint'].includes(quantity);
+  const decibel = [fromUnit, toUnit].some(unit => conversionUnitBase(unit) === 'dB');
 
   // Dragging Logic
   const handleMouseDown = (e) => {
-    if (e.target.closest('.conv-body') || e.target.closest('select') || e.target.closest('input')) return;
+    if (e.button !== 0 || e.target.closest('.conv-body, button, select, input')) return;
     setIsDragging(true);
     const rect = nodeRef.current.getBoundingClientRect();
     setDragOffset({
@@ -68,14 +72,12 @@ const UnitConverter = ({ isOpen, onClose }) => {
     };
   }, [isDragging, dragOffset]);
 
-  const convertedValue = useMemo(() => {
-      if (!inputValue || isNaN(parseFloat(inputValue))) return "---";
-      const fromFactor = unitSystem.units[fromUnit]?.to_si || 1;
-      const toFactor = unitSystem.units[toUnit]?.to_si || 1;
-      const valBase = parseFloat(inputValue) * fromFactor;
-      const valTarget = valBase / toFactor;
-      return valTarget.toPrecision(7); 
-  }, [inputValue, fromUnit, toUnit]);
+  const conversion = useMemo(() => {
+    if (!String(inputValue).trim()) return {value: '---'};
+    try { return {value: convertMeasurementUnit(inputValue, fromUnit, toUnit, {temperatureMode, decibelMode}).toPrecision(7)}; }
+    catch (error) { return {value: '---', error: error.message}; }
+  }, [inputValue, fromUnit, toUnit, temperatureMode, decibelMode]);
+  const convertedValue = conversion.value;
 
   const handleSwap = () => {
       setFromUnit(toUnit);
@@ -101,8 +103,8 @@ const UnitConverter = ({ isOpen, onClose }) => {
         <FontAwesomeIcon icon={faRightLeft} />
         <span>Units</span>
         <div className="tool-controls">
-          <button onClick={() => setIsMinimized(false)}><FontAwesomeIcon icon={faExchangeAlt} /></button>
-          <SymbolButton onClick={onClose} />
+          <button aria-label="Restore unit converter" onClick={() => setIsMinimized(false)}><FontAwesomeIcon icon={faExchangeAlt} /></button>
+          <SymbolButton aria-label="Close unit converter" onClick={onClose} />
         </div>
       </div>
     );
@@ -111,43 +113,38 @@ const UnitConverter = ({ isOpen, onClose }) => {
   return (
     <div 
       className="floating-tool converter-window"
+      role="dialog" aria-label="Unit converter"
       style={{ left: position.x, top: position.y }}
       ref={nodeRef}
     >
       <div className="tool-header" onMouseDown={handleMouseDown}>
         <span>Unit Converter</span>
         <div className="tool-controls">
-          <button onClick={() => setIsMinimized(true)}><FontAwesomeIcon icon={faMinus} /></button>
-          <SymbolButton onClick={onClose} />
+          <button aria-label="Minimize unit converter" onClick={() => setIsMinimized(true)}><FontAwesomeIcon icon={faMinus} /></button>
+          <SymbolButton aria-label="Close unit converter" onClick={onClose} />
         </div>
       </div>
 
       <div className="conv-body">
         <label>Category</label>
-        <select 
-            value={category} 
-            onChange={(e) => setCategory(e.target.value)}
-            className="full-width-select"
-        >
-            {categories.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+        <InlineMenuSelect value={activeGroup?.label} options={catalog.map(group => ({value:group.label,label:group.label}))}
+          onChange={changeCategory} ariaLabel="Conversion category" width="100%" menuWidth={280} showOptionMeta={false}/>
+        {temperature && <InlineMenuSelect value={temperatureMode} onChange={setTemperatureMode} ariaLabel="Temperature conversion"
+          options={[{value:'absolute',label:'Temperature'},{value:'difference',label:'Temperature difference'}]} width="100%" showOptionMeta={false}/>}
+        {decibel && <InlineMenuSelect value={decibelMode} onChange={setDecibelMode} ariaLabel="Decibel ratio"
+          options={[{value:'power',label:'Power ratio · 10 log₁₀'},{value:'amplitude',label:'Amplitude ratio · 20 log₁₀'}]} width="100%" showOptionMeta={false}/>}
 
         <div className="conv-grid">
             <div className="conv-side">
                 <label>From</label>
                 <GrowingNumericInput
                     type="number" 
+                    aria-label="Value to convert"
                     value={inputValue} 
                     onChange={(e) => setInputValue(e.target.value)} 
                     placeholder="Value"
                 />
-                <select value={fromUnit} onChange={(e) => setFromUnit(e.target.value)}>
-                    {activeUnits.map(u => (
-                      <option key={u} value={u}>
-                        {getUnitDisplayLabel(u)}
-                      </option>
-                    ))}
-                </select>
+                <UnitPicker value={fromUnit} onChange={setFromUnit} options={activeUnits} ariaLabel="From unit" width="100%"/>
             </div>
 
             <div className="conv-middle">
@@ -159,20 +156,15 @@ const UnitConverter = ({ isOpen, onClose }) => {
             <div className="conv-side">
                 <label>To</label>
                 <div className="result-display">
-                    {convertedValue}
-                    <button className="copy-btn-mini" onClick={handleCopy} title="Copy Result">
+                    <output aria-label="Converted value" aria-live="polite">{convertedValue}</output>
+                    <button className="copy-btn-mini" onClick={handleCopy} title="Copy Result" disabled={convertedValue === '---'}>
                         <FontAwesomeIcon icon={faCopy} />
                     </button>
                 </div>
-                <select value={toUnit} onChange={(e) => setToUnit(e.target.value)}>
-                    {activeUnits.map(u => (
-                      <option key={u} value={u}>
-                        {getUnitDisplayLabel(u)}
-                      </option>
-                    ))}
-                </select>
+                <UnitPicker value={toUnit} onChange={setToUnit} options={activeUnits} ariaLabel="To unit" width="100%"/>
             </div>
         </div>
+        {conversion.error && <p className="converter-error" role="alert">{conversion.error}</p>}
       </div>
     </div>
   );

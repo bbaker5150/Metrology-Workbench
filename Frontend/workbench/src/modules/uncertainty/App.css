@@ -21119,6 +21119,11 @@ body.dark-mode .uncertainty-module .measurement-points-table .area-header-sticky
 .uncertainty-module .budget-range-selector .inline-menu-select-trigger > span { max-width: 100%; min-width: 0; overflow: visible; white-space: normal; }
 .range-summary-label { display: inline-flex; flex-wrap: wrap; gap: 2px 5px; text-align: left; }
 .range-summary-section { white-space: nowrap; }
+.session-export-menu { padding: 5px; }
+.session-export-menu .inline-unit-option { justify-content: flex-start; gap: 10px; }
+.session-export-menu .inline-unit-option > span { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.session-export-menu .inline-unit-option small { color: var(--text-color-muted); font-size: .7rem; font-weight: 400; }
+.session-export-menu p { margin: 6px 8px; max-width: 100%; color: var(--text-color-muted); font-size: .7rem; line-height: 1.4; }
 /* Budget summaries follow the user's source-column width. Prefer breaks between
    range/qualifier sections, then wrap long sections without clipping any text. */
 .uncertainty-module .budget-resizable-table .budget-source-cell .budget-range-selector,

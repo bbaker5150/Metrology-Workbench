@@ -94,7 +94,7 @@ export const unitSystem = {
 
     // --- Temperature ---
     degC: { to_si: 1, quantity: "Temperature" },
-    degF: { to_si: 0.55555555, quantity: "Temperature" },
+    degF: { to_si: 5 / 9, quantity: "Temperature" },
     K: { to_si: 1, quantity: "Temperature" },
     "1/K": { to_si: 1, quantity: "InverseTemperature" },
     "1/degC": { to_si: 1, quantity: "InverseTemperature" },
@@ -262,7 +262,7 @@ export const unitSystem = {
     // --- Humidity & Moisture ---
     "%RH": { to_si: 1, quantity: "Humidity" },
     "degC dp": { to_si: 1, quantity: "DewPoint" },
-    "degF dp": { to_si: 0.55555555, quantity: "DewPoint" },
+    "degF dp": { to_si: 5 / 9, quantity: "DewPoint" },
     "g/m^3": { to_si: 1, quantity: "AbsoluteHumidity" },
     "g/kg": { to_si: 1, quantity: "SpecificHumidity" },
     "ppmv": { to_si: 1e-6, quantity: "VolumeConcentration" },

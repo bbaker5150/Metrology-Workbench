@@ -1,0 +1,5 @@
+.converter-window .conv-body > label { margin-bottom: -10px; font-size: .75rem; color: var(--text-color-muted); }
+.converter-window .builder-unit-select { --inline-prefix-width: 68px; width: 100%; min-width: 0; }
+.converter-window .builder-unit-control-field > .inline-menu-select { width: 68px !important; }
+.converter-window .converter-error { margin: 0; color: var(--status-bad, #c33); font-size: .8rem; }
+.converter-window .copy-btn-mini:disabled { opacity: .4; cursor: default; }

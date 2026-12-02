@@ -54,3 +54,87 @@ it('skips geometry reads for hover but redraws immediately for selection and col
     unmount?.(); bounds.mockRestore(); rects.mockRestore(); offset.mockRestore();
   }
 });
+
+it('remeasures only selection-changed rows and preserves exact outlines and column guides', async () => {
+  const count = 80, columns = ['section', 'uut', 'value', 'low', 'high'];
+  const originalTheme = document.body.className;
+  let tallerRow = -1;
+  const bounds = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    const row = this.closest('.point-grid-item'), index = Number(row?.dataset.index || 0);
+    const column = columns.indexOf(this.dataset.sidebarColumn);
+    const left = column >= 0 ? column * 60 : 0;
+    const top = row ? index * 30 + (tallerRow >= 0 && index > tallerRow ? 10 : 0) : 0;
+    const width = column >= 0 ? 60 : 300;
+    // Fixed viewport height means a row-height change cannot be detected from
+    // the outer bounds alone; following row positions must still be refreshed.
+    const height = row ? 30 + (index === tallerRow ? 10 : 0) : count * 30;
+    return { left, right: left + width, top, bottom: top + height, width, height };
+  });
+  const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}]);
+  const offset = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+  let unmount;
+  try {
+    const view = render(<div className="measurement-point-list"><div>
+      <div className="measurement-area-points">{Array.from({ length: count }, (_, index) =>
+        <div key={index} className={`point-grid-item${index === 0 ? ' active' : ''}`} data-index={index}
+          style={{ gridTemplateAreas: '"section uut value low high"', '--sidebar-function-color': '#357b59' }}>
+          {columns.map(column => <span key={column} data-sidebar-column={column}
+            className={column === 'section' && index >= 2 && index <= 5 ? 'point-grouped-cell--highlighted' : ''}>{index}</span>)}
+        </div>)}</div><PointSelectionOutline />
+    </div></div>);
+    unmount = view.unmount;
+    const rows = [...view.container.querySelectorAll('.point-grid-item')], overlay = view.container.querySelector('svg');
+    expect(bounds).toHaveBeenCalledTimes(1 + count * (columns.length + 1));
+    expect(overlay.querySelectorAll('.point-column-guide')).toHaveLength(4);
+    bounds.mockClear();
+    await act(async () => { rows[0].classList.remove('active'); rows[40].classList.add('active'); });
+    expect(bounds).toHaveBeenCalledTimes(1 + 2 * (columns.length + 1));
+    const incremental = overlay.innerHTML;
+    expect(overlay.querySelector('path').getAttribute('d')).toContain('1200');
+    bounds.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    expect(bounds).toHaveBeenCalledTimes(1 + count * (columns.length + 1));
+    expect(overlay.innerHTML).toBe(incremental);
+    bounds.mockClear();
+    tallerRow = 40;
+    await act(async () => rows[40].classList.add('table-highlight'));
+    expect(bounds.mock.calls.length).toBeGreaterThanOrEqual(1 + count * (columns.length + 1));
+    const resized = overlay.innerHTML;
+    expect(resized).not.toBe(incremental);
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    expect(overlay.innerHTML).toBe(resized);
+    bounds.mockClear();
+    await act(async () => rows[5].firstElementChild.classList.remove('point-grouped-cell--highlighted'));
+    expect(bounds).toHaveBeenCalledTimes(1 + columns.length + 1);
+    const changedGroup = overlay.innerHTML;
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    expect(overlay.innerHTML).toBe(changedGroup);
+    bounds.mockClear();
+    await act(async () => { rows[0].lastElementChild.firstChild.textContent = 'Longer edited value'; });
+    expect(bounds).toHaveBeenCalledTimes(1 + count * (columns.length + 1));
+    bounds.mockClear();
+    await act(async () => {
+      document.body.classList.toggle('dark-mode');
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    expect(bounds).toHaveBeenCalledTimes(1 + count * (columns.length + 1));
+    bounds.mockClear();
+    await act(async () => {
+      view.container.querySelector('.measurement-point-list').dispatchEvent(new Event('scroll'));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    expect(bounds).toHaveBeenCalledTimes(1 + count * (columns.length + 1));
+  } finally {
+    unmount?.(); document.body.className = originalTheme;
+    bounds.mockRestore(); rects.mockRestore(); offset.mockRestore();
+  }
+});

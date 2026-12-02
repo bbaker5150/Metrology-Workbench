@@ -1,10 +1,99 @@
 import { describe, it, expect } from "vitest";
-import { createDynamicDefinition, createDynamicComponent, resolveDynamicComponent, resolveDynamicComponents, updateDynamicDefinition, availableDynamicDefinitions, attachDynamicComponent, removeDynamicDefinitionFromPicker, removeDynamicBudgetComponent } from "./dynamicBudgetComponents";
+import { createDynamicDefinition, createDynamicComponent, resolveDynamicComponent, resolveDynamicComponents, updateDynamicDefinition, availableDynamicDefinitions, attachDynamicComponent, removeDynamicDefinitionFromPicker, removeDynamicBudgetComponent, parseDynamicTablePoint, convertDynamicTablePoint, dynamicTablePointErrors } from "./dynamicBudgetComponents";
 import { computeUncertaintyForPoint, computePointRiskMetrics, updateSharedDynamicDefinition } from "./riskCompute";
 
 const table = () => { const d = createDynamicDefinition("table", {unit:"V"}); const id=d.columns[0].id;
   return {...d,mode:"standard",distribution:"1",name:"Head correction",rows:[{id:"a",point:"100",values:{[id]:{value:"0.012"}}},{id:"b",point:"200",values:{[id]:{value:"0.023"}}}]}; };
 const point = (value, component) => ({id:String(value),measurementType:"direct",testPointInfo:{parameter:{name:"Voltage",value,unit:"V"}},components:[component],tmdeTolerances:[],uutTolerance:{floor:{high:1,low:-1,unit:"V",symmetric:true,distribution:"1.732"}}});
+
+describe('inclusive tabular uncertainty ranges', () => {
+  const mixed = () => {
+    const definition = table(), column = definition.columns[0].id;
+    return { ...definition, rows: [['10 to 13', .2], [14, .3], [15, .4]].map(([value, uncertainty], index) =>
+      ({ id: String(index), point: value, values: { [column]: { value: uncertainty } } })) };
+  };
+  const result = (definition, value, unit = 'V') => resolveDynamicComponent(createDynamicComponent(definition), definition, { value, unit });
+
+  it.each([[10, .2], [11.5, .2], [13, .2], [14, .3], [15, .4]])('matches %s in mixed range/exact rows', (value, expected) => {
+    expect(result(mixed(), value)).toMatchObject({ value_native: expected, pendingReason: null });
+  });
+  it.each([9.999, 13.001, 13.5, 14.5, 15.001])('does not interpolate or extrapolate a gap at %s', value => {
+    expect(result(mixed(), value).pendingReason).toMatch(/No table entry/);
+  });
+  it('matches signed/scientific ranges and tiny values without widening their bounds', () => {
+    const definition = mixed(); definition.rows = [definition.rows[0]];
+    definition.rows[0].point = '-5e-3 to +2.5E-3';
+    for (const value of [-.005, -.001, 0, .0025]) expect(result(definition, value).value_native).toBe(.2);
+    expect(result(definition, .00250001).pendingReason).toMatch(/No table entry/);
+    definition.rows[0].point = '-2e-12 to -1e-12';
+    expect(result(definition, -1.5e-12).value_native).toBe(.2);
+    expect(result(definition, 0).pendingReason).toMatch(/No table entry/);
+    expect(parseDynamicTablePoint('−3 to −1')).toMatchObject({ kind: 'range', min: -3, max: -1 });
+    expect(parseDynamicTablePoint('1 to 1')).toMatchObject({ kind: 'range', min: 1, max: 1 });
+  });
+  it('converts both interval bounds, including absolute temperature offsets, without changing uncertainty units', () => {
+    const definition = mixed();
+    expect(result(definition, 12500, 'mV').value_native).toBe(.2);
+    expect(convertDynamicTablePoint('10 to 13', 'V', 'mV')).toBe('10000 to 13000');
+    expect(convertDynamicTablePoint('10000 to 13000', 'mV', 'V')).toBe('10 to 13');
+    expect(convertDynamicTablePoint('32 to 212', 'degF', 'degC')).toBe('0 to 100');
+    expect(convertDynamicTablePoint('0 to 100', 'degC', 'K')).toBe('273.15 to 373.15');
+    definition.measurementUnit = definition.outputUnit = 'degC';
+    definition.rows[0].point = '0 to 100'; definition.rows = [definition.rows[0]];
+    expect(result(definition, 32, 'degF').value_native).toBe(.2);
+    expect(result(definition, 212, 'degF').value_native).toBe(.2);
+    expect(result(definition, 500, 'degF').pendingReason).toMatch(/No table entry/);
+  });
+  it('converts prefixed absolute temperatures and dBm coordinates through the shared converter', () => {
+    expect(convertDynamicTablePoint('0 to 1000', 'mdegC', 'degF', true)).toBe('32 to 33.8');
+    expect(convertDynamicTablePoint('0 to 30', 'dBm', 'W', true)).toBe('0.001 to 1');
+    const definition=mixed(); definition.measurementUnit=definition.outputUnit='W';
+    definition.rows=[{...definition.rows[0],point:'0.001 to 1'}];
+    expect(result(definition,0,'dBm').value_native).toBe(.2);
+    expect(result(definition,30,'dBm').value_native).toBe(.2);
+  });
+  it.each(['100 to 50', '50 to', 'to 100', 'one to two', '1e309 to 2e309', '50 to 100 to 150'])('reports invalid interval %s without a calculated uncertainty', value => {
+    const definition = mixed(); definition.rows = [{ ...definition.rows[0], point: value }];
+    expect(parseDynamicTablePoint(value).kind).toBe('invalid');
+    expect(dynamicTablePointErrors(definition.rows)[0]).toBeTruthy();
+    expect(result(definition, 75)).toMatchObject({ value_native: null });
+    expect(result(definition, 75).pendingReason).toMatch(/Row 1/);
+  });
+  it.each([['10 to 13', '13 to 15', 13], ['10 to 13', 12, 12], ['10 to 20', '12 to 14', 13]])
+  ('rejects ambiguity between %s and %s, including their shared boundary', (left, right, nominal) => {
+    const definition = mixed(); definition.rows = [{ ...definition.rows[0], point: left }, { ...definition.rows[1], point: right }];
+    expect(result(definition, nominal).pendingReason).toMatch(/Overlapping/);
+    expect(result(definition, nominal).value_native).toBeNull();
+    expect(dynamicTablePointErrors(definition.rows).every(Boolean)).toBe(true);
+  });
+  it('flags every nested overlap, ignores blank rows, and keeps disjoint exact behavior', () => {
+    const rows = ['0 to 100', '10 to 20', 30, '', '200'].map(point => ({ point }));
+    expect(dynamicTablePointErrors(rows).map(Boolean)).toEqual([true, true, true, false, false]);
+    expect(parseDynamicTablePoint('  ')).toEqual({ kind: 'empty' });
+    const definition = mixed(); definition.rows.push({ id: 'empty', point: '', values: {} });
+    expect(result(definition, 14).value_native).toBe(.3);
+  });
+  it('reuses an existing interval without appending a competing exact row and survives serialization', () => {
+    const definition = mixed(), p = { ...point(12), components: [] };
+    const attached = attachDynamicComponent({ testPoints: [p], dynamicBudgetDefinitions: [definition] }, p.id, 'table', null, definition);
+    expect(attached.openEditor).toBe(false);
+    expect(attached.session.dynamicBudgetDefinitions[0].rows).toHaveLength(3);
+    const restored = JSON.parse(JSON.stringify(attached.session));
+    expect(resolveDynamicComponents(restored.testPoints[0].components, restored.testPoints[0], restored)[0].value_native).toBe(.2);
+    expect(computeUncertaintyForPoint(restored.testPoints[0], restored).combined_uncertainty_absolute_base).toBeCloseTo(.2);
+    const outside = { ...p, testPointInfo: { parameter: { value: 16, unit: 'V' } } };
+    const added = attachDynamicComponent({ ...attached.session, testPoints: [outside] }, p.id, 'table', null, definition);
+    expect(added.session.dynamicBudgetDefinitions[0].rows.at(-1).point).toBe(16);
+  });
+  it('applies asymmetric limits and independent output columns over a range', () => {
+    const definition = mixed(); definition.mode = 'limits'; definition.distribution = '2';
+    definition.columns.push({ id: 'other', name: 'Other' });
+    definition.rows[0].values.other = { low: -.4, high: .8 };
+    const resolved = resolveDynamicComponent(createDynamicComponent(definition, 'other'), definition, { value: 12, unit: 'V' });
+    expect(resolved.value_native).toBeCloseTo(.3);
+    expect(resolved.dynamicSummary).toBe('-0.4 to 0.8 V');
+  });
+});
 
 it.each(['table', 'equation'])('removes a shared %s choice without changing existing budgets or resurrecting it on reload', kind => {
   const definition = kind === 'table' ? table() : { ...createDynamicDefinition('equation', { unit: 'V' }), mode: 'standard', equation: 'x/1000', pointVariable: 'x' };

@@ -182,7 +182,7 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
             </div>
 
             {/* --- Body --- */}
-            <div className="bug-window-body" style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+            <div className="bug-window-body" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
 
                 {/* Tabs */}
                 <div className="analysis-tabs" style={{ padding: '0 20px', marginTop: '15px', flexShrink: 0 }}>
@@ -208,7 +208,7 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
                     </button>
                 </div>
 
-                <div className="modal-body-scrollable" style={{ flex: 1, padding: '20px', overflowY: 'auto' }}>
+                <div className="modal-body-scrollable" style={{ flex: 1, minHeight: 0, maxHeight: 'none', padding: '20px', overflowY: 'auto' }}>
 
                     {notification && (
                         <div className={`form-section-warning`} style={{
@@ -309,26 +309,6 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
                                 </div>
                             )}
 
-                            {/* Footer Actions */}
-                            <div className="form-actions" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px', paddingTop: '15px', borderTop: '1px solid var(--border-color)' }}>
-                                {/* This panel is deliberately not a <form>. The
-                                    SharePoint build runs inside a host that
-                                    blocks native submission outright, so a
-                                    button that had to reach the browser's form
-                                    machinery would silently do nothing there.
-                                    Enter still commits — submitOnEnter on the
-                                    container puts that back explicitly. */}
-                                <button
-                                    type="button"
-                                    onClick={handleSubmit}
-                                    className="bug-report-check-action"
-                                    aria-label={formData.id ? "Save report changes" : "Submit report"}
-                                    disabled={submitting}
-                                    title={formData.id ? "Save report changes" : "Submit report"}
-                                >
-                                    <FontAwesomeIcon icon={faCheck} />
-                                </button>
-                            </div>
                         </div>
                     )}
 
@@ -451,6 +431,20 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
                         </div>
                     )}
                 </div>
+                {activeTab === "new" && (
+                    <div className="bug-report-footer" style={{ display: 'flex', flexShrink: 0, justifyContent: 'flex-end', padding: '10px 14px', borderTop: '1px solid var(--border-color)' }}>
+                        {/* Keep the action outside the scrolling fields. Native
+                            forms are blocked by the SharePoint host; Enter is
+                            handled by submitOnEnter on the field container. */}
+                        <button type="button" onClick={handleSubmit}
+                            className="bug-report-check-action"
+                            aria-label={formData.id ? "Save report changes" : "Submit report"}
+                            disabled={submitting}
+                            title={formData.id ? "Save report changes" : "Submit report"}>
+                            <FontAwesomeIcon icon={faCheck} />
+                        </button>
+                    </div>
+                )}
             </div>
         </div>,
         document.body

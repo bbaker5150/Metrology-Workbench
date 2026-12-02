@@ -4,6 +4,7 @@ import { v4 as uuid } from "uuid";
 import { unitSystem, getUnitDisplayLabel } from "./uncertaintyMath";
 import { validateEquation } from "./equationValidation";
 import { unresolvedComponent } from "./incompleteBudget";
+import { convertMeasurementUnit } from "./unitConversion";
 
 const filled = value => value !== "" && value != null && Number.isFinite(Number(value));
 const functions = new Set(["abs", "sqrt", "cbrt", "pow", "exp", "log", "log10", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "min", "max", "hypot", "floor", "ceil", "round"]);
@@ -51,21 +52,75 @@ export const dynamicMeasurementValue = (nominal, unit) => {
   if ((unit && !unitSystem.units[unit]) || (nominal.unit && !unitSystem.units[nominal.unit])) throw Error("Choose valid measurement and output units.");
   if (unit && nominal.unit && unitSystem.units[unit].quantity !== unitSystem.units[nominal.unit].quantity) throw Error("The component's measurement unit is incompatible with this point.");
   if (!unit || !nominal.unit || nominal.unit === unit) return Number(nominal.value);
-  // Nominal temperatures need offsets; uncertainty magnitudes below use only scale.
-  if (unitSystem.units[unit].quantity === "Temperature") {
-    const source = unitSystem.units[nominal.unit], target = unitSystem.units[unit];
-    const celsius = source === unitSystem.units.degF ? (Number(nominal.value) - 32) * 5 / 9
-      : source === unitSystem.units.K ? Number(nominal.value) - 273.15 : Number(nominal.value);
-    return target === unitSystem.units.degF ? celsius * 9 / 5 + 32 : target === unitSystem.units.K ? celsius + 273.15 : celsius;
-  }
-  return unitSystem.fromBaseUnit(unitSystem.toBaseUnit(Number(nominal.value), nominal.unit), unit);
+  // These are measurement coordinates, including temperature offsets and log
+  // power levels. Uncertainty magnitudes below retain scale-only conversion.
+  return convertMeasurementUnit(nominal.value, nominal.unit, unit);
 };
+const sameTablePoint = (a, b) => Math.abs(a - b) <= Number.EPSILON * 32 * Math.max(Number.MIN_VALUE, Math.abs(a), Math.abs(b));
+const tableNumber = "[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?";
+const tableInterval = new RegExp(`^(${tableNumber})\\s*to\\s*(${tableNumber})$`, "i");
+
+/** Keep authored intervals in the existing portable point field. */
+export function parseDynamicTablePoint(value) {
+  const text = String(value ?? "").trim().replace(/−/g, "-");
+  if (!text) return { kind: "empty" };
+  if (typeof value !== "number" && typeof value !== "string") return { kind: "invalid", error: "Enter a measurement point or a range such as 50 to 100." };
+  const range = text.match(tableInterval);
+  if (range) {
+    const min = Number(range[1]), max = Number(range[2]);
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return { kind: "invalid", error: "Range bounds must be finite numbers." };
+    if (max < min) return { kind: "invalid", error: "The upper range bound must be at least the lower bound." };
+    return { kind: "range", min, max };
+  }
+  const point = Number(text);
+  if (Number.isFinite(point)) return { kind: "point", min: point, max: point };
+  return { kind: "invalid", error: "Enter a measurement point or a range such as 50 to 100." };
+}
+const pointInTableBounds = (value, bounds) => (bounds.kind === "point" || bounds.kind === "range") &&
+  (value >= bounds.min || sameTablePoint(value, bounds.min)) && (value <= bounds.max || sameTablePoint(value, bounds.max));
+
+export function convertDynamicTablePoint(value, fromUnit, toUnit, display = false) {
+  const bounds = parseDynamicTablePoint(value);
+  if (!["point", "range"].includes(bounds.kind) || fromUnit === toUnit) return value;
+  const convert = number => {
+    const result = dynamicMeasurementValue({ value: number, unit: fromUnit }, toUnit);
+    return display ? Number(result.toPrecision(14)) : result;
+  };
+  return bounds.kind === "point" ? convert(bounds.min) : `${convert(bounds.min)} to ${convert(bounds.max)}`;
+}
+
+/** Row-level diagnostics include overlaps away from the current nominal. */
+export function dynamicTablePointErrors(rows = []) {
+  const errors = rows.map(row => parseDynamicTablePoint(row.point).error || null);
+  const entries = rows.map((row, index) => ({ ...parseDynamicTablePoint(row.point), index }))
+    .filter(row => row.kind === "point" || row.kind === "range").sort((a, b) => a.min - b.min || a.max - b.max);
+  let previous;
+  for (const current of entries) {
+    if (previous && (current.min <= previous.max || sameTablePoint(current.min, previous.max))) {
+      const error = previous.kind === "point" && current.kind === "point"
+        ? "Duplicate measurement values; keep one row for each point."
+        : "Overlapping measurement entries; inclusive ranges and exact points must not overlap.";
+      errors[previous.index] ||= error;
+      errors[current.index] ||= error;
+    }
+    if (!previous || current.max > previous.max) previous = current;
+  }
+  return errors;
+}
+
 export const findDynamicTableRow = (definition, nominal) => {
   const value = dynamicMeasurementValue(nominal, definition.measurementUnit || nominal?.unit);
-  const matches = (definition.rows || []).filter(row => filled(row.point) && Math.abs(Number(row.point) - value) <= Number.EPSILON * 32 * Math.max(Number.MIN_VALUE, Math.abs(value), Math.abs(Number(row.point))));
-  if (matches.length > 1) throw Error("Duplicate measurement values in the table; keep one row for this point.");
-  if (!matches.length) throw Error(`No table entry for ${value} ${getUnitDisplayLabel(definition.measurementUnit)}. Add this point to the table.`);
-  return matches[0];
+  const entries = (definition.rows || []).map((row, index) => ({ row, index, bounds: parseDynamicTablePoint(row.point) }));
+  const matches = entries.filter(({ bounds }) => pointInTableBounds(value, bounds));
+  if (matches.length > 1) throw Error(matches.every(({ bounds }) => bounds.kind === "point")
+    ? "Duplicate measurement values in the table; keep one row for this point."
+    : "Overlapping measurement entries match this point; inclusive ranges and exact points must not overlap.");
+  if (!matches.length) {
+    const invalid = entries.find(({ bounds }) => bounds.kind === "invalid");
+    if (invalid) throw Error(`Row ${invalid.index + 1}: ${invalid.bounds.error}`);
+    throw Error(`No table entry for ${value} ${getUnitDisplayLabel(definition.measurementUnit)}. Add this point or a covering range to the table.`);
+  }
+  return matches[0].row;
 };
 // Older equation definitions could bind a derived input to the final point's
 // physical quantity. Restore the input/output quantity without changing units
@@ -200,7 +255,7 @@ export function attachDynamicComponent(session, pointId, kind, scope, existing, 
   if (!definition.name?.trim()) definition = { ...definition, name: nextDefinitionName(kind, [...definitions, ...(session.dynamicBudgetDefinitions || [])]) };
   if (kind === 'table' && unitSystem.units[nominal?.unit] && unitSystem.units[definition.measurementUnit] && filled(nominal.value) && canUseDynamicDefinition(definition, nominal)) {
     const value = dynamicMeasurementValue(nominal, definition.measurementUnit);
-    const matches = definition.rows.some(row => filled(row.point) && Math.abs(Number(row.point) - value) <= Number.EPSILON * 32 * Math.max(Number.MIN_VALUE, Math.abs(value), Math.abs(Number(row.point))));
+    const matches = definition.rows.some(row => pointInTableBounds(value, parseDynamicTablePoint(row.point)));
     if (!matches) definition = { ...definition, rows: [...definition.rows, { id: uuid(), point: value, values: {} }] };
   }
   const variableType = scope?.kind === 'input' ? scope.variableType : undefined;
