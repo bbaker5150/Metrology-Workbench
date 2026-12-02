@@ -115,6 +115,7 @@ it('exposes three independent unit factors and opens the standard searchable pic
   await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
   fireEvent.click(anchor);
   search = await screen.findByPlaceholderText('Search units...');
+  await act(() => new Promise(resolve => requestAnimationFrame(resolve)));
   expect(search).toHaveFocus();
   expect(screen.getByRole('listbox', { name: 'Equation unit 1' }).closest('.inline-unit-menu')).not.toBeNull();
   fireEvent.change(search, { target: { value: 'm/s^2' } });

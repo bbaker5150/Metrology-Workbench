@@ -20,6 +20,7 @@ export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
   const expressionRef = useRef("");
   const replacementFocusRef = useRef(null);
   const blurFrame = useRef(null);
+  const focusFrame = useRef(null);
   const fieldId = useId();
   const { customUnits } = useSessionUnits();
   const unitOptions = useMemo(() => !isOpen ? [] : [
@@ -69,7 +70,7 @@ export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
     setActiveUnit(null);
     setSelectionError(null);
     const frame = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
-    return () => { cancelAnimationFrame(frame); cancelAnimationFrame(blurFrame.current); };
+    return () => { cancelAnimationFrame(frame); cancelAnimationFrame(blurFrame.current); cancelAnimationFrame(focusFrame.current); };
   }, [isOpen]);
 
   useEffect(() => {
@@ -85,14 +86,15 @@ export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
     return () => window.removeEventListener("keydown", onEscape, true);
   }, [isOpen, onClose, activeUnit]);
 
-  const focusUnit = id => requestAnimationFrame(() => {
-    const target = previewRef.current?.querySelector(`[data-unit-index="${id}"]`) || previewRef.current;
-    target?.focus({ preventScroll: true });
-  });
+  const focusLater = getTarget => {
+    cancelAnimationFrame(focusFrame.current);
+    focusFrame.current = requestAnimationFrame(() => getTarget()?.focus({ preventScroll: true }));
+  };
+  const focusUnit = id => focusLater(() => previewRef.current?.querySelector(`[data-unit-index="${id}"]`) || previewRef.current);
   const advanceUnit = (id, direction) => {
     const next = id + direction;
     if (next >= 0 && next < validation.units.length) focusUnit(next);
-    else requestAnimationFrame(() => (direction > 0 ? applyRef.current : editButtonRef.current)?.focus({ preventScroll: true }));
+    else focusLater(() => direction > 0 ? applyRef.current : editButtonRef.current);
   };
   const dismissUnit = ({ restoreFocus = true, tabDirection = 0 } = {}) => {
     const id = replacementFocusRef.current ?? activeUnit?.id;
@@ -115,6 +117,9 @@ export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
   const openUnit = target => {
     const element = target.closest?.('[data-unit-index]');
     if (!element || !previewRef.current?.contains(element)) return false;
+    // A rapid reopen must not let the previous menu's deferred focus return
+    // steal focus from the newly opened search field.
+    cancelAnimationFrame(focusFrame.current);
     const id = Number(element.dataset.unitIndex);
     if (activeUnit?.id === id) { dismissUnit(); return true; }
     replacementFocusRef.current = null;
@@ -126,7 +131,7 @@ export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
     cancelAnimationFrame(blurFrame.current);
     setActiveUnit(null);
     setEditing(true);
-    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    focusLater(() => inputRef.current);
   };
   const useUnit = () => {
     // Save the current text, including a change made immediately before the
@@ -173,7 +178,7 @@ export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
               if (markup) {
                 cancelAnimationFrame(blurFrame.current);
                 setEditing(false);
-                requestAnimationFrame(() => previewRef.current?.focus({ preventScroll: true }));
+                focusLater(() => previewRef.current);
               }
             }} /> : <div ref={previewRef} role="group" tabIndex={0}
               className="custom-unit-equation-preview" aria-label="Unit equation" title="Choose a unit to change it, or click the equation background to edit"
