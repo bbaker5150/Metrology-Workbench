@@ -537,7 +537,7 @@ export const UnitSelect = ({
   const selectedUnit = selectedOption?.value || value || "";
   const { baseOptionsByCategory: standardBaseOptions, scalableByUnit } = useMemo(() => buildUnitPartModel(), []);
   const baseOptionsByCategory = useMemo(() => [...standardBaseOptions,
-    { label: "Custom compound units", options: customUnits.map(unit => ({ value: unit, unit, label: unit })) },
+    { label: "Custom unit", options: customUnits.map(unit => ({ value: unit, unit, label: unit })) },
   ], [standardBaseOptions, customUnits]);
   const scalableByBase = useMemo(() => {
     const byBase = new Map();

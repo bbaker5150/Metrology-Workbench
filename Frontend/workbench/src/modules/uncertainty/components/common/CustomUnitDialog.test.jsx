@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { expect, it, vi } from 'vitest';
 import CustomUnitDialog from './CustomUnitDialog';
 
-const input = () => screen.getByRole('textbox', { name: 'Unit expression' });
+const input = () => screen.getByRole('combobox', { name: 'Unit expression' });
 const apply = () => screen.getByRole('button', { name: 'Use unit' });
 const type = value => fireEvent.change(input(), { target: { value } });
 
@@ -10,13 +10,15 @@ it('starts with a focused equation field and one labeled action, then snaps type
   const choose = vi.fn();
   render(<CustomUnitDialog isOpen onClose={vi.fn()} onSelect={choose} />);
   await waitFor(() => expect(input()).toHaveFocus());
+  expect(screen.getByRole('dialog', { name: 'Custom unit' })).toBeInTheDocument();
+  expect(screen.queryByText('Equation', { exact: true })).not.toBeInTheDocument();
   expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label') || button.textContent)).toEqual(['Close custom unit', 'Use unit']);
   expect(apply()).toBeDisabled();
   type('ft/s^2*(lb/lbf)');
   fireEvent.keyDown(input(), { key: 'Enter' });
   const preview = screen.getByRole('button', { name: 'Edit unit equation' });
   expect(screen.getByRole('group', { name: 'Unit equation' }).querySelector('.katex')).not.toBeNull();
-  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Unit expression' })).not.toBeInTheDocument();
   expect(choose).not.toHaveBeenCalled();
   expect(screen.getAllByRole('button', { name: /^Change unit / })).toHaveLength(3);
   fireEvent.click(preview);
@@ -232,4 +234,99 @@ it('tabs through source order from a factor menu and dismisses on the dialog hea
   await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
   expect(screen.getByRole('group', { name: 'Unit equation' })).toBeInTheDocument();
   expect(close).not.toHaveBeenCalled();
+});
+
+it('suggests matching units while typing and inserts a pointer selection without leaving the raw editor', async () => {
+  const choose = vi.fn();
+  render(<CustomUnitDialog isOpen onClose={vi.fn()} onSelect={choose} />);
+  await waitFor(() => expect(input()).toHaveFocus());
+  type('ft/s^2*(lb/l');
+  const suggestions = await screen.findByRole('listbox', { name: 'Unit suggestions' });
+  expect(suggestions.closest('.inline-unit-menu')).not.toBeNull();
+  expect(input()).toHaveFocus();
+  expect(screen.queryByPlaceholderText('Search units...')).not.toBeInTheDocument();
+  const options = within(suggestions).getAllByRole('option');
+  expect(options.every(option => option.querySelector('span').textContent.toLowerCase().startsWith('l'))).toBe(true);
+  const force = within(suggestions).getByRole('option', { name: /^lbf(?:\s|$)/ });
+  fireEvent.mouseDown(force);
+  fireEvent.click(force);
+  await waitFor(() => expect(input()).toHaveValue('ft/s^2*(lb/lbf'));
+  expect(input()).toHaveFocus();
+  await waitFor(() => expect(input().selectionStart).toBe('ft/s^2*(lb/lbf'.length));
+  expect(input().selectionEnd).toBe(input().selectionStart);
+  expect(screen.queryByRole('listbox', { name: 'Unit suggestions' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: 'Unit equation' })).not.toBeInTheDocument();
+  expect(choose).not.toHaveBeenCalled();
+  type('ft/s^2*(lb/lbf)');
+  fireEvent.keyDown(input(), { key: 'Enter' });
+  expect(await screen.findByRole('button', { name: 'Change unit 3: lbf' })).toBeInTheDocument();
+});
+
+it('uses arrow selection to replace only the caret token and keeps plain Enter available to preview', async () => {
+  render(<CustomUnitDialog isOpen onClose={vi.fn()} onSelect={vi.fn()} />);
+  await waitFor(() => expect(input()).toHaveFocus());
+  const caret = 'ft/s^2*(lb'.length;
+  fireEvent.change(input(), { target: { value: 'ft/s^2*(lb/lbf)', selectionStart: caret, selectionEnd: caret } });
+  const suggestions = await screen.findByRole('listbox', { name: 'Unit suggestions' });
+  const options = within(suggestions).getAllByRole('option');
+  const forceIndex = options.findIndex(option => option.querySelector('span').textContent === 'lbf');
+  expect(forceIndex).toBeGreaterThanOrEqual(0);
+  for (let index = 0; index <= forceIndex; index += 1) fireEvent.keyDown(input(), { key: 'ArrowDown' });
+  expect(input()).toHaveFocus();
+  fireEvent.keyDown(input(), { key: 'Enter' });
+  await waitFor(() => expect(input()).toHaveValue('ft/s^2*(lbf/lbf)'));
+  await waitFor(() => expect(input().selectionStart).toBe('ft/s^2*(lbf'.length));
+  expect(input()).toHaveFocus();
+  fireEvent.keyDown(input(), { key: 'Enter' });
+  expect(await screen.findByRole('group', { name: 'Unit equation' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit unit equation' }));
+  type('lb');
+  await screen.findByRole('listbox', { name: 'Unit suggestions' });
+  fireEvent.keyDown(input(), { key: 'Enter' });
+  expect(await screen.findByRole('button', { name: 'Change unit 1: lb' })).toBeInTheDocument();
+});
+
+it('dismisses typing suggestions before closing the composer and ignores operators, exponents, and composition', async () => {
+  const close = vi.fn(), parentEscape = vi.fn();
+  render(<div onKeyDown={event => { if (event.key === 'Escape') parentEscape(); }}>
+    <CustomUnitDialog isOpen onClose={close} onSelect={vi.fn()} />
+  </div>);
+  await waitFor(() => expect(input()).toHaveFocus());
+  for (const value of ['m/', 'm*', 'm^', 'm^-2']) {
+    type(value);
+    expect(screen.queryByRole('listbox', { name: 'Unit suggestions' })).not.toBeInTheDocument();
+  }
+  fireEvent.compositionStart(input());
+  type('lb');
+  expect(screen.queryByRole('listbox', { name: 'Unit suggestions' })).not.toBeInTheDocument();
+  fireEvent.keyDown(input(), { key: 'ArrowDown', isComposing: true });
+  fireEvent.keyDown(input(), { key: 'Enter', isComposing: true });
+  fireEvent.keyDown(input(), { key: 'Escape', isComposing: true });
+  expect(close).not.toHaveBeenCalled();
+  expect(parentEscape).not.toHaveBeenCalled();
+  expect(input()).toHaveValue('lb');
+  fireEvent.compositionEnd(input());
+  await screen.findByRole('listbox', { name: 'Unit suggestions' });
+  fireEvent.keyDown(input(), { key: 'Escape' });
+  expect(screen.queryByRole('listbox', { name: 'Unit suggestions' })).not.toBeInTheDocument();
+  expect(close).not.toHaveBeenCalled();
+  expect(input()).toHaveFocus();
+  fireEvent.keyDown(input(), { key: 'Escape' });
+  expect(close).toHaveBeenCalledOnce();
+  expect(parentEscape).not.toHaveBeenCalled();
+});
+
+it('lets Tab leave the equation without accepting the highlighted suggestion', async () => {
+  render(<CustomUnitDialog isOpen onClose={vi.fn()} onSelect={vi.fn()} />);
+  await waitFor(() => expect(input()).toHaveFocus());
+  type('lb');
+  await screen.findByRole('listbox', { name: 'Unit suggestions' });
+  fireEvent.keyDown(input(), { key: 'ArrowDown' });
+  fireEvent.keyDown(input(), { key: 'ArrowDown' });
+  fireEvent.keyDown(input(), { key: 'Tab' });
+  expect(screen.queryByRole('listbox', { name: 'Unit suggestions' })).not.toBeInTheDocument();
+  expect(input()).toHaveValue('lb');
+  act(() => apply().focus());
+  expect(await screen.findByRole('button', { name: 'Change unit 1: lb' })).toBeInTheDocument();
+  expect(apply()).toHaveFocus();
 });

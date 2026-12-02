@@ -57,19 +57,29 @@ it.each(['ft/s^2*(lb/lbf)', '(m/s)^-2'])('types and reuses %s without closing th
  fireEvent.click(screen.getByTitle('Edit range'));
  fireEvent.click(screen.getByRole('button', { name: 'Range unit base unit' }));
  fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
- const field = screen.getByRole('textbox', { name: 'Unit expression' });
+ const field = screen.getByRole('combobox', { name: 'Unit expression' });
  await waitFor(() => expect(field).toHaveFocus());
  expect(screen.queryByRole('button', { name: 'Edit as text' })).not.toBeInTheDocument();
  expect(screen.queryByRole('button', { name: 'Multiply' })).not.toBeInTheDocument();
+ if (expression === 'ft/s^2*(lb/lbf)') {
+  fireEvent.change(field, { target: { value: 'ft/s^2*(lb/l' } });
+  const menu = await screen.findByRole('listbox', { name: 'Unit suggestions' });
+  const suggestion = within(menu).getByRole('option', { name: /^lbf(?:\s|$)/ });
+  fireEvent.mouseDown(suggestion);
+  fireEvent.click(suggestion);
+  await waitFor(() => expect(field).toHaveValue('ft/s^2*(lb/lbf'));
+  expect(field).toHaveFocus();
+  expect(screen.getByPlaceholderText('min')).toBeInTheDocument();
+ }
  fireEvent.change(field, { target: { value: expression } });
  fireEvent.mouseDown(document.body);
  act(() => field.blur());
  fireEvent.mouseUp(document.body);
  fireEvent.click(document.body);
  fireEvent.click(await screen.findByRole('button', { name: 'Edit unit equation' }));
- expect(screen.getByRole('dialog', { name: 'Custom compound unit' })).toBeInTheDocument();
+ expect(screen.getByRole('dialog', { name: 'Custom unit' })).toBeInTheDocument();
  expect(screen.getByPlaceholderText('min')).toBeInTheDocument();
- fireEvent.keyDown(screen.getByRole('textbox', { name: 'Unit expression' }), { key: 'Enter' });
+ fireEvent.keyDown(screen.getByRole('combobox', { name: 'Unit expression' }), { key: 'Enter' });
  const preview = await screen.findByRole('button', { name: 'Edit unit equation' });
  expect(screen.getByRole('group', { name: 'Unit equation' }).querySelector('.katex')).not.toBeNull();
  expect(savedUnits).toEqual([]);
@@ -83,12 +93,12 @@ it.each(['ft/s^2*(lb/lbf)', '(m/s)^-2'])('types and reuses %s without closing th
   expectedExpression = 'ft/s^2*(kg/lbf)';
  }
  fireEvent.click(preview);
- expect(screen.getByRole('textbox', { name: 'Unit expression' })).toHaveValue(expectedExpression);
+ expect(screen.getByRole('combobox', { name: 'Unit expression' })).toHaveValue(expectedExpression);
  fireEvent.click(screen.getByRole('button', { name: 'Use unit' }));
  expect(savedUnits).toEqual([expectedExpression]);
  expect(savedRange.unit).toBe(expectedExpression);
  expect(screen.getByPlaceholderText('min')).toBeInTheDocument();
  expect(screen.getByRole('button', { name: 'Range unit base unit' })).toHaveFocus();
  fireEvent.click(screen.getByRole('button', { name: 'Another unit base unit' }));
- expect(screen.getByRole('option', { name: `${expectedExpression} Custom compound units` })).toBeInTheDocument();
+ expect(screen.getByRole('option', { name: `${expectedExpression} Custom unit` })).toBeInTheDocument();
 });
