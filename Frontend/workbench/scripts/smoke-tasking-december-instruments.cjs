@@ -8,6 +8,7 @@ app.disableHardwareAcceleration();
 app.on("window-all-closed", () => {});
 app.commandLine.appendSwitch("remote-debugging-port", "9287");
 const output = fs.mkdtempSync(path.join(os.tmpdir(), "tasking-december-instruments-"));
+const followupOnly = process.env.A12F_INSTRUMENT_SMOKE === '1';
 app.setPath("userData", path.join(output, "profile"));
 const source = `
 import '/src/index.css';
@@ -23,6 +24,8 @@ let session={id:902,name:'September follow-up',measurementAreas:[{id:'length',na
 session.uuts=[uut];session.tmdes=[];session.testPoints=session.testPoints.map((p,i)=>({...p,components:[],testPointInfo:{parameter:{name:'Length',value:String((i+1)*50),unit:'V'}}}));
 uut.instrument.functions[0].ranges=Array.from({length:20},(_,i)=>({...range,id:'qualified-'+i,qualifierGroupId:'common-range',qualifier:{id:'q'+i,text:'Qualifier '+i,qualifier:{id:'nested'+i,text:'Ambient condition '+i}}}));
 session.uuts=[uut]; session.tmdes=[{id:'t1',name:'Reference meter',measurementAreaId:'length',measurementArea:'Length',instrument:{functions:[{id:'voltage',name:'Length',ranges:[range]}]}}];
+if(location.search.includes('followup')) session.tmdes[0].instrument.tmdeSecondaryUncertainties=[{id:'equation-source',name:'Thermal drift',kind:'equation',tolerance:{},dynamicDefinition:{id:'eq-def',kind:'equation',mode:'tolerance',measurementUnit:'V',outputUnit:'V',distribution:'1.732',equation:'a/3',pointVariable:'',variables:{a:{name:'Coefficient',value:'0.03'}},columns:[{id:'u',name:'Uncertainty'}],rows:[]}}];
+if(location.search.includes('empty')) {session.measurementAreas=[];session.testPoints=[];session.uuts=[];session.tmdes=[];}
 let issues=[];window.savedSession=()=>session;window.savedIssues=()=>issues;
 axios.get=async url=>({data:String(url).includes('/sessions/')?[session]:String(url).includes('/uncertainty/bug_reports/')?[]:String(url).includes('/bug_reports/')?issues:[]});
 axios.put=async(url,data)=>{if(String(url).includes('/sessions/'))session=structuredClone(data);return {data};};
@@ -53,7 +56,7 @@ app.whenReady().then(async () => {
           load: (id) => (id === virtual ? source : undefined),
           configureServer(vite) {
             vite.middlewares.use(async (req, res, next) => {
-              if (req.url !== "/__tasking-december-instruments") return next();
+              if (req.url.split('?')[0] !== "/__tasking-december-instruments") return next();
               res.setHeader("Content-Type", "text/html");
               res.end(
                 await vite.transformIndexHtml(
@@ -76,7 +79,7 @@ app.whenReady().then(async () => {
     await win.loadURL(
       "http://127.0.0.1:" +
         server.httpServer.address().port +
-        "/__tasking-december-instruments",
+        "/__tasking-december-instruments" + (followupOnly ? '?followup=1' : ''),
     );
     const { chromium } = require("playwright");
     browser = await chromium.connectOverCDP("http://127.0.0.1:9287");
@@ -87,6 +90,7 @@ app.whenReady().then(async () => {
     await page.getByRole("combobox", { name: "Analysis Session" }).waitFor();
     await page.locator('.point-grid-item').first().waitFor();
     await page.locator('[data-tour="tab-overview"]').click();
+    if (!followupOnly) {
     const firstRange = page.locator('tr[data-range-group="uut:u1"] [data-range-cell]').first();
     await firstRange.locator('.inline-tolerance-summary').click();
     const base = page.getByRole('button', {name:'Range unit base unit'}).first();
@@ -110,8 +114,9 @@ app.whenReady().then(async () => {
     await minimum.press('Enter');
     await page.waitForFunction(()=>String(window.savedSession().uuts[0].instrument.functions[0].ranges[0].min)==='0.75');
     assert.equal(await page.locator('tr[data-range-group="uut:u1"]').count(),20);
-    // Reopen the same range and author a compound unit through its portal.
-    await firstRange.locator('.inline-tolerance-summary').click();
+    // Enter commits only the field; its expanded range stays ready to edit.
+    await minimum.waitFor();
+    assert.equal(await minimum.evaluate(element=>element===document.activeElement),false);
     await base.click();
     await page.getByRole('button',{name:'Custom'}).click();
     const expression = page.getByRole('combobox',{name:'Unit expression'});
@@ -420,6 +425,115 @@ app.whenReady().then(async () => {
     assert.ok(headerAfter.y>-40 && headerAfter.y<1000,JSON.stringify({headerBefore,headerAfter}));
     await page.screenshot({path:path.join(output,'empty-budget.png')});
     console.log('PASS last budget removal preserves the viewport subject to available scroll height',JSON.stringify({scrollBefore,scrollAfter,headerBefore,headerAfter}));
+    }
+    if (followupOnly) {
+      const firstRange = page.locator('tr[data-range-group="uut:u1"] [data-range-cell]').first();
+      await firstRange.locator('.inline-tolerance-summary').click();
+      const minimum = page.getByPlaceholder('min',{exact:true}).first();
+      await minimum.fill('0.75');
+      await minimum.press('Enter');
+      await page.waitForFunction(()=>String(window.savedSession().uuts[0].instrument.functions[0].ranges[0].min)==='0.75');
+      assert.equal(await minimum.isVisible(),true);
+      assert.equal(await minimum.evaluate(element=>element===document.activeElement),false);
+      assert.equal(await firstRange.locator('.inline-range-editor').evaluate(element=>getComputedStyle(element).outlineStyle),'none');
+      assert.equal(await page.locator('tr[data-range-group="uut:u1"]').count(),20);
+      await page.screenshot({path:path.join(output,'instrument-enter-expanded.png')});
+      console.log('PASS Enter saves only the field, retains expanded instrument rows, and leaves no container focus outline');
+
+      const secondQualifier = page.locator('tr[data-range-group="uut:u1"] td[data-qualifier-cell="2"]').first();
+      await secondQualifier.hover();
+      await secondQualifier.getByRole('button',{name:'Add nested qualifier',exact:true}).click();
+      const qualifier = page.getByRole('textbox',{name:'Qualifier value'});
+      await qualifier.fill('Test7');
+      const qualifierCell = page.locator('tr[data-range-group="uut:u1"] td[data-qualifier-cell="3"]').first();
+      await qualifierCell.scrollIntoViewIfNeeded();
+      const qualifierGeometry = () => qualifierCell.evaluate(cell=>{
+        const field=cell.querySelector('textarea').getBoundingClientRect(),controls=cell.querySelector('.range-row-controls').getBoundingClientRect(),rect=cell.getBoundingClientRect();
+        return {field:{left:field.left,right:field.right,top:field.top,bottom:field.bottom},controls:{left:controls.left,right:controls.right,top:controls.top,bottom:controls.bottom},cell:{right:rect.right,width:rect.width}};
+      });
+      await page.waitForFunction(()=>{
+        const field=document.querySelector('td[data-qualifier-cell="3"] textarea');if(!field)return false;
+        const controls=field.closest('td').querySelector('.range-row-controls');const a=field.getBoundingClientRect(),b=controls.getBoundingClientRect();return Math.abs(a.top+a.bottom-b.top-b.bottom)<5;
+      });
+      let q = await qualifierGeometry();
+      assert.ok(q.field.right+2<=q.controls.left && q.controls.right<=q.cell.right && q.cell.right-q.controls.right<12,JSON.stringify(q));
+      await qualifier.fill('Newly added qualifier Test7');
+      await page.waitForTimeout(80);
+      q = await qualifierGeometry();
+      assert.ok(q.field.right+2<=q.controls.left && Math.abs((q.field.top+q.field.bottom)-(q.controls.top+q.controls.bottom))<5,JSON.stringify(q));
+      await page.screenshot({path:path.join(output,'qualifier-default-width.png')});
+      await qualifier.press('Enter');
+      await page.waitForFunction(()=>window.savedSession().uuts[0].instrument.functions[0].ranges[0].qualifier.qualifier.qualifier.text==='Newly added qualifier Test7');
+      assert.equal(await qualifier.isVisible(),true);
+      const qualifierHeader=page.locator('[data-tour="uut-table"] th[data-instrument-column="qualifier3"]');
+      const resize=qualifierHeader.getByRole('button',{name:'Resize Qualifier column',exact:true});
+      await resize.scrollIntoViewIfNeeded();
+      const resizeBox=await resize.boundingBox(),columnBox=await qualifierHeader.boundingBox();
+      await page.mouse.move(resizeBox.x+resizeBox.width/2,resizeBox.y+resizeBox.height/2);await page.mouse.down();
+      await page.mouse.move(resizeBox.x+resizeBox.width/2+96-columnBox.width,resizeBox.y+resizeBox.height/2,{steps:6});await page.mouse.up();
+      await qualifier.waitFor({state:'hidden'});
+      await qualifierCell.locator('.inline-tolerance-summary').click();
+      await qualifier.waitFor();
+      q=await qualifierGeometry();
+      assert.ok(q.cell.width<120,'The authored qualifier width is retained while reopening: '+JSON.stringify(q));
+      assert.ok(q.controls.top>=q.field.bottom-2,'Only an explicitly narrowed qualifier wraps its controls: '+JSON.stringify(q));
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('uncertalytics:uut:instrument-column-widths:v2')).__qualifierWidths.includes('qualifier3')),true);
+      await page.screenshot({path:path.join(output,'qualifier-authored-narrow.png')});
+      console.log('PASS a new qualifier keeps its name and right-aligned controls together, grows with text, and wraps after explicit narrowing');
+
+      const source = page.locator('tr[data-uncertainty-source-id="equation-source"]');
+      await source.getByRole('button',{name:'Equation',exact:true}).click();
+      const preview=source.getByRole('button',{name:'Edit uncertainty equation',exact:true});
+      await preview.locator('.katex').waitFor();
+      assert.equal(await source.getByRole('textbox',{name:'Uncertainty equation'}).count(),0);
+      assert.equal(await source.evaluate(row=>row.querySelector('input')===document.activeElement),false);
+      await page.screenshot({path:path.join(output,'saved-equation-preview.png')});
+      await preview.click();
+      const equation=source.getByRole('textbox',{name:'Uncertainty equation'});
+      await equation.fill('a/4');await equation.press('Enter');
+      await preview.locator('.katex').waitFor();
+      assert.equal(await source.locator('.inline-tolerance-editor').count(),1);
+      await page.waitForFunction(()=>window.savedSession().tmdes[0].instrument.tmdeSecondaryUncertainties[0].dynamicDefinition.equation==='a/4');
+      console.log('PASS saved additional equations open as KaTeX and local Enter returns to preview while retaining the instrument editor');
+
+      await page.locator('.point-grid-item').first().click();
+      await page.locator('[data-tour="tab-budget"]').click();
+      const instruments=page.locator('[data-detail-section="instruments"]');
+      const rule=instruments.locator('.detail-workspace-section-rule'),label=instruments.locator('.detail-workspace-section-label');
+      await rule.hover();
+      assert.notEqual(await rule.evaluate(element=>getComputedStyle(element).cursor),'grab');
+      assert.equal(await rule.evaluate(element=>element.draggable),false);
+      await label.hover();
+      assert.equal(await label.evaluate(element=>getComputedStyle(element).cursor),'grab');
+      const detailRange=page.locator('tr[data-range-group="uut:u1"] [data-range-cell]').first();
+      await detailRange.locator('.inline-tolerance-summary').click();
+      const detailMinimum=detailRange.getByPlaceholder('min',{exact:true});
+      await detailMinimum.fill('0.8');
+      await rule.click();
+      await page.waitForFunction(()=>String(window.savedSession().uuts[0].instrument.functions[0].ranges[0].min)==='0.8');
+      await detailRange.locator('.inline-range-editor.is-editing').waitFor({state:'hidden'});
+      console.log('PASS section dragging is confined to its label and clicking the divider commits and dismisses an instrument edit');
+
+      await page.goto(page.url().replace('?followup=1','?empty=1'));
+      const hint=page.locator('.results-sidebar .measurement-area-empty-hint');await hint.waitFor();
+      const sidebar=page.locator('.results-sidebar'),divider=page.getByRole('separator',{name:'Resize measurement point list'});
+      const viewportWidth=await page.evaluate(()=>innerWidth);
+      for(const width of [300,610,860,300]){
+        const side=await sidebar.boundingBox(),handle=await divider.boundingBox();
+        await page.mouse.move(handle.x+handle.width/2,handle.y+100);await page.mouse.down();
+        await page.mouse.move(handle.x+handle.width/2+width-side.width,handle.y+100,{steps:5});await page.mouse.up();
+        await page.waitForTimeout(80);
+        const geometry=await hint.evaluate(element=>{
+          const arrow=element.lastElementChild.getBoundingClientRect(),button=element.closest('.panel-card, .results-sidebar').querySelector('.sidebar-area-entry button').getBoundingClientRect();
+          const text=document.createRange();text.selectNode(element.firstChild);const words=text.getBoundingClientRect();
+          return {arrow:(arrow.left+arrow.right)/2,button:(button.left+button.right)/2,textRight:words.right,arrowLeft:arrow.left};
+        });
+        assert.ok(Math.abs(geometry.arrow-geometry.button)<2 && geometry.arrowLeft-geometry.textRight>=7,JSON.stringify({width,...geometry}));
+      }
+      assert.equal(await page.evaluate(()=>innerWidth),viewportWidth);
+      await page.screenshot({path:path.join(output,'empty-measurement-list-resized.png')});
+      console.log('PASS the empty measurement-list arrow follows split-pane resizing without a window resize or text overlap');
+    }
     assert.deepEqual(errors,[]);
     console.log('Artifacts:',output);
   } catch (error) {

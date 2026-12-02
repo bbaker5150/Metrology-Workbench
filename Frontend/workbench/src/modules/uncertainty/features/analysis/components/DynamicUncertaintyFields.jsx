@@ -12,7 +12,9 @@ import { equationTexOptions } from "../../../utils/equationPresentation";
 import katex from "katex";
 
 function CompactEquationInput({ value, label, onChange, onAdvance, readOnly }) {
-  const [editing, setEditing] = useState(true);
+  // Reopening a saved equation starts with the same formatted view used after
+  // editing. Empty or incomplete drafts still expose the input for completion.
+  const [editing, setEditing] = useState(() => validateBudgetEquation(value).status !== "ok");
   const inputRef = useRef(null);
   const blurFrame = useRef(null);
   const focusOnMount = useRef(false);

@@ -9,7 +9,9 @@ import useTableSizeHistory, { TABLE_SIZE_RESET_EVENT } from "../../../hooks/useT
 const STORAGE_PREFIX = "uncertalytics:budget-column-widths:v1:";
 const CHANGE_EVENT = "uncert-size-budget-column";
 const minimumWidth = (key) => key === "actions" ? 36 : 60;
-const EDITORS = "[data-budget-editor], .budget-inline-tolerance-cell .inline-tolerance-editor, .budget-range-selector";
+// Read-only range summaries wrap within the authored source width. Only open
+// editors need to expand their column temporarily to keep their controls usable.
+const EDITORS = "[data-budget-editor], .budget-inline-tolerance-cell .inline-tolerance-editor";
 
 function readWidths(key) {
   try {
@@ -67,7 +69,7 @@ export default function ResizableBudgetTable({ scope, columns, children }) {
           if (activeEditors.get(editor) !== kind) revealPending.add(editor);
         }
         const style = getComputedStyle(cell);
-        const key = editor.dataset.budgetEditor || (editor.matches(".budget-range-selector") ? "source" : "limit");
+        const key = editor.dataset.budgetEditor || "limit";
         const lookupWidth = measureDynamicTableEditorWidth(editor);
         if (lookupWidth !== null) {
           // A definite content width breaks the nested table's circular 100%

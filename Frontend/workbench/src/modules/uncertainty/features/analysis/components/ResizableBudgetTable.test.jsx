@@ -163,17 +163,22 @@ describe("budget column resizing", () => {
     await waitFor(() => expect(budgetCols()).toEqual(['160px', '90px']));
   });
 
-  it("fits the manual tolerance editor and full range label even with saved narrow columns", async () => {
+  it("keeps the source column shrinkable for range summaries while fitting a manual tolerance editor", async () => {
     localStorage.setItem('uncertalytics:budget-column-widths:v1:final:length', JSON.stringify({ source: 100, limit: 90 }));
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () {
       return this.matches('.inline-tolerance-editor') ? 360 : this.matches('.budget-range-selector') ? 240 : 0;
     });
     render(<ResizableBudgetTable scope="final:length" columns={columns}><tbody><tr>
-      <td><span className="budget-range-selector">Range: -454 to 753 °F</span></td>
+      <td className="budget-source-cell"><span className="budget-range-selector">Range: -454 to 753 °F | Frequency: Test | Qualifier: Test2</span></td>
       <td className="budget-inline-tolerance-cell"><div className="inline-tolerance-editor">± tolerance</div></td>
     </tr></tbody></ResizableBudgetTable>);
-    await waitFor(() => expect(widths()).toEqual(['242px', '362px']));
+    await waitFor(() => expect(widths()).toEqual(['100px', '362px']));
     expect(JSON.parse(localStorage.getItem('uncertalytics:budget-column-widths:v1:final:length'))).toEqual({ source: 100, limit: 90 });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Resize Source column' }), { key: 'ArrowLeft' });
+    fireEvent(window, new Event('resize'));
+    await waitFor(() => expect(widths()).toEqual(['88px', '362px']));
+    expect(screen.getByText('Range: -454 to 753 °F | Frequency: Test | Qualifier: Test2')).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('uncertalytics:budget-column-widths:v1:final:length'))).toEqual({ source: 88, limit: 90 });
   });
 
   it.each([1, 1.5])('reveals newly opened and switched editors at %sx zoom without overriding later user scrolling', async scale => {

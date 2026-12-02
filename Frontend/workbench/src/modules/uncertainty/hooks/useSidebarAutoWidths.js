@@ -37,7 +37,7 @@ export default function useSidebarAutoWidths(rootRef) {
     if (!root) return;
     let frame;
     let disposed = false;
-    const alignHints = () => alignEmptyHintArrows(root);
+    const alignHints = () => { if (!disposed) alignEmptyHintArrows(root); };
     const measurementContext = () => JSON.stringify([
       document.body.className, getComputedStyle(root).font,
       Boolean(root.getClientRects().length),
@@ -164,6 +164,10 @@ export default function useSidebarAutoWidths(rootRef) {
       attributeFilter: ['class', 'style', 'value', 'hidden', 'data-sidebar-column'] });
     const theme = new MutationObserver(resize);
     theme.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    // The split-pane divider changes this panel without resizing the window.
+    // Update only hint geometry; intrinsic column widths remain cached.
+    const panelResize = new ResizeObserver(alignHints);
+    panelResize.observe(root);
     window.addEventListener("resize", resize);
     document.fonts?.addEventListener('loadingdone', resize);
     root.addEventListener("scroll", alignHints, true);
@@ -189,7 +193,7 @@ export default function useSidebarAutoWidths(rootRef) {
       dispose() {
         root.removeEventListener("scroll", alignHints, true);
         disposed = true;
-        observer.disconnect(); theme.disconnect();
+        observer.disconnect(); theme.disconnect(); panelResize.disconnect();
         cancelAnimationFrame(frame);
         window.removeEventListener("resize", resize);
         document.fonts?.removeEventListener('loadingdone', resize);

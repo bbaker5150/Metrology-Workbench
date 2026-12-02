@@ -84,7 +84,7 @@ describe("inline instrument column navigation", () => {
     expect(second.querySelector('.inline-tolerance-editor')).not.toBeNull();
   });
 
-  it.each(['uut', 'tmde', 'source'])('commits and collapses %s tolerance on Enter', biasRole => {
+  it.each(['uut', 'tmde', 'source'])('commits only the active field and retains expanded %s tolerance on Enter', biasRole => {
     const onCommit = vi.fn();
     const {container} = render(<InlineToleranceCell tolerance={{reading:{value:'1',unit:'%'}}}
       activeRange={{id:'enter-range',unit:'V',max:10}} biasRole={biasRole} editable onCommit={onCommit} />);
@@ -94,8 +94,9 @@ describe("inline instrument column navigation", () => {
     fireEvent.change(input,{target:{value:'2.5'}});
     fireEvent.keyDown(input,{key:'Enter'});
     expect(onCommit).toHaveBeenCalledWith('reading',expect.objectContaining({value:'2.5',high:'2.5',low:'-2.5'}));
-    expect(container.querySelector('.inline-tolerance-editor')).toBeNull();
-    expect(container.querySelector('.inline-tolerance-summary')).not.toBeNull();
+    expect(container.querySelector('.inline-tolerance-editor')).toBeInTheDocument();
+    expect(input).not.toHaveFocus();
+    expect(container.querySelector('.inline-tolerance-editor')).toHaveFocus();
   });
 
   it('keeps the tolerance editor open through a scrollbar drag but dismisses on a later outside click', async () => {

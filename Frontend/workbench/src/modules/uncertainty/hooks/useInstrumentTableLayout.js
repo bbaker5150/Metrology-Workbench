@@ -9,6 +9,7 @@ import { createInstrumentSelectionOutline } from "../utils/instrumentSelectionOu
 import { syncInstrumentActions, updateInstrumentActionHover } from "../utils/instrumentActionLayout";
 import { measureTableColumnWidths } from "../utils/measureTableColumnWidths";
 import { createInstrumentFloatingScrollbar } from "../utils/instrumentFloatingScrollbar";
+import { measureQualifierColumnWidths } from "../utils/measureQualifierColumnWidths";
 
 const EDITORS = ".inline-desc-fields, .inline-range-editor.is-editing, .qualifier-range-cell .inline-range-editor, .inline-tolerance-editor, .inline-resolution-editor, .inline-distribution-editor, .instrument-custom-field-input";
 export const qualifierColumnKey = cell => {
@@ -92,6 +93,7 @@ export default function useInstrumentTableLayout(containerRef) {
     const library = container.closest('.instrument-library-window');
     const floatingScrollbar = createInstrumentFloatingScrollbar(container);
     let contentWidths = null;
+    const qualifierWidths = new WeakMap();
     let actionPointer = null;
     const actionLayer = () => viewport?.querySelector(':scope > .instrument-action-layer');
     const syncActions = () => {
@@ -217,12 +219,18 @@ export default function useInstrumentTableLayout(containerRef) {
           // Qualifier prose wraps instead of dictating the whole column width.
           // Respect a narrower authored width while retaining a usable default.
           requirements[index] = /^qualifier\d*$/.test(key)
-            ? Math.min(measured, absolute ? parseFloat(cols[index]?.style.width) || 140 : 140)
+            ? Math.min(measured, absolute ? parseFloat(cols[index]?.style.width) || 220 : 220)
             : measured;
         });
       }
-      [...(table.tHead?.rows[0]?.cells || [])].forEach((header, index) => {
-        if (header.dataset.instrumentColumn?.startsWith('qualifier')) requirements[index] = Math.max(48, requirements[index] || 0);
+      const headers = [...(table.tHead?.rows[0]?.cells || [])];
+      const automaticQualifiers = headers.filter((header, index) => cols[index]?.dataset.qualifierAuto === 'true').map(header => header.dataset.instrumentColumn);
+      const qualifierRequirements = measureQualifierColumnWidths(table, automaticQualifiers, qualifierWidths);
+      headers.forEach((header, index) => {
+        if (header.dataset.instrumentColumn?.startsWith('qualifier')) {
+          const automatic = cols[index]?.dataset.qualifierAuto === 'true';
+          requirements[index] = Math.max(automatic ? 220 : 48, requirements[index] || 0, automatic ? qualifierRequirements[header.dataset.instrumentColumn] || 0 : 0);
+        }
       });
       if (!absolute) {
         // Preserve wrapping in descriptions, but reserve space for their badges.

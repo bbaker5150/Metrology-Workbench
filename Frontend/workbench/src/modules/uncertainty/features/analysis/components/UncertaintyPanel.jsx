@@ -2113,7 +2113,15 @@ const finishInstrumentFieldOnEnter = event => {
   if (event.defaultPrevented || event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent?.isComposing || event.keyCode === 229) return;
   event.preventDefault();
   event.stopPropagation();
-  event.currentTarget.blur();
+  const field = event.target?.matches?.('input, textarea') ? event.target : event.currentTarget;
+  const editor = field.closest('.inline-desc-fields, .inline-range-editor.is-editing, .inline-resolution-editor, .inline-tolerance-editor');
+  // Moving focus inside the active editor commits this field without making
+  // its focusout handler mistake Enter for leaving the entire instrument.
+  // Blank add-range rows are deliberately excluded: their blur creates a row.
+  if (editor) {
+    if (!editor.hasAttribute('tabindex')) editor.setAttribute('tabindex', '-1');
+    editor.focus({ preventScroll: true });
+  } else field.blur();
 };
 
 const activeInlineEditors = new WeakMap();
@@ -2860,23 +2868,26 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
   const defaults = useMemo(() => {
     const base = scope === "simplified"
       ? { description: 420, sync: 72, __absolute: true, __fillColumn: "description" }
-      : { ...(INSTRUMENT_COLUMN_DEFAULTS[kind] || {}), ...(scope === "library" && { sync: 80 }), qualifier: 140 };
+      : { ...(INSTRUMENT_COLUMN_DEFAULTS[kind] || {}), ...(scope === "library" && { sync: 80 }),
+          ...Object.fromEntries(Array.from({ length: Number(qualifierEnabled) }, (_, index) => [index ? `qualifier${index + 1}` : 'qualifier', 220])) };
     customColumns.forEach((column) => {
       base[instrumentColumnKey(column)] = 160;
     });
     return base;
     // customSignature intentionally represents the dynamic column set.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, customSignature, scope]);
+  }, [kind, customSignature, qualifierEnabled, scope]);
   // Keep existing proportional defaults until the user resizes a column.
   // Explicit resizing stores pixels so neighboring columns retain their widths.
   const storageKey = `uncertalytics:${scope === "workspace" ? "" : `${scope}:`}${kind}:instrument-column-widths:v2`;
   const instanceIdRef = useRef(uuidv4());
   const beginSizeEdit = useTableSizeHistory(storageKey);
+  const mergeDefaults = saved => ({ ...defaults, ...saved, ...(saved.__absolute && !Array.isArray(saved.__qualifierWidths)
+    ? { __qualifierWidths: Object.keys(saved).filter(key => /^qualifier\d*$/.test(key)) } : {}) });
   const [widths, setWidths] = useState(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem(storageKey) || "{}");
-      return { ...defaults, ...saved };
+      return mergeDefaults(saved);
     } catch {
       return defaults;
     }
@@ -2891,7 +2902,7 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
       ) {
         return;
       }
-      setWidths({ ...defaults, ...event.detail.widths });
+      setWidths(mergeDefaults(event.detail.widths));
     };
     window.addEventListener(INSTRUMENT_COLUMN_RESIZE_EVENT, syncWidths);
     return () =>
@@ -2904,7 +2915,7 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
       try {
         const value = event.detail?.sizes?.[storageKey];
         if (value != null) {
-          setWidths({ ...defaults, ...JSON.parse(value) });
+          setWidths(mergeDefaults(JSON.parse(value)));
           return;
         }
         window.localStorage.removeItem(storageKey);
@@ -2945,6 +2956,17 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
     (sum, key) => sum + resolvedWidths[key],
     0,
   );
+  // Legacy absolute layouts may contain a deliberately narrowed qualifier.
+  // New resizes record the actual qualifier keys touched by the user so a
+  // resize elsewhere does not freeze automatic qualifier sizing.
+  const manualQualifierWidths = widths.__qualifierWidths || (widths.__absolute
+    ? keys.filter(key => /^qualifier\d*$/.test(key) && Object.hasOwn(widths, key)) : []);
+  const preserveQualifierWidths = (next, key) => {
+    if (keys.some(column => /^qualifier\d*$/.test(column))) {
+      next.__qualifierWidths = [...new Set([...manualQualifierWidths, ...(/^qualifier\d*$/.test(key) ? [key] : [])])];
+    }
+    return next;
+  };
 
   const saveWidths = useCallback(
     (next) => {
@@ -2968,7 +2990,7 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
     const total = keys.reduce((sum, k) => sum + (base[k] || defaults[k] || 160), 0);
     const scale = sourceWidths ? 1 : Math.max(1, tablePixelWidth || total) / total;
     const rendered = Object.fromEntries(keys.map(k => [k, (base[k] || defaults[k] || 160) * scale]));
-    const next = resizeTableColumn(widths.__absolute ? resolvedWidths : null, rendered, key, deltaPixels, minimumWidth(key));
+    const next = preserveQualifierWidths(resizeTableColumn(widths.__absolute ? resolvedWidths : null, rendered, key, deltaPixels, minimumWidth(key)), key);
     next.__absolute = true;
     // The resized Status column must keep its requested width. Give unused
     // viewport space to its neighbour instead of expanding Status again.
@@ -3008,6 +3030,7 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
   return {
     keys,
     qualifierEnabled,
+    isAutoQualifier: key => /^qualifier\d*$/.test(key) && !manualQualifierWidths.includes(key),
     fillColumn: widths.__fillColumn || keys[keys.length - 1],
     widthFor: (key) =>
       widths.__absolute ? `${resolvedWidths[key] || 160}px` : `${((resolvedWidths[key] || 160) / totalWidth) * 100}%`,
@@ -3027,7 +3050,7 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
       const finish = beginSizeEdit();
       const measured = measureTableColumnWidths(table, "instrumentColumn");
       const current = renderedInstrumentColumnWidths(table) || resolvedWidths;
-      const next = { ...resizeTableColumn(widths.__absolute ? resolvedWidths : null, current, key, (measured[key] || current[key]) - current[key], minimumWidth(key)), __absolute: true };
+      const next = preserveQualifierWidths({ ...resizeTableColumn(widths.__absolute ? resolvedWidths : null, current, key, (measured[key] || current[key]) - current[key], minimumWidth(key)), __absolute: true }, key);
       // Autofitting the final column keeps that measured width; its immediate
       // left neighbour becomes the sole viewport filler until a different fit.
       next.__fillColumn = key === keys[keys.length - 1] ? keys[keys.length - 2] : keys[keys.length - 1];
@@ -3099,7 +3122,7 @@ const ResizableInstrumentHeader = ({
 const InstrumentTableColgroup = ({ columns }) => (
   <colgroup>
     {columns.keys.map((columnKey) => (
-      <col key={columnKey} data-fill={columns.fillColumn === columnKey} style={{ width: columns.widthFor(columnKey) }} />
+      <col key={columnKey} data-fill={columns.fillColumn === columnKey} data-qualifier-auto={columns.isAutoQualifier(columnKey) || undefined} style={{ width: columns.widthFor(columnKey) }} />
     ))}
   </colgroup>
 );
@@ -4916,7 +4939,7 @@ export const InstrumentUncertaintyRow = ({ source, activeRange, referencePoint, 
           onBlur={() => { commitName(); setEditingName(false); }}
           onKeyDown={event => {
             if (event.key === "Tab" && !event.shiftKey) { event.preventDefault(); commitName(); setEditingName(false); setOpenEditor(true); }
-            if (event.key === "Enter") { event.preventDefault(); commitName(); setEditingName(false); setOpenEditor(true); }
+            if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); commitName(); setEditingName(false); }
           }} /> : <button type="button" className={`inline-tolerance-summary${source.name ? "" : " is-empty"}`} onClick={() => setEditingName(true)}>{source.name || "Uncertainty"}</button>}
       </div>
         {!readOnly && showRowActions && <SymbolButton type="button" className="range-row-delete" title="Delete uncertainty" aria-label={`Remove ${source.name || "uncertainty"}`}
@@ -5024,9 +5047,13 @@ export const InlineToleranceCell = ({
   // The full-scale reference is not a tolerance magnitude.
   useLayoutEffect(() => {
     if (readOnly || !isEditing || !containerRef.current) return;
-    const inputs = Array.from(containerRef.current.querySelectorAll(selectedType !== "parametric"
-      ? '.dynamic-equation-entry input, .dynamic-budget-editor input:not([disabled])'
-      : '.inline-tolerance-input:not(.inline-tolerance-input--fs):not([disabled])'));
+    // A saved equation opens as KaTeX. Only focus a raw equation when an empty
+    // or incomplete draft actually exposes an input; don't select a variable
+    // merely because the formatted equation has no text field.
+    const inputs = Array.from(containerRef.current.querySelectorAll(selectedType === "equation"
+      ? '.dynamic-equation-entry input'
+      : selectedType === "table" ? '.dynamic-budget-editor input:not([disabled])'
+        : '.inline-tolerance-input:not(.inline-tolerance-input--fs):not([disabled])'));
     const firstControl = (selectedType === "parametric" && inputs.find(input => input.value.trim() !== "")) || inputs[0];
     firstControl?.focus({ preventScroll: true });
     firstControl?.select();
@@ -5132,9 +5159,11 @@ export const InlineToleranceCell = ({
           event.stopPropagation();
           return;
         }
-        const finishField = event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        // Budget rows retain their commit-and-close Enter behavior. Instrument
+        // fields finish locally while their expanded specification stays open.
+        const finishBudgetField = !biasRole && event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey &&
           !event.nativeEvent?.isComposing && event.keyCode !== 229 && event.target.matches("input, textarea");
-        if (event.key === "Escape" || finishField) {
+        if (event.key === "Escape" || finishBudgetField) {
           event.preventDefault();
           event.stopPropagation();
           event.target.blur?.();
@@ -5150,6 +5179,12 @@ export const InlineToleranceCell = ({
         if (controls.length > 0 && event.target === controls[controls.length - 1]) {
           moveToNextInlineTableColumn(event);
         }
+      }}
+      onKeyDown={event => {
+        if (event.target.closest(".inline-unit-menu, .custom-unit-dialog") || !event.target.matches("input, textarea")) return;
+        // Field-specific handlers (including the equation's KaTeX transition)
+        // run first. Enter commits just this field, keeping its editor open.
+        finishInstrumentFieldOnEnter(event);
       }}
       onMouseDown={(event) => {
         event.stopPropagation();
@@ -5516,7 +5551,9 @@ export const RangeCell = ({
               event.stopPropagation();
               if (event.button !== 0) return;
               event.preventDefault();
-              openEditor(event);
+              // A wrapped qualifier changes height when its input mounts.
+              // Keep its pointer target stable through release before opening.
+              if (!textMode) openEditor(event);
             }}
             onClick={openEditor}
           >
@@ -10872,18 +10909,16 @@ const DetailWorkspaceSectionToggle = ({
     }${isDragging ? " is-dragging" : ""}${
       isDropTarget ? " is-drop-target" : ""
     } ${className}`.trim()}
-    draggable={canReorder}
     data-detail-section={sectionId}
-    onDragStart={onDragStart}
     onDragEnter={onDragEnter}
     onDragOver={onDragOver}
     onDrop={onDrop}
-    onDragEnd={onDragEnd}
     style={style}
-    title={canReorder ? `Reorder ${label}` : undefined}
-    aria-grabbed={canReorder ? isDragging : undefined}
   >
-    <span className="detail-workspace-section-label">{label}</span>
+    <span className="detail-workspace-section-label" draggable={canReorder}
+      onDragStart={onDragStart} onDragEnd={onDragEnd}
+      title={canReorder ? `Reorder ${label}` : undefined}
+      aria-grabbed={canReorder ? isDragging : undefined}>{label}</span>
     <span className="detail-workspace-section-rule" aria-hidden="true" />
     <button type="button" className="detail-workspace-collapse-button" onClick={onToggle}
       aria-expanded={!collapsed} aria-label={`${collapsed ? "Expand" : "Collapse"} ${label} section`}>

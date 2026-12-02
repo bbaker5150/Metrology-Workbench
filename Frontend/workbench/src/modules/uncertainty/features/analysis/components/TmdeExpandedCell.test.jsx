@@ -21,7 +21,7 @@ it.each([
   expect(save).not.toHaveBeenCalled();expect(editing).not.toHaveBeenCalled();
 });
 
-it("commits ordinary Enter and dismisses only the edited tolerance cell", () => {
+it("commits ordinary Enter without dismissing the expanded instrument tolerance", () => {
   let saved;
   function Harness(){
     const [source,setSource]=useState({id:"first",name:"Primary",kind:"parametric",tolerance:{reading:{high:1,low:-1,unit:"%",symmetric:true}}});
@@ -38,8 +38,24 @@ it("commits ordinary Enter and dismisses only the edited tolerance cell", () => 
   input.focus();fireEvent.change(input,{target:{value:"2"}});
   expect(fireEvent.keyDown(input,{key:"Enter"})).toBe(false);
   expect(Number(saved.tolerance.reading.high)).toBe(2);
-  expect(first.querySelector('.inline-tolerance-editor')).toBeNull();
+  expect(first.querySelector('.inline-tolerance-editor')).toBeInTheDocument();
+  expect(input).not.toHaveFocus();
   expect(container.querySelectorAll('[data-range-id]')).toHaveLength(2);
+});
+
+it('commits a source name on Enter without opening another editor or bubbling to the host',()=>{
+  const change=vi.fn(), host=vi.fn();
+  const {container}=render(<div onKeyDown={host}><table><tbody><InstrumentUncertaintyRow
+    source={{id:'source',name:'Thermal',kind:'parametric',tolerance:{}}} activeRange={{unit:'V'}} onChange={change}/>
+  </tbody></table></div>);
+  fireEvent.click(screen.getByRole('button',{name:'Thermal',exact:true}));
+  const field=screen.getByLabelText('Uncertainty name');
+  fireEvent.change(field,{target:{value:'Thermal drift'}});
+  fireEvent.keyDown(field,{key:'Enter'});
+  expect(change).toHaveBeenCalledWith(expect.objectContaining({name:'Thermal drift'}));
+  expect(screen.queryByLabelText('Uncertainty name')).not.toBeInTheDocument();
+  expect(container.querySelector('.inline-tolerance-editor')).toBeNull();
+  expect(host).not.toHaveBeenCalled();
 });
 
 it("immediately creates a manual independent row and tabs from its name into the editor", () => {
@@ -83,6 +99,7 @@ it("preserves equation variable values while an equation is temporarily incomple
       activeRange={{ id: "r", unit: "V" }} onCommit={(type, value) => setTolerance(previous => applyToleranceCaseChange(previous, type, value))} />;
   }
   render(<Harness />);
+  fireEvent.click(screen.getByRole('button',{name:'Edit uncertainty equation'}));
   fireEvent.change(screen.getByRole("textbox", { name: "Uncertainty equation" }), { target: { value: "x*a+" } });
   expect(saved.tmdeUncertaintyDefinition.variables.a.value).toBe(3);
   fireEvent.change(screen.getByRole("textbox", { name: "Uncertainty equation" }), { target: { value: "x*a+1" } });

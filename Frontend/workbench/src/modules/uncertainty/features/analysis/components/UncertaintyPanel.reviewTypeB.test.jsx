@@ -53,7 +53,10 @@ it('inspects only submitted Type B data from collapsed and expanded review rows,
       };
       for (const field of inspect("Cable loss").getAllByDisplayValue("0.3")) expect(field).toBeDisabled();
       expect(inspect("Certificate points").getByLabelText("Uncertainty row 1")).toHaveValue("0.75");
-      expect(inspect("Thermal correction").getByLabelText("Uncertainty equation")).toHaveValue("x / 25");
+      const equationPreview = inspect("Thermal correction").getByRole('button', { name: 'View uncertainty equation' });
+      expect(equationPreview.querySelector('.katex')).not.toBeNull();
+      fireEvent.click(equationPreview);
+      expect(dialog.getByLabelText("Uncertainty equation")).toHaveValue("x / 25");
       expect(dialog.getByLabelText("Uncertainty equation")).toHaveAttribute("readonly");
       fireEvent.click(dialog.getByRole("button", {name:"Close associated Type B"}));
       expect(readEditorDraft(recoveryKey)).toEqual(localDraft);

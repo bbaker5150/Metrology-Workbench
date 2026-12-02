@@ -88,6 +88,8 @@ it('switches a budget manual source through the shared table/equation editors an
   selectKind('Table');
   expect(screen.getByLabelText('Uncertainty row 2')).toHaveValue('.2');
   selectKind('Equation');
+  expect(screen.getByRole('button', { name: 'Edit uncertainty equation' }).querySelector('.katex')).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit uncertainty equation' }));
   expect(screen.getByLabelText('Uncertainty equation')).toHaveValue('x * a');
   expect(screen.getByLabelText('a nominal')).toHaveValue('.3');
   fireEvent.change(screen.getByLabelText('a nominal'), { target: { value: '.4' } });

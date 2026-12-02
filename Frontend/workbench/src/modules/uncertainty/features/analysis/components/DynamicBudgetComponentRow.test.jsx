@@ -215,6 +215,7 @@ it("supports low and high equations and warns about incompatible output units", 
   fireEvent.change(screen.getByLabelText('Uncertainty equation'), { target: { value: 'x/100' } });
   fireEvent.click(screen.getByLabelText('Use measurement point for x'));
   fireEvent.click(screen.getByTitle('Asymmetric tolerance'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit high error limit equation' }));
   fireEvent.change(screen.getByLabelText('High error limit equation'), { target: { value: 'x/50' } });
   expect(screen.getByRole('status')).toHaveTextContent('-1 to 2 V');
   if (screen.queryByRole('button', { name: 'Edit uncertainty unit' })) fireEvent.click(screen.getByRole('button', { name: 'Edit uncertainty unit' }));

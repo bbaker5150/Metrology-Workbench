@@ -76,6 +76,7 @@ it.each(['tolerance','limits'])('clears a removed linked variable without retarg
   }
   render(<Equation/>);
   expect(screen.getAllByRole('button',{name:/Use measurement point for/})).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button',{name:mode==='limits'?'Edit low error limit equation':'Edit uncertainty equation'}));
   const equation=screen.getByRole('textbox',{name:mode==='limits'?'Low error limit equation':'Uncertainty equation'});
   fireEvent.change(equation,{target:{value:'a'}});
   expect(screen.queryByRole('button',{name:'Use measurement point for x'})).toBeNull();
@@ -143,6 +144,10 @@ it('shows the submitted equation as text or KaTeX without changing it', () => {
     equation: '2*x', variables: { x: { name: 'Input', value: '5' } } };
   const save = vi.fn();
   render(<DynamicUncertaintyFields definition={definition} readOnly onChange={save} showPreview={false} />);
+  const preview = screen.getByRole('button', { name: 'View uncertainty equation' });
+  expect(preview.querySelector('.katex')).toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Uncertainty equation' })).toBeNull();
+  fireEvent.click(preview);
   const input = screen.getByRole('textbox', { name: 'Uncertainty equation' });
   expect(input).toHaveAttribute('readonly');
   expect(screen.getByRole('textbox', { name: 'x nominal' })).toHaveValue('5');

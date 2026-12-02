@@ -40,6 +40,8 @@ it("uses the budget equation editor and includes an active draft in an instrumen
  const component = latest[0];
  first.unmount();
  render(<TypeBComponentsEditor components={[component]} referenceUnit="V" onChange={() => {}} />);
+ expect(screen.getByRole('button', { name: 'Edit uncertainty equation' }).querySelector('.katex')).not.toBeNull();
+ fireEvent.click(screen.getByRole('button', { name: 'Edit uncertainty equation' }));
  expect(screen.getByLabelText("Uncertainty equation")).toHaveValue("x/100");
  fireEvent.keyDown(screen.getByLabelText("Uncertainty equation"), { key: "Escape" });
  expect(withInstrumentEditorDrafts({ typeBComponents: latest }).typeBComponents[0].budgetComponent.dynamicDefinition.equation).toBe("");

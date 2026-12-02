@@ -26,3 +26,31 @@ it('keyboard resizing round-trips the saved width despite a temporarily expanded
   fireEvent.keyDown(handle, { key: 'ArrowLeft' });
   expect(JSON.parse(localStorage.getItem(key))).toEqual({ ...widths, __fillColumn: 'sync' });
 });
+
+const qualifiedSession = { id:'qualifier-sizing', simplifiedInstrumentTables:false, uuts:[{id:'meter',description:'Meter',
+  instrument:{functions:[{id:'f',name:'Voltage',unit:'V',ranges:[{id:'r',min:0,max:10,unit:'V',
+    qualifier:{id:'q1',text:'Test2',qualifier:{id:'q2',text:'Test6',qualifier:{id:'q3',text:'Test7'}}}}]}]}}],tmdes:[],testPoints:[],uncReq:{} };
+const renderQualifiers = () => render(<UncertaintyPanel sessionData={qualifiedSession} onSessionSave={vi.fn()} tmdeTolerancesData={[]}
+  testPointData={{id:'p',viewMode:'session',components:[],tmdeTolerances:[],specifications:{}}}/>);
+const qualifierCols = table => [...table.querySelectorAll('thead [data-instrument-column]')].flatMap((header,index) =>
+  header.dataset.instrumentColumn.startsWith('qualifier') ? [table.querySelectorAll(':scope > colgroup > col')[index]] : []);
+
+it('keeps new qualifier columns automatic when another column is resized, until that qualifier is explicitly narrowed', () => {
+  const {container}=renderQualifiers();
+  const table=container.querySelector('[data-tour="uut-table"] table');
+  expect(qualifierCols(table).map(col=>col.dataset.qualifierAuto)).toEqual(['true','true','true']);
+  fireEvent.keyDown(within(table).getByRole('button',{name:'Resize Description column',exact:true}),{key:'ArrowLeft'});
+  expect(JSON.parse(localStorage.getItem('uncertalytics:uut:instrument-column-widths:v2')).__qualifierWidths).toEqual([]);
+  expect(qualifierCols(table).map(col=>col.dataset.qualifierAuto)).toEqual(['true','true','true']);
+  fireEvent.keyDown(within(table).getAllByRole('button',{name:'Resize Qualifier column',exact:true})[2],{key:'ArrowLeft'});
+  expect(JSON.parse(localStorage.getItem('uncertalytics:uut:instrument-column-widths:v2')).__qualifierWidths).toEqual(['qualifier3']);
+  expect(qualifierCols(table).map(col=>col.dataset.qualifierAuto)).toEqual(['true','true',undefined]);
+});
+
+it('preserves a legacy narrow qualifier but gives newly added depths a full automatic default', () => {
+  localStorage.setItem('uncertalytics:uut:instrument-column-widths:v2',JSON.stringify({__absolute:true,description:200,range:160,qualifier:80,tolerance:180,resolution:160,sync:80}));
+  const {container}=renderQualifiers();
+  const cols=qualifierCols(container.querySelector('[data-tour="uut-table"] table'));
+  expect(cols.map(col=>col.style.width)).toEqual(['80px','220px','220px']);
+  expect(cols.map(col=>col.dataset.qualifierAuto)).toEqual([undefined,'true','true']);
+});

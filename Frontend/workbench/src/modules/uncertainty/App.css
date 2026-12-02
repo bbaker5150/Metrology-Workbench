@@ -12545,15 +12545,14 @@ input.inline-function-input:focus {
   border-radius: 0;
   background: transparent;
   color: var(--text-color-muted);
-  cursor: pointer;
+  cursor: default;
   appearance: none;
   box-shadow: none;
   transform: none;
   transition: color 140ms ease;
 }
 
-.detail-workspace-section-toggle:hover,
-.detail-workspace-section-toggle:focus-visible {
+.detail-workspace-section-label:hover {
   color: var(--text-color);
   background: transparent;
   outline: none;
@@ -12583,28 +12582,17 @@ input.inline-function-input:focus {
   transition: color 140ms ease, transform 140ms ease;
 }
 
-.detail-workspace-section-toggle:hover .detail-workspace-section-rule,
-.detail-workspace-section-toggle:focus-visible .detail-workspace-section-rule {
-  background: color-mix(in srgb, var(--primary-color) 38%, var(--border-color));
-}
-
-.detail-workspace-section-toggle:hover .detail-workspace-section-chevron,
-.detail-workspace-section-toggle:focus-visible .detail-workspace-section-chevron {
+.detail-workspace-collapse-button:hover .detail-workspace-section-chevron,
+.detail-workspace-collapse-button:focus-visible .detail-workspace-section-chevron {
   color: var(--primary-color);
 }
 
-.detail-workspace-section-toggle:focus-visible .detail-workspace-section-label {
-  outline: 2px solid color-mix(in srgb, var(--primary-color) 55%, transparent);
-  outline-offset: 3px;
-  border-radius: 2px;
-}
-
-.detail-workspace-section-toggle.is-reorderable {
+.detail-workspace-section-toggle.is-reorderable .detail-workspace-section-label {
   cursor: grab;
 }
 
-.detail-workspace-section-toggle.is-reorderable:active,
-.detail-workspace-section-toggle.is-dragging {
+.detail-workspace-section-toggle.is-reorderable .detail-workspace-section-label:active,
+.detail-workspace-section-toggle.is-dragging .detail-workspace-section-label {
   cursor: grabbing;
 }
 
@@ -12633,6 +12621,13 @@ input.inline-function-input:focus {
 
 .detail-workspace-content.is-not-applicable {
   display: none !important;
+}
+
+/* Enter parks focus on the expanded editor after committing its active field.
+   These wrappers aren't Tab stops; only their actual controls need a ring. */
+.uncertainty-module :is(.inline-desc-fields, .inline-range-editor.is-editing,
+  .inline-resolution-editor, .inline-tolerance-editor)[tabindex="-1"]:focus {
+  outline: none;
 }
 
 .function-header-collapse-btn {
@@ -21124,6 +21119,25 @@ body.dark-mode .uncertainty-module .measurement-points-table .area-header-sticky
 .uncertainty-module .budget-range-selector .inline-menu-select-trigger > span { max-width: 100%; min-width: 0; overflow: visible; white-space: normal; }
 .range-summary-label { display: inline-flex; flex-wrap: wrap; gap: 2px 5px; text-align: left; }
 .range-summary-section { white-space: nowrap; }
+/* Budget summaries follow the user's source-column width. Prefer breaks between
+   range/qualifier sections, then wrap long sections without clipping any text. */
+.uncertainty-module .budget-resizable-table .budget-source-cell .budget-range-selector,
+.uncertainty-module .budget-resizable-table .budget-source-cell .budget-range-selector .inline-menu-select-trigger {
+  height: auto; min-height: 24px; white-space: normal; overflow-wrap: anywhere;
+}
+.uncertainty-module .budget-resizable-table .budget-range-selector .inline-menu-select-trigger {
+  padding-block: 2px; line-height: 1.35;
+}
+.uncertainty-module .budget-resizable-table .budget-range-selector .inline-menu-select-trigger > span {
+  flex: 1 1 auto; text-overflow: clip;
+}
+.uncertainty-module .budget-resizable-table .budget-range-selector .range-summary-label,
+.uncertainty-module .budget-resizable-table .budget-range-selector .range-summary-section {
+  max-width: 100%; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip;
+}
+.uncertainty-module .budget-resizable-table .budget-range-selector .range-summary-section {
+  flex: 0 1 auto; overflow-wrap: anywhere;
+}
 .inline-unit-custom-action { border-top: 1px solid var(--border-color); color: var(--primary-color); }
 .budget-section-row > .budget-decision-results { grid-column: 1; justify-self: center; }
 .uncertainty-module .panel-card:has(> .instrument-table-viewport) { max-width: none; min-width: 0; }
@@ -22189,7 +22203,7 @@ body.light-mode .uncertainty-module :is(.instrument-equipment-table, .instrument
 /* Empty measurement areas use the same instruction and arrow as empty points. */
 .uncertainty-module .measurement-area-empty-hint {
   position: relative; display: flex; align-items: center; justify-content: flex-end;
-  box-sizing: border-box; gap: 6px; padding: 14px 46px 14px 18px;
+  box-sizing: border-box; gap: 6px; padding: 14px var(--hint-content-right, 46px) 14px 18px;
   color: var(--text-color-muted); text-align: right; font-size: .75rem;
   font-weight: normal; font-style: normal; cursor: default;
 }
