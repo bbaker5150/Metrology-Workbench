@@ -1,34 +1,73 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { validateTypedUnitEquation } from "../../utils/unitEquation";
+import { replaceUnitEquationUnit, validateTypedUnitEquation } from "../../utils/unitEquation";
+import { getUnitDisplayLabel, unitSystem } from "../../utils/uncertaintyMath";
+import { useSessionUnits } from "../../context/SessionUnitsContext";
 import { useFloatingWindow } from "../../hooks/useFloatingWindow";
 import SymbolButton from "./SymbolButton";
+import UnitPicker from "./UnitPicker";
 import "./CustomUnitDialog.css";
 
 export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
   const [expression, setExpression] = useState("");
   const [editing, setEditing] = useState(true);
+  const [activeUnit, setActiveUnit] = useState(null);
+  const [selectionError, setSelectionError] = useState(null);
   const inputRef = useRef(null), previewRef = useRef(null);
+  const editButtonRef = useRef(null), applyRef = useRef(null);
   const expressionRef = useRef("");
+  const replacementFocusRef = useRef(null);
   const blurFrame = useRef(null);
   const fieldId = useId();
+  const { customUnits } = useSessionUnits();
+  const unitOptions = useMemo(() => !isOpen ? [] : [
+    ...Object.entries(unitSystem.units).filter(([key, unit]) => key !== 'Units' && key !== 'dBm' && unit.prefixBase !== 'dBm')
+      .map(([value, unit]) => ({ value, label: getUnitDisplayLabel(value), functionName: unit.quantity })),
+    ...customUnits.map(value => ({ value, label: value, functionName: 'Custom units' })),
+  ], [customUnits, isOpen]);
   const { position, handleMouseDown } = useFloatingWindow({ isOpen, defaultWidth: 520, defaultHeight: 220 });
   const validation = useMemo(() => validateTypedUnitEquation(expression), [expression]);
   const valid = validation.status === "ok";
   const markup = useMemo(() => {
     if (!valid) return null;
     try {
-      return katex.renderToString(validation.tex, { displayMode: true, throwOnError: false, strict: false, trust: false });
+      return katex.renderToString(validation.interactiveTex, {
+        displayMode: true, output: 'html', throwOnError: true, strict: false,
+        // Only our parser-generated occurrence annotations are trusted.
+        trust: context => context.command === '\\htmlData',
+      });
     } catch { return null; }
-  }, [valid, validation.tex]);
+  }, [valid, validation.interactiveTex]);
+  // Keep the rendered terms mounted while opening their menu. Replacing the
+  // HTML on that state change would detach the clicked element and its anchor.
+  const previewHtml = useMemo(() => ({ __html: markup }), [markup]);
+
+  useLayoutEffect(() => {
+    if (editing || !markup) return;
+    // KaTeX normally hides its visual HTML in favour of MathML. This preview
+    // uses HTML only, with real keyboard controls on individual unit terms.
+    previewRef.current?.querySelector('.katex-html')?.removeAttribute('aria-hidden');
+    previewRef.current?.querySelectorAll('[data-unit-index]').forEach(element => {
+      const unit = validation.units[Number(element.dataset.unitIndex)];
+      if (!unit) return;
+      element.setAttribute('role', 'button');
+      element.setAttribute('tabindex', '0');
+      element.setAttribute('aria-label', `Change unit ${unit.id + 1}: ${unit.label}`);
+      element.setAttribute('aria-haspopup', 'listbox');
+      element.setAttribute('aria-expanded', String(activeUnit?.id === unit.id));
+      element.setAttribute('title', `Change ${unit.label}`);
+    });
+  }, [markup, editing, validation.units, activeUnit]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
     expressionRef.current = "";
     setExpression("");
     setEditing(true);
+    setActiveUnit(null);
+    setSelectionError(null);
     const frame = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     return () => { cancelAnimationFrame(frame); cancelAnimationFrame(blurFrame.current); };
   }, [isOpen]);
@@ -39,14 +78,53 @@ export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      if (activeUnit) dismissUnit();
+      else onClose();
     };
     window.addEventListener("keydown", onEscape, true);
     return () => window.removeEventListener("keydown", onEscape, true);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, activeUnit]);
+
+  const focusUnit = id => requestAnimationFrame(() => {
+    const target = previewRef.current?.querySelector(`[data-unit-index="${id}"]`) || previewRef.current;
+    target?.focus({ preventScroll: true });
+  });
+  const advanceUnit = (id, direction) => {
+    const next = id + direction;
+    if (next >= 0 && next < validation.units.length) focusUnit(next);
+    else requestAnimationFrame(() => (direction > 0 ? applyRef.current : editButtonRef.current)?.focus({ preventScroll: true }));
+  };
+  const dismissUnit = ({ restoreFocus = true, tabDirection = 0 } = {}) => {
+    const id = replacementFocusRef.current ?? activeUnit?.id;
+    replacementFocusRef.current = null;
+    setActiveUnit(null);
+    if (id !== undefined && tabDirection) advanceUnit(id, tabDirection);
+    else if (id !== undefined && restoreFocus) focusUnit(id);
+  };
+  const chooseUnit = value => {
+    const next = replaceUnitEquationUnit(expressionRef.current, activeUnit?.id, value);
+    if (next === null) { setSelectionError('This unit cannot be used in the equation.'); return; }
+    // Replacing an atom can merge it into a registered compound (ft/A → ft/s),
+    // so return focus by source location rather than the old occurrence number.
+    const start = validation.units[activeUnit.id]?.start;
+    replacementFocusRef.current = validateTypedUnitEquation(next).units.find(unit => unit.end > start)?.id ?? null;
+    expressionRef.current = next;
+    setExpression(next);
+    setSelectionError(null);
+  };
+  const openUnit = target => {
+    const element = target.closest?.('[data-unit-index]');
+    if (!element || !previewRef.current?.contains(element)) return false;
+    const id = Number(element.dataset.unitIndex);
+    if (activeUnit?.id === id) { dismissUnit(); return true; }
+    replacementFocusRef.current = null;
+    setActiveUnit({ id, anchorElement: element });
+    return true;
+  };
 
   const reopen = () => {
     cancelAnimationFrame(blurFrame.current);
+    setActiveUnit(null);
     setEditing(true);
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   };
@@ -69,14 +147,17 @@ export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
           onClick={onClose} onMouseDown={event => event.stopPropagation()} />
       </div>
       <div className="custom-unit-body">
-        <label className="analysis-tool-label" htmlFor={fieldId}>Equation</label>
+        <div className="custom-unit-equation-heading">
+          <label className="analysis-tool-label" htmlFor={editing ? fieldId : undefined}>Equation</label>
+          {!editing && markup && <button ref={editButtonRef} type="button" className="custom-unit-edit" aria-label="Edit unit equation" onClick={reopen}>Edit equation</button>}
+        </div>
         <div className="custom-unit-equation-surface">
           {editing || !markup ? <input ref={inputRef} id={fieldId} type="text"
             className="analysis-tool-input custom-unit-expression" aria-label="Unit expression"
             placeholder="ft/s^2*(lb/lbf)" maxLength={200} autoComplete="off" spellCheck={false}
             value={expression} aria-invalid={validation.status === "invalid"}
-            aria-describedby={validation.error ? fieldId + "-error" : undefined}
-            onChange={event => { expressionRef.current = event.target.value; setExpression(event.target.value); }}
+            aria-describedby={validation.error || selectionError ? fieldId + "-error" : undefined}
+            onChange={event => { expressionRef.current = event.target.value; setExpression(event.target.value); setSelectionError(null); }}
             onFocus={() => cancelAnimationFrame(blurFrame.current)}
             onBlur={() => {
               // Match the additional-uncertainty editor: finish the pointer
@@ -94,18 +175,38 @@ export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
                 setEditing(false);
                 requestAnimationFrame(() => previewRef.current?.focus({ preventScroll: true }));
               }
-            }} /> : <button ref={previewRef} type="button"
-              className="dynamic-equation-summary custom-unit-equation-preview" aria-label="Edit unit equation" title="Edit unit equation"
+            }} /> : <div ref={previewRef} role="group" tabIndex={0}
+              className="custom-unit-equation-preview" aria-label="Unit equation" title="Choose a unit to change it, or click the equation background to edit"
               onMouseDown={event => event.stopPropagation()}
-              onClick={event => { event.stopPropagation(); reopen(); }}
-              dangerouslySetInnerHTML={{ __html: markup }} />}
+              onClick={event => { event.stopPropagation(); if (!openUnit(event.target)) reopen(); }}
+              onKeyDown={event => {
+                const unitElement = event.target.closest('[data-unit-index]');
+                if (event.key === 'Tab' && unitElement) {
+                  event.preventDefault(); event.stopPropagation();
+                  advanceUnit(Number(unitElement.dataset.unitIndex), event.shiftKey ? -1 : 1);
+                  return;
+                }
+                if (!['Enter', ' '].includes(event.key) || event.target.closest('.inline-unit-menu')) return;
+                event.preventDefault(); event.stopPropagation();
+                if (!openUnit(event.target)) reopen();
+              }}
+              dangerouslySetInnerHTML={previewHtml} />}
         </div>
+        {activeUnit && <UnitPicker key={activeUnit.id} value={validation.units[activeUnit.id]?.value}
+          options={unitOptions} ariaLabel={`Equation unit ${activeUnit.id + 1}`} anchorElement={activeUnit.anchorElement}
+          onChange={chooseUnit} onDismiss={dismissUnit} />}
         <div className="correlation-modal-actions custom-unit-actions">
-          <span id={fieldId + "-error"} className="custom-unit-feedback" role="status" aria-live="polite">{validation.error}</span>
-          <button type="button" className="custom-unit-apply" disabled={!valid}
+          <span id={fieldId + "-error"} className="custom-unit-feedback" role="status" aria-live="polite">{validation.error || selectionError}</span>
+          <button ref={applyRef} type="button" className="custom-unit-apply" disabled={!valid}
             // Keep a tall preview from moving this button between press and
             // release. Keyboard navigation still previews normally on blur.
             onMouseDown={event => { if (event.button === 0) event.preventDefault(); }}
+            onKeyDown={event => {
+              if (event.key === 'Tab' && event.shiftKey && !editing && validation.units.length) {
+                event.preventDefault(); event.stopPropagation();
+                focusUnit(validation.units.length - 1);
+              }
+            }}
             onClick={useUnit}>Use unit</button>
         </div>
       </div>

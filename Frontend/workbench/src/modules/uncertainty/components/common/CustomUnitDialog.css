@@ -9,6 +9,10 @@
 }
 
 .custom-unit-body { display: grid; gap: 8px; padding: 14px; }
+.custom-unit-equation-heading { display: flex; align-items: center; justify-content: space-between; min-height: 20px; }
+.custom-unit-edit { border: 0; padding: 0; background: transparent; color: var(--text-color-muted); font: inherit; font-size: .75rem; cursor: pointer; }
+.custom-unit-edit:hover { color: var(--primary-color); }
+.custom-unit-edit:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; border-radius: 3px; }
 .custom-unit-equation-surface { display: flex; align-items: center; min-width: 0; min-height: 72px; }
 .custom-unit-dialog .custom-unit-expression {
   width: 100%;
@@ -16,7 +20,7 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
   font-size: .9rem;
 }
-.custom-unit-equation-preview.dynamic-equation-summary {
+.custom-unit-equation-preview {
   display: flex;
   align-items: center;
   justify-content: safe center;
@@ -27,10 +31,19 @@
   padding: 8px;
   overflow-x: auto;
   cursor: text;
+  color: var(--text-color);
+  white-space: nowrap;
 }
-.custom-unit-equation-preview:hover { color: var(--primary-color); }
 .custom-unit-equation-preview:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; border-radius: 5px; }
 .custom-unit-equation-preview .katex-display { margin: 0; }
+.custom-unit-equation-preview .katex { font-size: 1.35rem; }
+/* Fraction struts overlap other rows in KaTeX. Let only unit terms and their
+   glyphs receive clicks, so an invisible layout span cannot cover a denominator. */
+.custom-unit-equation-preview .katex * { pointer-events: none; }
+.custom-unit-equation-preview [data-unit-index],
+.custom-unit-equation-preview [data-unit-index] .mord { pointer-events: auto; }
+.custom-unit-equation-preview [data-unit-index] { cursor: pointer; border-radius: 3px; position: relative; z-index: 1; }
+.custom-unit-equation-preview [data-unit-index]:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--primary-color); outline: 1px solid color-mix(in srgb, var(--primary-color) 65%, transparent); outline-offset: 3px; }
 .custom-unit-actions { gap: 12px; align-items: center; margin-top: 0; }
 .custom-unit-feedback { margin-right: auto; color: var(--status-bad); font-size: .75rem; line-height: 1.4; }
 .custom-unit-apply {

@@ -29,7 +29,10 @@ const UnitPicker = ({
   width = "72px",
   controlLabels = false,
   onCustom,
+  anchorElement = null,
+  onDismiss,
 }) => {
+  const anchored = Boolean(anchorElement);
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [menuRect, setMenuRect] = useState(null);
@@ -42,33 +45,50 @@ const UnitPicker = ({
   const activeRef = useRef(null);
   const baseOptions = useMemo(() => {
     const seen = new Set();
-    return [{value: "", label: "Units"}, ...flattenUnitGroups(options)].flatMap(option => {
+    return [...(anchored ? [] : [{value: "", label: "Units"}]), ...flattenUnitGroups(options)].flatMap(option => {
+      if (anchored) {
+        if (!option.value || seen.has(option.value)) return [];
+        seen.add(option.value);
+        return [{ ...option, label: getUnitDisplayLabel(option.value) || option.label }];
+      }
       const root = unitSystem.units[option.value]?.prefixBase || option.value;
       const base = root === "Units" ? "" : root;
       if (seen.has(base)) return [];
       seen.add(base);
       return [{ ...option, value: base, label: base ? getUnitDisplayLabel(base) : "Units" }];
     });
-  }, [options]);
+  }, [options, anchored]);
   const flatOptions = baseOptions;
   const model = unitSystem.units[value || "Units"];
   const prefixBase = model?.prefixBase || value;
-  const baseValue = prefixBase === "Units" ? "" : prefixBase;
+  const baseValue = anchored ? value : prefixBase === "Units" ? "" : prefixBase;
   const prefix = model?.prefixKey || "";
   const selectedOption =
     flatOptions.find((option) => option.value === baseValue) ||
     (value ? { value, label: getUnitDisplayLabel(value) || value } : null);
   // One ranked list rather than a stack of function groups: a search puts the
   // units that answer it at the top, and each row names its own function.
+  const rankVisibleOptions = nextQuery => {
+    // The equation's unit symbol is the trigger. Prefix variants can be typed
+    // straight into the same search, without adding controls to the equation.
+    const ranked = rankUnitOptions(anchored && !nextQuery.trim()
+      ? baseOptions.filter(option => !unitSystem.units[option.value]?.prefixKey || option.value === value)
+      : baseOptions, nextQuery);
+    if (!anchored || !nextQuery.trim()) return ranked;
+    // SI symbols are case-sensitive: MV must never select mV on Enter.
+    const symbol = text => String(text).trim().replace(/[µμ]/g, 'u');
+    const exact = option => [option.value, option.label].some(text => symbol(text) === symbol(nextQuery));
+    return [...ranked.filter(exact), ...ranked.filter(option => !exact(option))];
+  };
   const visibleOptions = useMemo(
-    () => rankUnitOptions(baseOptions, query),
-    [baseOptions, query],
+    () => rankVisibleOptions(query),
+    [baseOptions, query, anchored, value],
   );
 
-  const closeMenu = () => setIsOpen(false);
-  useExclusiveMenu(isOpen, closeMenu);
+  const closeMenu = reason => { setIsOpen(false); if (anchored) onDismiss?.(reason); };
+  useExclusiveMenu(isOpen, () => closeMenu({ restoreFocus: false }));
   const openMenu = () => {
-    const rect = rootRef.current?.getBoundingClientRect();
+    const rect = (anchorElement || rootRef.current)?.getBoundingClientRect();
     if (rect) {
       const visualViewport = window.visualViewport;
       setMenuRect(getAnchoredMenuPlacement({
@@ -87,12 +107,32 @@ const UnitPicker = ({
 
   const returnToField = () => {
     closeMenu();
-    rootRef.current?.querySelector(".inline-unit-base-button")?.focus({ preventScroll: true });
+    if (!anchored) rootRef.current?.querySelector(".inline-unit-base-button")?.focus({ preventScroll: true });
   };
   const chooseUnit = (option) => {
     onChange(option?.value || "");
     returnToField();
   };
+
+  useLayoutEffect(() => {
+    if (anchorElement) openMenu();
+    // An equation term supplies the visible trigger and its anchor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchorElement]);
+
+  useEffect(() => {
+    if (!anchored || !isOpen) return undefined;
+    const reposition = () => {
+      const rect = anchorElement.getBoundingClientRect();
+      setMenuRect(getAnchoredMenuPlacement({ anchorRect: rect,
+        viewportWidth: window.visualViewport?.width || window.innerWidth,
+        viewportHeight: window.visualViewport?.height || window.innerHeight,
+        preferredWidth: Math.max(rect.width, 240), preferredMaxHeight: 320, gap: 4 }));
+    };
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, true);
+    return () => { window.removeEventListener('resize', reposition); window.removeEventListener('scroll', reposition, true); };
+  }, [anchored, anchorElement, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -100,15 +140,16 @@ const UnitPicker = ({
       const target = event.target;
       if (
         rootRef.current?.contains(target) ||
+        anchorElement?.contains(target) ||
         target?.closest?.(".inline-unit-menu")
       ) {
         return;
       }
-      closeMenu();
+      closeMenu({ restoreFocus: false });
     };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [isOpen]);
+    document.addEventListener("mousedown", onPointerDown, anchored);
+    return () => document.removeEventListener("mousedown", onPointerDown, anchored);
+  }, [isOpen, anchorElement]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -135,9 +176,9 @@ const UnitPicker = ({
       className={`inline-unit-select builder-unit-select${model?.prefixBase ? " inline-unit-split-select" : ""}${controlLabels ? " builder-unit-select--labeled" : ""}`}
       onMouseDown={(event) => event.stopPropagation()}
       aria-label={ariaLabel}
-      style={{ "--inline-unit-width": width }}
+      style={anchored ? { display: "contents" } : { "--inline-unit-width": width }}
     >
-      <div className="builder-unit-control-field">
+      {!anchored && <><div className="builder-unit-control-field">
       {controlLabels && <span className="builder-unit-control-label analysis-tool-label">Unit</span>}
       <button
         type="button"
@@ -165,7 +206,7 @@ const UnitPicker = ({
         onChange={nextPrefix => {
           const key = prefixedUnitKey(prefixBase, nextPrefix);
           onChange(prefixBase === "Units" && !nextPrefix ? "" : unitSystem.units[key]?.prefixBase === prefixBase ? key : `${nextPrefix}(${prefixBase})`);
-        }} /></div>}
+        }} /></div>}</>}
       {isOpen &&
         menuRect &&
         ReactDOM.createPortal(
@@ -177,6 +218,7 @@ const UnitPicker = ({
               left: menuRect.left,
               width: menuRect.width,
               maxHeight: menuRect.maxHeight,
+              ...(anchored ? { zIndex: 10030 } : {}),
             }}
             onMouseDown={(event) => event.stopPropagation()}
           >
@@ -188,12 +230,17 @@ const UnitPicker = ({
               onChange={(event) => {
                 const nextQuery = event.target.value;
                 setQuery(nextQuery);
-                setActiveValue(rankUnitOptions(baseOptions, nextQuery)[0]?.value || "");
+                setActiveValue(rankVisibleOptions(nextQuery)[0]?.value || "");
               }}
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing) return;
                 event.stopPropagation();
                 if (event.key === "Tab") {
+                  if (anchored) {
+                    event.preventDefault();
+                    closeMenu({ tabDirection: event.shiftKey ? -1 : 1 });
+                    return;
+                  }
                   returnToField();
                   return;
                 }

@@ -42,6 +42,7 @@ it.each(['Range UUT bias', 'Range TMDE bias'])('stores and calculates %s in the 
 });
 
 it.each(['ft/s^2*(lb/lbf)', '(m/s)^-2'])('types and reuses %s without closing the range editor', async expression => {
+ let expectedExpression = expression;
  let savedUnits;
  let savedRange;
  function Harness() {
@@ -70,16 +71,24 @@ it.each(['ft/s^2*(lb/lbf)', '(m/s)^-2'])('types and reuses %s without closing th
  expect(screen.getByPlaceholderText('min')).toBeInTheDocument();
  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Unit expression' }), { key: 'Enter' });
  const preview = await screen.findByRole('button', { name: 'Edit unit equation' });
- expect(preview.querySelector('.katex')).not.toBeNull();
+ expect(screen.getByRole('group', { name: 'Unit equation' }).querySelector('.katex')).not.toBeNull();
  expect(savedUnits).toEqual([]);
  expect(savedRange.unit).toBe('m');
+ if (expression === 'ft/s^2*(lb/lbf)') {
+  fireEvent.click(await screen.findByRole('button', { name: 'Change unit 2: lb' }));
+  fireEvent.change(await screen.findByPlaceholderText('Search units...'), { target: { value: 'kg' } });
+  fireEvent.keyDown(screen.getByPlaceholderText('Search units...'), { key: 'Enter' });
+  await screen.findByRole('button', { name: 'Change unit 2: kg' });
+  expect(screen.getByPlaceholderText('min')).toBeInTheDocument();
+  expectedExpression = 'ft/s^2*(kg/lbf)';
+ }
  fireEvent.click(preview);
- expect(screen.getByRole('textbox', { name: 'Unit expression' })).toHaveValue(expression);
+ expect(screen.getByRole('textbox', { name: 'Unit expression' })).toHaveValue(expectedExpression);
  fireEvent.click(screen.getByRole('button', { name: 'Use unit' }));
- expect(savedUnits).toEqual([expression]);
- expect(savedRange.unit).toBe(expression);
+ expect(savedUnits).toEqual([expectedExpression]);
+ expect(savedRange.unit).toBe(expectedExpression);
  expect(screen.getByPlaceholderText('min')).toBeInTheDocument();
  expect(screen.getByRole('button', { name: 'Range unit base unit' })).toHaveFocus();
  fireEvent.click(screen.getByRole('button', { name: 'Another unit base unit' }));
- expect(screen.getByRole('option', { name: `${expression} Custom compound units` })).toBeInTheDocument();
+ expect(screen.getByRole('option', { name: `${expectedExpression} Custom compound units` })).toBeInTheDocument();
 });
