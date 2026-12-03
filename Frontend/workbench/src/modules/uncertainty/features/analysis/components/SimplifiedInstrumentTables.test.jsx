@@ -218,12 +218,14 @@ it.each(['point', 'session'])('Enter saves only the edited field and cannot acti
     expect(hostEnter).not.toHaveBeenCalled();
   } finally { document.removeEventListener('keydown', hostEnter); }
   expect(input).not.toHaveFocus();
+  expect(table.querySelector('.inline-resolution-editor')).toHaveFocus();
   const saved = save.mock.calls.at(-1)[0];
   expect(Number(saved.tmdes[0].instrument.functions[0].ranges[1].resolution)).toBe(2e-7);
   rerender(panel(viewMode, saved));
   expect(specifications(table)).toHaveAttribute('aria-expanded', 'true');
   expect(table.querySelectorAll('[data-range-id]')).toHaveLength(rowCount);
-  expect(table.querySelector('.inline-resolution-input')).toBeNull();
+  expect(table.querySelector('.inline-resolution-input')).toHaveValue('0.0000002');
+  expect(table.querySelectorAll('.inline-resolution-editor')).toHaveLength(1);
 });
 
 it.each(['point', 'session'])('dismisses an open view menu before collapsing specifications in %s view', viewMode => {

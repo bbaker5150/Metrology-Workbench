@@ -685,6 +685,10 @@ it('adds, names, changes type and restores additional uncertainties in the libra
  fireEvent.change(name,{target:{value:'Thermal drift'}});fireEvent.keyDown(name,{key:'Enter'});
  const source=document.querySelector('.instrument-uncertainty-row');
  expect(source).toHaveAttribute('data-instrument-id','A');
+ expect(screen.queryByRole('textbox',{name:'Uncertainty name'})).not.toBeInTheDocument();
+ expect(document.querySelector('tr[data-instrument-id="A"] .cell-tolerance')).not.toBeNull();
+ expect(source.querySelector('.inline-tolerance-editor')).toBeNull();
+ fireEvent.click(within(source).getByRole('button',{name:'Set tolerance'}));
  fireEvent.click(within(source).getByRole('button',{name:'Change uncertainty type'}));
  fireEvent.click(within(source).getByRole('button',{name:'Equation',exact:true}));
  await waitFor(()=>expect(save.mock.calls.at(-1)?.[0].tmdeSecondaryUncertainties[0]).toMatchObject({name:'Thermal drift',kind:'equation'}));

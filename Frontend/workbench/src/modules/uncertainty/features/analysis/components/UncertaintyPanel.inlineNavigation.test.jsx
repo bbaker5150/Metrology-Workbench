@@ -10,12 +10,11 @@ import {
 } from "./UncertaintyPanel";
 
 describe("inline instrument column navigation", () => {
-  it.each(['range', 'qualifier', 'resolution', 'distribution', 'description'])('hands tolerance editing to %s and back before mouse-up', async kind => {
+  it.each(['range', 'resolution', 'distribution', 'description'])('hands tolerance editing to %s and back before mouse-up', async kind => {
     const commit = vi.fn();
     const range = { id: 'handoff-range', min: 0, max: 10, unit: 'V', text: '100 Hz' };
     const editors = {
       range: <RangeCell activeRange={range} editable onPatchRange={vi.fn()} />,
-      qualifier: <RangeCell activeRange={range} textMode editable onPatchRange={vi.fn()} />,
       resolution: <ResolutionCellInput value="0.1" unit="V" onCommit={vi.fn()} />,
       distribution: <InlineDistributionCell divisor="1.732" onChange={vi.fn()} />,
       description: <EditableDescriptionCell name="Test instrument" onCommit={vi.fn()} />,
@@ -46,6 +45,42 @@ describe("inline instrument column navigation", () => {
     expect(destination.querySelector(expanded)).toBeNull();
     expect(container.querySelectorAll('.inline-tolerance-editor')).toHaveLength(1);
     await release();
+    expect(container.querySelectorAll('.inline-tolerance-editor')).toHaveLength(1);
+  });
+
+  it('keeps the qualifier summary stable until click, then hands editing back to tolerance on mouse-down', async () => {
+    const commit = vi.fn();
+    const range = { id: 'qualifier-handoff', min: 0, max: 10, unit: 'V', text: 'Long wrapped qualifier' };
+    const { container } = render(<div className="uncertainty-module">
+      <div data-testid="tolerance"><InlineToleranceCell tolerance={{ reading: { value: '1', unit: '%' } }}
+        activeRange={range} editable onCommit={commit} /></div>
+      <div data-testid="qualifier"><RangeCell activeRange={range} textMode editable onPatchRange={vi.fn()} /></div>
+    </div>);
+    const tolerance = screen.getByTestId('tolerance'), qualifier = screen.getByTestId('qualifier');
+    fireEvent.mouseDown(tolerance.querySelector('.inline-tolerance-summary'));
+    const draft = tolerance.querySelector('input.inline-tolerance-input');
+    draft.focus();
+    fireEvent.change(draft, { target: { value: '2.5' } });
+    const summary = qualifier.querySelector('.inline-tolerance-summary');
+    fireEvent.pointerDown(summary); fireEvent.mouseDown(summary);
+    expect(summary).toBeInTheDocument();
+    expect(draft).toHaveFocus();
+    expect(tolerance.querySelector('.inline-tolerance-editor')).not.toBeNull();
+    expect(qualifier.querySelector('.inline-range-editor.is-editing')).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+    // Browser release and click complete before deferred click-away callbacks.
+    fireEvent.pointerUp(summary); fireEvent.mouseUp(summary); fireEvent.click(summary);
+    expect(commit).toHaveBeenCalledWith('reading', expect.objectContaining({ value: '2.5' }));
+    expect(tolerance.querySelector('.inline-tolerance-editor')).toBeNull();
+    expect(screen.getByLabelText('Qualifier value')).toHaveFocus();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    expect(qualifier.querySelector('.inline-range-editor.is-editing')).not.toBeNull();
+    const toleranceSummary = tolerance.querySelector('.inline-tolerance-summary');
+    fireEvent.pointerDown(toleranceSummary); fireEvent.mouseDown(toleranceSummary);
+    expect(qualifier.querySelector('.inline-range-editor.is-editing')).toBeNull();
+    expect(container.querySelectorAll('.inline-tolerance-editor')).toHaveLength(1);
+    fireEvent.pointerUp(document.body); fireEvent.mouseUp(document.body);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
     expect(container.querySelectorAll('.inline-tolerance-editor')).toHaveLength(1);
   });
 
