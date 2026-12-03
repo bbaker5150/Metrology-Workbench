@@ -47,14 +47,18 @@ export async function checkSeptember22Followup({ frame, page, saved, until, chec
   const sourceBias = tmdeTable.getByRole('textbox', { name: 'Range source bias', exact: true });
   await sourceBias.fill('0.125'); await sourceBias.press('Enter');
   check('instrument bias edits immediately update the TMDE Bias column', await until(async () => (await point.locator('[data-sidebar-column="tmdeBias"]').innerText()).includes('0.125 V')));
-  check('Enter collapses the instrument bias editor', await sourceBias.count() === 0);
+  check('Enter finishes the bias field while keeping its tolerance editor open', await sourceBias.isVisible() && await sourceBias.evaluate(node => node !== document.activeElement));
+  await sourceBias.press('Escape');
+  check('Escape intentionally closes the instrument bias editor', await until(async () => await sourceBias.count() === 0));
   await tmdeTable.locator('.cell-tolerance .inline-tolerance-summary').first().click();
   if (await sourceBias.count() === 0)
     await tmdeTable.getByRole('button', { name: 'Bias', exact: true }).click();
   check('reopening the bias editor preserves the committed value', await sourceBias.inputValue() === '0.125');
   await sourceBias.fill(''); await sourceBias.press('Enter');
   check('clearing instrument bias updates the TMDE Bias column', await until(async () => !(await point.locator('[data-sidebar-column="tmdeBias"]').innerText()).includes('0.125 V')));
+  check('Enter leaves the cleared bias field visible and unfocused', await sourceBias.isVisible() && await sourceBias.inputValue() === '' && await sourceBias.evaluate(node => node !== document.activeElement));
   await frame.locator('.analysis-tabs').click({ position: { x: 5, y: 5 } });
+  check('an outside click intentionally closes the cleared bias editor', await until(async () => await sourceBias.count() === 0));
 
   const table = frame.locator('.instrument-equipment-table').first();
   const row = table.locator('tr[data-selection-key="uut:uut"]').first();

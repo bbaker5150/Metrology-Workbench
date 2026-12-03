@@ -169,17 +169,28 @@ export async function checkTaskingTypeB({ frame, page, saved, until, check }) {
     await frame.getByRole("button", { name: "Switch to light mode", exact: true }).click();
     await inlineEquation.fill('a+b');
     await inlineEquation.press('Enter');
-    check('Enter commits the uncertainty equation and collapses its tolerance editor', await until(async () =>
-      await instrumentCell.locator('.inline-tolerance-summary').count() === 1 && await inlineEquation.count() === 0));
+    check('Enter commits the uncertainty equation while retaining its expanded editor and internal focus', await until(async () =>
+      await instrumentCell.locator('.inline-tolerance-editor').count() === 1 && await inlineEquation.count() === 0 &&
+      await instrumentCell.locator('.dynamic-equation-summary .katex').count() === 1 &&
+      await instrumentCell.evaluate(cell => cell.querySelector('.inline-tolerance-editor')?.contains(document.activeElement))));
+    const savedInstrumentEquation = () => {
+      const tmde = saved().tmdes.find(item => item.id === 'tmde');
+      const ranges = [...(tmde?.ranges || []), ...(tmde?.instrument?.functions || []).flatMap(fn => fn.ranges || [])];
+      return ranges.some(range => range.id === 'tmde-low' && range.tolerances?.tmdeUncertaintyDefinition?.equation === 'a+b');
+    };
+    check('Enter persists the equation on the edited TMDE range', await until(savedInstrumentEquation));
+    await frame.locator('.analysis-tabs').click({ position: { x: 5, y: 5 } });
+    check('clicking away intentionally dismisses the instrument tolerance editor', await until(async () =>
+      await instrumentCell.locator('.inline-tolerance-editor').count() === 0 && await instrumentCell.locator('.inline-tolerance-summary').count() === 1));
     await instrumentCell.locator('.inline-tolerance-summary').click();
-    check('reopening tolerance focuses its populated equation on the first click', await until(async () =>
-      await inlineEquation.count() === 1 && await inlineEquation.inputValue() === 'a+b' && await inlineEquation.evaluate(input => input === document.activeElement)));
-    await inlineEquation.press('Tab');
-    check('committed uncertainty equation becomes a compact KaTeX preview on blur', await until(async () => await instrumentCell.locator('.dynamic-equation-summary .katex').count() === 1));
+    check('reopening tolerance preserves the saved KaTeX preview without automatically editing it', await until(async () =>
+      await inlineEquation.count() === 0 && await instrumentCell.locator('.dynamic-equation-summary .katex').count() === 1 &&
+      await instrumentCell.locator('input:focus').count() === 0));
     await instrumentCell.getByRole('button', {name:'Edit uncertainty equation',exact:true}).click();
     check('clicking the KaTeX preview reopens the committed equation with focus', await inlineEquation.inputValue() === 'a+b' && await inlineEquation.evaluate(input => input === document.activeElement));
     await inlineEquation.press('Tab');
-    check('leaving the equation restores its compact KaTeX preview', await until(async () => await instrumentCell.locator('.dynamic-equation-summary .katex').count() === 1));
+    check('leaving the equation restores its compact KaTeX preview without losing the saved value', await until(async () =>
+      await instrumentCell.locator('.dynamic-equation-summary .katex').count() === 1 && savedInstrumentEquation()));
     check('equation editor fits its column and settles without resizing feedback', await instrumentCell.evaluate(async cell => {
       const widths=[];
       for(let i=0;i<40;i++) { await new Promise(requestAnimationFrame); if(i>15) widths.push(cell.getBoundingClientRect().width); }
