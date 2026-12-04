@@ -42,8 +42,8 @@ export default function InstrumentLibraryNotes({ instrument, canManage = false, 
       onError?.(failure);
     } finally { saving.current = false; }
   };
-  // The embedded host blocks native form submission. Keyboard and focus
-  // events call the notes API directly, without requiring allow-forms.
+  // Direct keyboard and focus commits also work in embedded frames that do
+  // not permit native form submission; they do not require allow-forms.
   const commit = (explicit = false) => {
     const current = latest.current;
     if (!current.draft || current.busy || saving.current) return;
