@@ -8744,6 +8744,7 @@ const SummaryDashboard = ({
     // React portal events still capture through their source row. Editing a
     // floating unit equation must not replace the current row selection.
     if (event.target.closest(INLINE_EDITOR_PORTAL_SELECTOR)) return;
+    if (libraryMode && event.target.closest('.instrument-library-notes')) return;
     onInstrumentSelection();
     if (event.button !== undefined && event.button !== 0) return;
     if (libraryMode && event.target.closest('.inline-tolerance-editor, .inline-resolution-editor, .inline-range-editor.is-editing, .dynamic-budget-editor')) return;

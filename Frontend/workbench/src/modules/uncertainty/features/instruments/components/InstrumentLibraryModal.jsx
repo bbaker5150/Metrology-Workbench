@@ -58,6 +58,8 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
   currentReviews.current = reviewState;
   const [noteDrafts, setNoteDrafts] = useState({});
   const [noteBusy, setNoteBusy] = useState({});
+  const noteSaves = useRef(new Map());
+  const closingAfterNote = useRef(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [reviewAttempt, setReviewAttempt] = useState(0);
   const validating = useRef(false);
@@ -267,9 +269,10 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
     }
   };
   const saveNote = (rowId, operation, inReview) => {
+    if (noteSaves.current.has(rowId)) return noteSaves.current.get(rowId);
     setSaving(count => count + 1);
     setNoteBusy(previous => ({ ...previous, [rowId]: true }));
-    return queueWrite(async () => {
+    const pending = queueWrite(async () => {
       try {
         const row = inReview
           ? currentReviews.current.reviews.map(review => ({ ...rowFor(review), id: reviewRowId(review) })).find(item => item.id === rowId)
@@ -281,8 +284,8 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
           updateSession({ ...current.current, tmdes: current.current.tmdes.map(item => item.id === rowId ? { ...item, instrument: { ...instrument, notes } } : item) });
           return true;
         }
-        const url = inReview ? `${UNCERTAINTY_API}/instrument-reviews/${submissionId(instrument)}/notes/`
-          : `${UNCERTAINTY_API}/instruments/${instrument.id}/notes/`;
+        const url = inReview ? `${UNCERTAINTY_API}/instrument-reviews/${encodeURIComponent(submissionId(instrument))}/notes/`
+          : `${UNCERTAINTY_API}/instruments/${encodeURIComponent(instrument.id)}/notes/`;
         const { data } = await axios.post(url, { ...operation, reviewVersion: operation.reviewVersion ?? instrument.reviewVersion,
           ...(!inReview && { scope: instrument.scope, owner: instrument.owner || getDeviceKey() }) }, instrumentRequestConfig());
         if (!data?.id) throw new Error("The server did not return the saved instrument. Your note has been kept for retry.");
@@ -303,6 +306,10 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
         setNoteBusy(previous => ({ ...previous, [rowId]: false }));
       }
     });
+    noteSaves.current.set(rowId, pending);
+    const release = () => { if (noteSaves.current.get(rowId) === pending) noteSaves.current.delete(rowId); };
+    pending.then(release, release);
+    return pending;
   };
   const visibleIds = useMemo(() => displayedSession.tmdes.map(row => ({ row, instrument: definitionFor(row) }))
     .filter(({ instrument }) => (!query || instrumentMatchesSearch(instrument, query)) && matchesLibraryFilters(instrument, filters))
@@ -457,6 +464,17 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
     }
   };
   const close = () => {
+    if (noteSaves.current.size) {
+      if (closingAfterNote.current) return;
+      closingAfterNote.current = true;
+      // Clicking Close is also an outside-click save. Finish it quietly;
+      // a rejected write keeps the library and its editable text available.
+      Promise.allSettled([...noteSaves.current.values()]).then(results => {
+        if (results.every(result => result.status === "fulfilled" && result.value) && !failed.current.size) onClose();
+      })
+        .finally(() => { closingAfterNote.current = false; });
+      return;
+    }
     if (saving || failed.current.size) { setNotification({ title: "Changes have not been saved", message: saving ? "Wait for saving to finish before closing the library." : "Retry the failed save before closing the library." }); return; }
     onClose();
   };
