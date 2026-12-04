@@ -35,8 +35,8 @@ it('selects names without expansion and opens details from its row specification
  expect(screen.queryByRole('button',{name:'Use as UUT'})).not.toBeInTheDocument();
  expect(document.querySelector('.instrument-library-footer')).toBeNull();
  expect(document.querySelector('.cell-tolerance')).toBeNull();
- expect(document.querySelectorAll('.instrument-equipment-table colgroup col')).toHaveLength(2);
- expect(screen.getAllByRole('columnheader').map(node=>node.textContent)).toEqual(['Description','Status']);
+ expect(document.querySelectorAll('.instrument-equipment-table colgroup col')).toHaveLength(3);
+ expect(screen.getAllByRole('columnheader').map(node=>node.textContent)).toEqual(['Description','Notes','Status']);
  openInstrument('A');
  expect(document.querySelector('tr[data-instrument-id="A"] .cell-tolerance')).not.toBeNull();
  expect(document.querySelectorAll('.instrument-library-name')).toHaveLength(2);
@@ -789,7 +789,7 @@ it('shows the same compact row, range choices and expanded specifications in the
      const compactRow = specs().closest('tr');
      const columns = table => within(table).getAllByRole('columnheader').map(cell => cell.dataset.instrumentColumn);
      const compactColumns = columns(compactRow.closest('table'));
-     expect(compactColumns).toEqual(['description', 'sync']);
+     expect(compactColumns).toEqual(['description', 'notes', 'sync']);
      const name = within(compactRow).getByRole('button', { name: /select instrument .*ReviewMeter/i });
      const range = within(compactRow).getByRole('button', { name: /range/i });
      fireEvent.click(range);

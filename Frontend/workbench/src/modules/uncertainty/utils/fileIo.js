@@ -90,8 +90,9 @@ const validateImageDataUrl = (value) => {
   return value;
 };
 
-// Firepit reconstructs PDF reports without their embedded attachments. A JSON
-// backup keeps the editable session and its legacy note images together.
+// Firepit reconstructs downloaded and uploaded PDFs without their attachments.
+// Keep a separate portable backup for that host. Original PDFs still embed the
+// complete session and remain importable outside its reconstruction pipeline.
 export const saveSessionToJson = async (session, sessionImagesMap = new Map()) => {
   validateSession(session);
   const images = [];
@@ -113,7 +114,7 @@ export const saveSessionToJson = async (session, sessionImagesMap = new Map()) =
 
 export const parseSessionFile = async (file) => {
   if (/\.pdf$/i.test(file.name || "")) return parseSessionPdf(file);
-  if (!/\.json$/i.test(file.name || "")) throw new Error("Choose a session JSON backup or a legacy session PDF.");
+  if (!/\.json$/i.test(file.name || "")) throw new Error("Choose a session PDF or a session JSON backup.");
   let backup;
   try {
     backup = JSON.parse(await file.text());
@@ -368,7 +369,7 @@ export const parseSessionPdf = async (file) => {
 
   const attachments = extractAttachments(pdfDoc);
   if (attachments.length === 0) {
-    throw new Error("This PDF does not contain any session data attachments. Firepit removes attachments from exported reports; restore the session JSON backup instead.");
+    throw new Error("This PDF has no embedded session data. It may be a view-only report or have been rebuilt by Firepit. Import the original Uncertalytics session PDF or a session JSON backup.");
   }
 
   const sessionAttachment = attachments.find((a) => a.name === "sessionData.json");

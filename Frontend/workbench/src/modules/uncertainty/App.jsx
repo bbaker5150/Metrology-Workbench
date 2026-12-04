@@ -5896,10 +5896,10 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
           onClose={() => setUnresolvedToleranceModal(null)}
         />
 
-        {/* Global Library Modal (Instrument Manager) */}
-        {instrumentModalConfig.mode === "library" ? <InstrumentLibraryModal
+        {/* Keep library editors and queued note saves alive while another instrument editor is open. */}
+        <InstrumentLibraryModal
           zoom={scopedZoomLevels['instrument-library'] || 1}
-          isOpen={isInstrumentBuilderOpen}
+          isOpen={isInstrumentBuilderOpen && instrumentModalConfig.mode === "library"}
           onClose={() => setIsInstrumentBuilderOpen(false)}
           instruments={instruments} flushLibraryRef={flushLibraryRef}
           loadError={instrumentLibraryError} onRefresh={refreshInstrumentLibrary}
@@ -5907,7 +5907,8 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
           onSaveToLibrary={(instrument, options) => saveInstrument(instrument, { ...options, syncSessionId: currentSessionData?.id })}
           onDelete={deleteInstrument} onBatchAdd={handleBatchAddInstruments}
           onInstrumentSynced={reconcileSyncedInstrument}
-        /> : <UniversalInstrumentModal
+        />
+        {instrumentModalConfig.mode !== "library" && <UniversalInstrumentModal
           showToast={showToast}
           isOpen={isInstrumentBuilderOpen}
           onClose={() => setIsInstrumentBuilderOpen(false)}
@@ -6052,7 +6053,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                   <label
                     className="app-chrome-meta-icon"
                     htmlFor="uncertainty-load-pdf"
-                    title="Import session JSON backup or legacy PDF"
+                    title="Import session PDF or JSON backup"
                   >
                     <FontAwesomeIcon icon={faFolderOpen} />
                   </label>
@@ -6060,7 +6061,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                     type="file"
                     id="uncertainty-load-pdf"
                     accept=".json,.pdf"
-                    aria-label="Import session JSON backup or legacy PDF"
+                    aria-label="Import session PDF or JSON backup"
                     style={{ display: "none" }}
                     onChange={handleLoadFromFile}
                   />

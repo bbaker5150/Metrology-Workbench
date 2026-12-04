@@ -4,8 +4,10 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faDownload, faFilePdf, faSave } from "@fortawesome/free-solid-svg-icons";
 import useExclusiveMenu from "../../hooks/useExclusiveMenu";
 import { getAnchoredMenuPlacement } from "../../utils/anchoredMenuPosition";
+import { isFirepitHosted } from "../../../../standalone/sharepoint/spContext";
 
 export default function SessionExportMenu({ onPdf, onBackup }) {
+  const hosted = isFirepitHosted();
   const [placement, setPlacement] = useState(null);
   const triggerRef = useRef(null);
   const menuRef = useRef(null);
@@ -63,12 +65,12 @@ export default function SessionExportMenu({ onPdf, onBackup }) {
         items[next]?.focus();
       }}>
       <button type="button" role="menuitem" className="inline-unit-option" onClick={() => choose(onPdf)}>
-        <FontAwesomeIcon icon={faFilePdf} /><span>PDF report<small>For viewing and sharing</small></span>
+        <FontAwesomeIcon icon={faFilePdf} /><span>PDF report<small>{hosted ? "For viewing and sharing" : "Report with an editable session"}</small></span>
       </button>
       <button type="button" role="menuitem" className="inline-unit-option" onClick={() => choose(onBackup)}>
         <FontAwesomeIcon icon={faSave} /><span>Session backup (.json)<small>Restores the editable session</small></span>
       </button>
-      <p>Firepit removes embedded session data from PDFs. Use a session backup to restore your work.</p>
+      {hosted && <p>This host rebuilds PDF exports without session attachments. Also save the JSON backup to restore your work.</p>}
     </div>, document.body)}
   </>;
 }

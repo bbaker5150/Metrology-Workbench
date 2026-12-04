@@ -204,7 +204,7 @@ def session_to_dict(s):
 
 def instrument_to_dict(i):
     return {
-        **(i.column_metadata or {}),
+        **{key: value for key, value in (i.column_metadata or {}).items() if key not in {'_instrumentNotesReview', '_instrumentReviewNoteChanges'} or i.scope != 'validated'},
         **({"reviewVersion": i.updated_at.isoformat()} if i.scope == "pending" else {}),
         "id": _coerce_id(i.id),
         "manufacturer": i.manufacturer,
@@ -480,7 +480,7 @@ def save_instrument(data, *, actor=None, reuse_linked=True):
         "functions": data.get("functions") or [],
         "column_metadata": {
             **(existing.column_metadata if existing else {}),
-            **{key: data[key] for key in ("qualifierColumnNames", "customColumns", "customFields", "rangeCustomFields", "acShuntIdentity", "ranges", "tmdeSecondaryUncertainties") if key in data},
+            **{key: data[key] for key in ("qualifierColumnNames", "customColumns", "customFields", "rangeCustomFields", "acShuntIdentity", "ranges", "tmdeSecondaryUncertainties", "notes", "_instrumentNotesReview", "_instrumentReviewNoteChanges") if key in data},
         },
         "type_b_components": data.get("typeBComponents") or [],
         "scope": scope,

@@ -36,6 +36,16 @@
 .instrument-library-name:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
 .instrument-library-window .instrument-library-names-only { width: 100% !important; min-width: 0 !important; }
 
+/* Library entries are neutral at rest. Only the hovered or selected instrument
+   receives the shared table's blue cue; column hover must not tint other rows. */
+body :is(.uncertainty-module.instrument-library-window) :is(.instrument-equipment-table, .instrument-table-viewport) {
+  --instrument-base-tint: 0%; --instrument-column-tint: 0%;
+  --content-background: var(--content-background-solid, #fff);
+}
+body.dark-mode :is(.uncertainty-module.instrument-library-window) :is(.instrument-equipment-table, .instrument-table-viewport) {
+  --instrument-base-tint: 0%; --instrument-column-tint: 0%;
+}
+
 /* Share the budget pill's section wrapping; its inherited 24px control height
    otherwise clips the distribution when the summary takes a second line. */
 .instrument-library-window .instrument-range-menu,

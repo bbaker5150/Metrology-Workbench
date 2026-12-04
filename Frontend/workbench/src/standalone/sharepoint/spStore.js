@@ -15,6 +15,9 @@
 // Instruments and equations are genuinely row-shaped and are lists.
 
 import { buildValidatedSnapshot } from "../../modules/uncertainty/utils/instrumentSync";
+import { v4 as uuid } from 'uuid';
+import { INSTRUMENT_NOTES_REVIEW, INSTRUMENT_REVIEW_NOTE_CHANGES, applyInstrumentNoteChange, buildInstrumentNotesReview,
+  mergeInstrumentNotesReview, preservePublishedInstrumentNotes } from '../../modules/uncertainty/utils/instrumentNotes';
 import { getCurrentUser, isFirepitHosted, SharePointError, spGet, spGetText, spPost } from './spContext';
 
 export const LIST_TEMPLATE = { GENERIC: 100, LIBRARY: 101 };
@@ -25,10 +28,15 @@ export const DEFAULT_PREFIX = 'Uncertainty';
 export const isArchived = (record) => Boolean(record?._uncertaintyArchive?.at);
 const isPublished = record => ['validated', 'shared'].includes(record?.scope);
 function publishedDefinition(record) {
-  const { _uncertaintyApprovals, _uncertaintyArchive, _uncertaintyApprovalClaim, formerPublicationId, ...definition } = record;
+  const { _uncertaintyApprovals, _uncertaintyArchive, _uncertaintyApprovalClaim, formerPublicationId,
+    [INSTRUMENT_NOTES_REVIEW]: _notesReview, [INSTRUMENT_REVIEW_NOTE_CHANGES]: _reviewNoteChanges, ...definition } = record;
   return { ...definition, scope: 'validated' };
 }
 const reviewVersionOf = ({item, record}) => String(record._uncertaintyApprovalClaim?.version ?? item.owshiddenversion);
+const noteResult = operation => {
+  try { return operation(); }
+  catch (error) { throw new SharePointError(error.message, error.status || 400); }
+};
 function privateDefinition(record) {
   const {_uncertaintyApprovalClaim, ...definition} = record;
   return definition;
@@ -928,10 +936,21 @@ export class SharePointStore {
     await this.ensureInstrumentSecurity();
     const user = await this.currentUser();
     if (record.action === 'withdraw') return this.withdrawInstrument(user, record.id, record.reviewVersion);
-    const { password, reviewVersion, action, _uncertaintyArchive, _uncertaintyApprovals, _uncertaintyApprovalClaim, formerPublicationId, ...safe } = record;
+    const { password, reviewVersion, action, _uncertaintyArchive, _uncertaintyApprovals, _uncertaintyApprovalClaim, formerPublicationId,
+      [INSTRUMENT_NOTES_REVIEW]: _notesReview, [INSTRUMENT_REVIEW_NOTE_CHANGES]: _reviewNoteChanges, ...safe } = record;
     const canonical = { ...safe, owner: sharePointInstrumentOwnerKey(user), scope: record.scope === 'pending' ? 'pending' : 'local' };
+    let previous;
+    if (!Object.hasOwn(record, 'notes')) {
+      previous = (await this.instrumentRows('instrumentDrafts', `${user.id}:${record.id}`, user.id))
+        .find(({item}) => Number(item.AuthorId) === user.id) || null;
+      if (previous && !isArchived(previous.record) && previous.record.notes != null) canonical.notes = previous.record.notes;
+    }
+    if (canonical.scope === 'pending' && canonical.sourceId) {
+      const source = (await this.instrumentRows('publishedInstruments', canonical.sourceId)).find(({record: entry}) => isPublished(entry) && !isArchived(entry));
+      if (source) canonical.notes = preservePublishedInstrumentNotes(source.record, canonical);
+    }
     if (formerPublicationId != null && /^local-from-publication-\d+$/.test(record.id)) canonical.formerPublicationId = formerPublicationId;
-    await this.writeOwnInstrument(user, canonical, reviewVersion);
+    await this.writeOwnInstrument(user, canonical, reviewVersion, previous);
     if (canonical.scope === 'pending') {
       const [saved] = await this.instrumentRows('instrumentDrafts', `${user.id}:${record.id}`, user.id);
       if (!saved || saved.record.scope !== 'pending' || isArchived(saved.record)) {
@@ -940,6 +959,97 @@ export class SharePointStore {
       return { ...privateDefinition(saved.record), reviewVersion: reviewVersionOf(saved) };
     }
     return canonical;
+  }
+
+  async saveInstrumentNotes(instrumentId, operation = {}) {
+    await this.ensureInstrumentSecurity();
+    const user = await this.currentUser();
+    const owner = sharePointInstrumentOwnerKey(user);
+    const actor = { id: owner, name: user.title || '' };
+    const shared = ['validated', 'shared'].includes(operation.scope);
+    if (!shared && !['local', 'pending'].includes(operation.scope)) throw new SharePointError('Refresh the instrument library before editing notes.', 400);
+    let existing, definition;
+    if (shared) {
+      const source = (await this.instrumentRows('publishedInstruments', instrumentId)).find(({record}) => isPublished(record) && !isArchived(record));
+      if (!source) throw new SharePointError('The shared instrument no longer exists.', 404);
+      const own = await this.instrumentRows('instrumentDrafts', null, user.id);
+      existing = own.find(({item, record}) => Number(item.AuthorId) === user.id && record.scope === 'pending' &&
+        !isArchived(record) && String(record.sourceId) === String(instrumentId) && record[INSTRUMENT_NOTES_REVIEW]?.version === 1);
+      if (existing && !draftsWithoutApproval([existing], [source]).length) existing = null;
+      const notes = existing ? noteResult(() => mergeInstrumentNotesReview(source.record, existing.record)) : source.record.notes;
+      definition = { ...publishedDefinition(source.record), id: existing?.record.id || uuid(), sourceId: String(instrumentId),
+        scope: 'pending', owner, localOverride: true, notes,
+        [INSTRUMENT_NOTES_REVIEW]: buildInstrumentNotesReview(source.record) };
+    } else {
+      existing = (await this.instrumentRows('instrumentDrafts', `${user.id}:${instrumentId}`, user.id))
+        .find(({item}) => Number(item.AuthorId) === user.id);
+      if (existing && (isArchived(existing.record) || existing.record.scope !== operation.scope)) throw new SharePointError('This instrument changed. Refresh the library before editing notes.', 409);
+      if (existing?.record.scope === 'pending' && reviewVersionOf(existing) !== operation.reviewVersion) throw new SharePointError('This submission changed. Refresh the library before editing notes.', 409);
+      const legacy = !existing && operation.scope === 'local' && (await this.instrumentRows('instruments', instrumentId, user.id))
+        .find(({item, record}) => Number(item.AuthorId) === user.id && !isPublished(record) && !isArchived(record));
+      const restored = !existing && !legacy && operation.scope === 'local' && /^local-from-publication-\d+$/.test(instrumentId)
+        && (await this.listInstruments()).find(record => record.id === instrumentId && record.scope === 'local');
+      if (!existing && !legacy && !restored) throw new SharePointError('This instrument is not available in your library.', 404);
+      definition = { ...privateDefinition((existing || legacy)?.record || restored), owner };
+    }
+    if (existing?.record._uncertaintyApprovalClaim) throw new SharePointError('An SME has started publishing this submission. Refresh the library after review completes.', 409);
+    const restricted = shared || (definition.scope === 'pending' && Boolean(definition.sourceId));
+    const canEdit = !restricted || (operation.action !== 'add' && await this.canValidateInstruments());
+    if (canEdit && restricted && !definition[INSTRUMENT_NOTES_REVIEW] && !definition[INSTRUMENT_REVIEW_NOTE_CHANGES]) {
+      const source = (await this.instrumentRows('publishedInstruments', definition.sourceId)).find(({record}) => isPublished(record) && !isArchived(record));
+      if (!source) throw new SharePointError('The original shared instrument no longer exists.', 409);
+      definition.notes = preservePublishedInstrumentNotes(source.record, definition);
+      definition[INSTRUMENT_REVIEW_NOTE_CHANGES] = buildInstrumentNotesReview(source.record);
+    }
+    definition.notes = noteResult(() => applyInstrumentNoteChange(definition, operation, { actor, canEdit }));
+    await this.writeInstrumentNotes(user, definition, existing);
+    const saved = (await this.instrumentRows('instrumentDrafts', `${user.id}:${definition.id}`, user.id))
+      .find(({item}) => Number(item.AuthorId) === user.id);
+    if (!saved || isArchived(saved.record)) throw new SharePointError('Could not confirm the saved note. Refresh the instrument library.', 409);
+    return { ...privateDefinition(saved.record), ...(saved.record.scope === 'pending' && { reviewVersion: reviewVersionOf(saved) }) };
+  }
+
+  async writeInstrumentNotes(user, definition, existing) {
+    if (!existing) return this.writeOwnInstrument(user, definition);
+    const fields = { PayloadJson: JSON.stringify(definition) };
+    if (definition.scope === 'pending') fields.SubmittedJson = fields.PayloadJson;
+    try {
+      await this.post(`${listApi(this.prefix, 'instrumentDrafts')}/items(${existing.item.Id})`, {
+        headers: { 'X-HTTP-Method': 'MERGE', 'IF-MATCH': `"${existing.item.owshiddenversion}"` }, body: fields,
+      });
+    } catch (error) {
+      if (error.status === 412) throw new SharePointError('The instrument changed while saving its note. Refresh the library and try again.', 409);
+      throw error;
+    }
+  }
+
+  async saveInstrumentReviewNotes(reviewId, operation = {}) {
+    if (!(await this.instrumentReviewAccess()).canValidate) throw new SharePointError('You do not have instrument validation access.', 403);
+    if (!/^\d+$/.test(reviewId) || !/^\d+$/.test(operation.reviewVersion)) throw new SharePointError('Invalid submission version.', 400);
+    await this.ensureInstrumentSecurity();
+    const item = await this.get(`${listApi(this.prefix, 'instrumentDrafts')}/items(${reviewId})?$select=Id,AuthorId,PayloadJson,SubmittedJson,RecordId,owshiddenversion`);
+    const record = this.parsePayload(item, 'instrumentDrafts');
+    const row = {item, record};
+    if (!record || record.scope !== 'pending' || isArchived(record) || record._uncertaintyApprovalClaim || reviewVersionOf(row) !== operation.reviewVersion) throw new SharePointError('This submission changed. Reopen the validation inbox.', 409);
+    const authoritative = (await this.instrumentRows('instrumentDrafts', item.RecordId, item.AuthorId))
+      .find(candidate => Number(candidate.item.AuthorId) === Number(item.AuthorId));
+    if (Number(authoritative?.item.Id) !== Number(item.Id)) throw new SharePointError('This submission has been superseded. Reopen the validation inbox.', 409);
+    const user = await this.currentUser();
+    const definition = { ...privateDefinition(record) };
+    if (definition.sourceId && !definition[INSTRUMENT_NOTES_REVIEW] && !definition[INSTRUMENT_REVIEW_NOTE_CHANGES]) {
+      const source = (await this.instrumentRows('publishedInstruments', definition.sourceId)).find(({record}) => isPublished(record) && !isArchived(record));
+      if (!source) throw new SharePointError('The original shared instrument no longer exists.', 409);
+      definition.notes = preservePublishedInstrumentNotes(source.record, definition);
+      definition[INSTRUMENT_REVIEW_NOTE_CHANGES] = buildInstrumentNotesReview(source.record);
+    }
+    definition.notes = noteResult(() => applyInstrumentNoteChange(definition, operation,
+      { actor: { id: sharePointInstrumentOwnerKey(user), name: user.title || '' }, canEdit: true }));
+    // The native author and stored owner stay with the original submitter.
+    await this.writeInstrumentNotes(user, definition, row);
+    const latest = await this.get(`${listApi(this.prefix, 'instrumentDrafts')}/items(${reviewId})?$select=Id,AuthorId,PayloadJson,SubmittedJson,RecordId,owshiddenversion`);
+    const saved = this.parsePayload(latest, 'instrumentDrafts');
+    if (!saved || saved.scope !== 'pending' || isArchived(saved)) throw new SharePointError('This submission changed. Reopen the validation inbox.', 409);
+    return { ...privateDefinition(saved), reviewId, reviewVersion: reviewVersionOf({item: latest, record: saved}) };
   }
 
   async withdrawInstrument(user, id, reviewVersion) {
@@ -974,11 +1084,11 @@ export class SharePointStore {
     return local;
   }
 
-  async writeOwnInstrument(user, record, reviewVersion) {
+  async writeOwnInstrument(user, record, reviewVersion, knownRow) {
     const key = 'instrumentDrafts';
     const recordId = `${user.id}:${record.id}`;
     const ownRow = async () => (await this.instrumentRows(key, recordId, user.id)).find(({item}) => Number(item.AuthorId) === user.id);
-    let existing = await ownRow();
+    let existing = knownRow === undefined ? await ownRow() : knownRow;
     const fields = { Title: String(record.description || record.model || record.id).slice(0, 255),
       RecordId: recordId, PayloadJson: JSON.stringify(record) };
     // Normal autosaves write only the editable payload. A save already in
@@ -1143,6 +1253,14 @@ export class SharePointStore {
       localOverride: false, validatedSnapshot: buildValidatedSnapshot(record) };
     const catalogItem = async () => (await this.instrumentRows('publishedInstruments', target)).find(({record: entry}) => isPublished(entry));
     const existing = await catalogItem();
+    if (existing && record[INSTRUMENT_NOTES_REVIEW] && existing.record._uncertaintyApprovals?.[reviewId] !== version) {
+      const notes = noteResult(() => mergeInstrumentNotesReview(existing.record, record));
+      canonical = { ...publishedDefinition(existing.record), notes };
+      canonical.validatedSnapshot = buildValidatedSnapshot(canonical);
+    } else if (existing && record[INSTRUMENT_REVIEW_NOTE_CHANGES] && existing.record._uncertaintyApprovals?.[reviewId] !== version) {
+      canonical.notes = noteResult(() => mergeInstrumentNotesReview(existing.record,
+        {...record, [INSTRUMENT_NOTES_REVIEW]: record[INSTRUMENT_REVIEW_NOTE_CHANGES]}));
+    } else if (existing) canonical.notes = preservePublishedInstrumentNotes(existing.record, record);
     const removed = isArchived(existing?.record);
     const removedError = () => new SharePointError('This shared instrument has been removed.', 409);
     // The receipt is saved atomically with the public definition. If another

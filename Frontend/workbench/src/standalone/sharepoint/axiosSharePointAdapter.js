@@ -34,8 +34,10 @@ function buildRoutes(store) {
     ['GET', /^\/instrument-reviews\/$/, () => store.instrumentReviews()],
     ['POST', /^\/instrument-reviews\/([^/]+)\/validate\/$/, (m, body) => store.validateInstrument(decodeURIComponent(m[1]), body?.reviewVersion)],
     ['POST', /^\/instrument-reviews\/([^/]+)\/return\/$/, (m, body) => store.returnInstrumentReview(decodeURIComponent(m[1]), body?.reviewVersion)],
+    ['POST', /^\/instrument-reviews\/([^/]+)\/notes\/$/, (m, body) => store.saveInstrumentReviewNotes(decodeURIComponent(m[1]), body)],
     ['GET', /^\/instruments\/$/, () => store.listInstruments()],
     ['POST', /^\/instruments\/$/, (_m, body) => store.saveInstrument(body)],
+    ['POST', /^\/instruments\/([^/]+)\/notes\/$/, (m, body) => store.saveInstrumentNotes(decodeURIComponent(m[1]), body)],
     ['DELETE', /^\/instruments\/([^/]+)\/$/, (m, body) => store.deleteInstrument(decodeURIComponent(m[1]), body?.scope ? { scope: body.scope } : undefined)],
 
     ['GET', /^\/equations\/$/, () => store.listRecords('equations')],

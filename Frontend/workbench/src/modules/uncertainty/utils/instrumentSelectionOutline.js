@@ -133,7 +133,11 @@ export function createInstrumentSelectionOutline(container, table) {
       // leftmost cell. Keep the whole outline on the table at those edges.
       const insideX = x => Math.abs(x - rightEdge) <= 1 / scale
         ? snap(Math.min(x, rightEdge - strokeInset)) : library ? Math.max(x, snap(strokeInset)) : x;
-      const insideY = y => library ? snap(Math.max(strokeInset, Math.min(y, bottomEdge - strokeInset))) : y;
+      // The first body row begins against a painted sticky header, not at the
+      // table's top. Inset its stroke below that header as well, otherwise half
+      // the top edge disappears at integer zoom while fractional zoom hides it.
+      const libraryTop = Math.max(0, (clipTop - bounds.top) / scale) + strokeInset;
+      const insideY = y => library ? snap(Math.max(libraryTop, Math.min(y, bottomEdge - strokeInset))) : y;
       const paths = [...groups].map(([color, rectangles]) => ({ color,
         d: selectionPerimeter(rectangles).map(([x1, y1, x2, y2]) => `M${insideX(x1)},${insideY(y1)}L${insideX(x2)},${insideY(y2)}`).join(' '),
       }));

@@ -1,15 +1,18 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import SessionExportMenu from "./SessionExportMenu";
 
-it("offers one export control and keeps report/backup actions separate", () => {
+afterEach(() => vi.unstubAllGlobals());
+
+it("keeps original session PDFs available outside Firepit", () => {
   const onPdf = vi.fn(), onBackup = vi.fn();
   render(<SessionExportMenu onPdf={onPdf} onBackup={onBackup} />);
   const trigger = screen.getByRole("button", { name: "Export session" });
   expect(screen.queryByRole("menu")).toBeNull();
   fireEvent.click(trigger);
-  expect(screen.getByText(/Firepit removes embedded session data/)).toBeInTheDocument();
+  expect(screen.getByText("Report with an editable session")).toBeInTheDocument();
+  expect(screen.queryByText(/rebuilds PDF exports/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("menuitem", { name: /PDF report/ }));
   expect(onPdf).toHaveBeenCalledOnce();
   expect(onBackup).not.toHaveBeenCalled();
@@ -18,6 +21,16 @@ it("offers one export control and keeps report/backup actions separate", () => {
   fireEvent.click(screen.getByRole("menuitem", { name: /Session backup/ }));
   expect(onBackup).toHaveBeenCalledOnce();
   expect(trigger).toHaveFocus();
+});
+
+it("explains the JSON fallback only when hosted in Firepit", () => {
+  vi.stubGlobal("firepit", { sharepoint: { siteUrl: "https://tenant.sharepoint.com/sites/lab" } });
+  render(<SessionExportMenu onPdf={vi.fn()} onBackup={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Export session" }));
+  expect(screen.getByText(/This host rebuilds PDF exports without session attachments/)).toBeInTheDocument();
+  expect(screen.getByText("For viewing and sharing")).toBeInTheDocument();
+  expect(screen.queryByText("Report with an editable session")).not.toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: /Session backup/ })).toBeInTheDocument();
 });
 
 it("supports keyboard navigation and dismisses without exporting", () => {

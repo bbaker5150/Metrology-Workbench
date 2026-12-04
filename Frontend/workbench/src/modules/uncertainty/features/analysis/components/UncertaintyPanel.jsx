@@ -2194,6 +2194,7 @@ const useInlineColumnDismiss = ({
     const handleKeyDown = (event) => {
       if (rootRef.current?.closest('.instrument-library-window[hidden]')) return;
       if (event.key !== "Escape") return;
+      if (event.target.closest?.('.context-menu')) return;
       onDismiss();
     };
 
@@ -2803,10 +2804,11 @@ const INSTRUMENT_COLUMN_LABELS = {
   tolerance: "Tolerance",
   distribution: "Distribution",
   resolution: "Resolution",
+  notes: "Notes",
   sync: "Status",
 };
 
-export const getInstrumentColumnOrder = (kind, customColumns = [], qualifierEnabled = false) => {
+export const getInstrumentColumnOrder = (kind, customColumns = [], qualifierEnabled = false, libraryNotes = false) => {
   const order = [...(INSTRUMENT_STANDARD_COLUMNS[kind] || [])];
   if (qualifierEnabled) order.splice(order.indexOf("range") + 1, 0, ...Array.from({ length: Number(qualifierEnabled) }, (_, i) => i ? `qualifier${i + 1}` : "qualifier"));
   let legacyAnchor = "resolution";
@@ -2820,6 +2822,7 @@ export const getInstrumentColumnOrder = (kind, customColumns = [], qualifierEnab
     order.splice(insertionIndex, 0, key);
     if (!column.insertAfter) legacyAnchor = key;
   });
+  if (libraryNotes) order.splice(order.indexOf("sync"), 0, "notes");
   return order;
 };
 
@@ -2868,7 +2871,7 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
   const defaults = useMemo(() => {
     const base = scope === "simplified"
       ? { description: 420, sync: 72, __absolute: true, __fillColumn: "description" }
-      : { ...(INSTRUMENT_COLUMN_DEFAULTS[kind] || {}), ...(scope === "library" && { sync: 80 }),
+      : { ...(INSTRUMENT_COLUMN_DEFAULTS[kind] || {}), ...(scope === "library" && { notes: 190, sync: 80 }),
           ...Object.fromEntries(Array.from({ length: Number(qualifierEnabled) }, (_, index) => [index ? `qualifier${index + 1}` : 'qualifier', 220])) };
     customColumns.forEach((column) => {
       base[instrumentColumnKey(column)] = 160;
@@ -2933,6 +2936,7 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
     if (/^qualifier\d*$/.test(key)) return 48;
     if (!Object.hasOwn(INSTRUMENT_COLUMN_LABELS, key)) return 64;
     if (key === "sync") return 64;
+    if (key === "notes") return 130;
     if (key === "distribution") return 60;
     if (key === "range") return 80;
     if (key === "tolerance" || key === "resolution") return 60;
@@ -2940,7 +2944,7 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
   }, []);
 
   const keys = useMemo(
-    () => scope === "simplified" ? ["description", "sync"] : getInstrumentColumnOrder(kind, customColumns, qualifierEnabled),
+    () => scope === "simplified" ? ["description", "sync"] : getInstrumentColumnOrder(kind, customColumns, qualifierEnabled, scope === "library"),
     // customSignature intentionally captures insertion positions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [kind, customSignature, qualifierEnabled, scope],
@@ -3170,7 +3174,7 @@ const InstrumentTableHeader = ({
                     ? "cell-distribution"
                     : ""
               }
-              onInsertAfter={index < order.length - 1 ? onInsertAfter : null}
+              onInsertAfter={columnKey !== "notes" && index < order.length - 1 ? onInsertAfter : null}
               nextLabel={index < order.length - 1 ? labelFor(order[index + 1]) : ""}
             >
               {custom
@@ -7198,6 +7202,7 @@ const SummaryDashboard = ({
   libraryMode = false,
   libraryReviewMode = false,
   libraryRenderColumnHeader,
+  libraryRenderNotes,
   libraryEmptyMessage,
   libraryToolbar,
   onReviewSubmission,
@@ -7282,6 +7287,7 @@ const SummaryDashboard = ({
   const renderTmdeSyncBadge = item => <SyncBadge canDemoteSharedInstruments={canDemoteSharedInstruments} item={item} onReview={onReviewSubmission}
     allowSessionDemotion={!libraryMode} onSync={libraryReviewMode ? undefined : () => handleSyncItem("tmde", item)}
     onDemote={libraryReviewMode ? undefined : () => handleDemoteItem("tmde", item)} />;
+  const renderLibraryNotesCell = (item, rowSpan = 1) => libraryMode ? <td className="cell-library-notes" data-instrument-column="notes" rowSpan={rowSpan}>{libraryRenderNotes?.(item.id)}</td> : null;
   const libraryColumnItems = libraryMode ? sessionData.tmdes.filter(item => libraryExpandedIds.includes(item.id))
     .sort((a, b) => (libraryVisibleIds || libraryExpandedIds).indexOf(a.id) - (libraryVisibleIds || libraryExpandedIds).indexOf(b.id)) : sessionData.tmdes;
   const libraryHeaderItem = libraryMode ? libraryColumnItems.find(item => item.id === (libraryActiveId ?? currentTmdeSelection?.at(-1)))
@@ -8571,7 +8577,7 @@ const SummaryDashboard = ({
   useEffect(() => {
     if (!keyboardShortcutsEnabled) return undefined;
     const clearSelection = (event) => {
-      if (event.key !== "Escape" || event.defaultPrevented || hasExpandedSpecifications || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu')) return;
+      if (event.key !== "Escape" || event.defaultPrevented || hasExpandedSpecifications || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu, .context-menu')) return;
       if (libraryMode) {
         if (document.querySelector('[role="alertdialog"]')) return;
         document.activeElement?.blur?.();
@@ -8741,7 +8747,7 @@ const SummaryDashboard = ({
     onInstrumentSelection();
     if (event.button !== undefined && event.button !== 0) return;
     if (libraryMode && event.target.closest('.inline-tolerance-editor, .inline-resolution-editor, .inline-range-editor.is-editing, .dynamic-budget-editor')) return;
-    if (libraryMode && kind === "tmde" && event.target.closest('.cell-description, .cell-sync')) {
+    if (libraryMode && kind === "tmde" && event.target.closest('.cell-description, .cell-sync, .cell-library-notes')) {
       // Keep whole-instrument selection for identity/sync cells and preserve
       // the batch when dragging a description. Specification cells use the
       // same row/span selection as the workspace tables, including qualifiers.
@@ -9348,7 +9354,7 @@ const SummaryDashboard = ({
   useEffect(() => {
     if (!keyboardShortcutsEnabled) return undefined;
     const deselectArea = event => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu')) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu, .context-menu')) return;
       setSelectedInstrumentArea(null);
       setSelectedUutIds([]); setSelectedTmdeIds([]); setSelectedRangeIds({});
       pasteDestinationRef.current = null;
@@ -10357,13 +10363,13 @@ const SummaryDashboard = ({
               onInsertAfter={tmdeNamesOnly || libraryReviewMode ? undefined : (columnKey) => requestCustomColumn("tmde", columnKey)}
             /></>}
             {libraryMode && !libraryExpandedIds.length && <>
-              <colgroup><col /><col style={{ "--instrument-live-column-width": "80px" }} /></colgroup>
-              <thead><tr><th data-instrument-column="description">{libraryRenderColumnHeader?.("description", "Description") || "Description"}</th><th className="cell-sync" data-instrument-column="sync">{libraryRenderColumnHeader?.("sync", "Status") || "Status"}</th></tr></thead>
+              <colgroup><col /><col style={{ "--instrument-live-column-width": "190px" }} /><col style={{ "--instrument-live-column-width": "80px" }} /></colgroup>
+              <thead><tr><th data-instrument-column="description">{libraryRenderColumnHeader?.("description", "Description") || "Description"}</th><th data-instrument-column="notes">Notes</th><th className="cell-sync" data-instrument-column="sync">{libraryRenderColumnHeader?.("sync", "Status") || "Status"}</th></tr></thead>
             </>}
             <tbody>
               {groupedTmdeRows.length === 0 ? (libraryMode ? (
                 <tr className="panel-empty-row">
-                  <td colSpan={libraryMode && !libraryExpandedIds.length ? 2 : getInstrumentColumnOrder("tmde", customColumnsFor("tmde"), tmdeTableColumns.qualifierEnabled).length}>
+                  <td colSpan={!libraryExpandedIds.length ? 3 : tmdeTableColumns.keys.length}>
                     <span>{libraryEmptyMessage || (libraryReviewMode ? "No instruments are awaiting validation." : "No instruments match. Add an instrument or adjust your search.")}</span>
                   </td>
                 </tr>
@@ -10395,7 +10401,7 @@ const SummaryDashboard = ({
                           if (event.detail > 0) event.currentTarget.closest('table')?.querySelector('.instrument-library-name:focus')?.blur();
                         }}
                         className={`instrument-function-row instrument-library-name-row${selectedTmdeIds.includes(tmde.id) ? " selected-row" : ""}`}>
-                      <td className="cell-description" colSpan={!libraryExpandedIds.length ? 1 : getInstrumentColumnOrder("tmde", customColumnsFor("tmde"), tmdeTableColumns.qualifierEnabled).length - 1}>
+                      <td className="cell-description" colSpan={!libraryExpandedIds.length ? 1 : tmdeTableColumns.keys.length - 2}>
                         <div className="instrument-library-description">
                           <div className="instrument-library-name-and-range">
                             <button className="instrument-library-name" aria-pressed={selectedTmdeIds.includes(tmde.id)} aria-label={`Select instrument ${name}`}>{name}</button>
@@ -10404,6 +10410,7 @@ const SummaryDashboard = ({
                           {libraryRenderSpecifications?.(tmde.id)}
                         </div>
                       </td>
+                      {renderLibraryNotesCell(tmde)}
                       <td className="cell-sync">
                         <div className="instrument-row-tools">
                           {renderTmdeSyncBadge(tmde)}
@@ -10518,6 +10525,7 @@ const SummaryDashboard = ({
                                 renderCustomAfter: (anchorKey) =>
                                   renderCustomCellsAfter("tmde", tmde, anchorKey, 1, visibleRangeRows, i),
                               })}
+                              {i === 0 && renderLibraryNotesCell(tmde, spanRows)}
                               {i === 0 && (
                                 <td
                                   rowSpan={spanRows}
@@ -10834,6 +10842,7 @@ const SummaryDashboard = ({
                           </div>
                         </td>
                         {renderCustomCellsAfter("tmde", tmde, "resolution", rowSpan, [{ range: activeRange }])}
+                        {renderLibraryNotesCell(tmde, rowSpan)}
                         <td
                           rowSpan={rowSpan}
                           className="cell-sync"
@@ -10880,7 +10889,7 @@ const SummaryDashboard = ({
         <InstrumentTableHeightHandle kind="tmde" sizing={tmdeTableHeight} />
       </div>
 
-      <ContextMenu menu={rowMenu} onClose={() => setRowMenu(null)} />
+      <ContextMenu menu={rowMenu} coordinateSpace="viewport" onClose={() => setRowMenu(null)} />
 
       <InstrumentTypeBDialog target={typeBEditor} session={sessionData} library={instruments} readOnly={libraryReviewMode} onSave={persistInlineItem} onClose={() => setTypeBEditor(null)} />
                                 </div>
@@ -11022,7 +11031,7 @@ function DetailedView({
   useEffect(() => {
     if (!keyboardShortcutsEnabled) return undefined;
     const clearSelection = (event) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu')) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu, .context-menu')) return;
       setSelectedUutIds([]);
       setSelectedTmdeIds([]);
       setSelectedRangeIds({});
@@ -11388,7 +11397,7 @@ function DetailedView({
   const [selectedInstrumentArea, setSelectedInstrumentArea] = useState(null);
   useEffect(() => {
     const deselectArea = event => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu')) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.floating-window-content, [role="dialog"], .inline-unit-menu, .context-menu')) return;
       setSelectedInstrumentArea(null);
       setSelectedUutIds([]); setSelectedTmdeIds([]); setSelectedRangeIds({});
       pasteDestinationRef.current = null;
@@ -17636,7 +17645,7 @@ function DetailedView({
       </div>
       {renderBudgetTmdePicker()}
       <InstrumentTypeBDialog target={typeBEditor} session={sessionData} library={instruments} onSave={persistInlineItemDetail} onClose={() => setTypeBEditor(null)} />
-      <ContextMenu menu={rowMenu} onClose={() => setRowMenu(null)} />
+      <ContextMenu menu={rowMenu} coordinateSpace="viewport" onClose={() => setRowMenu(null)} />
     </div>
   );
 }
@@ -17670,6 +17679,7 @@ const UncertaintyPanel = (props) => {
         libraryMode={props.libraryMode}
         libraryReviewMode={props.libraryReviewMode}
         libraryRenderColumnHeader={props.libraryRenderColumnHeader}
+        libraryRenderNotes={props.libraryRenderNotes}
         libraryEmptyMessage={props.libraryEmptyMessage}
         libraryToolbar={props.libraryToolbar}
         onReviewSubmission={props.onReviewSubmission}

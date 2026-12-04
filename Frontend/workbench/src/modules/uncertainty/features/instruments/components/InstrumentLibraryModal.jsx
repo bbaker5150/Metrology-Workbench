@@ -3,7 +3,9 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import ReactDOM from "react-dom";
 import axios from "axios";
 import { UNCERTAINTY_API } from "../../../constants/constants";
-import { instrumentRequestConfig } from "../../../utils/deviceKey";
+import { getDeviceKey, instrumentRequestConfig } from "../../../utils/deviceKey";
+import { applyInstrumentNoteChange, INSTRUMENT_NOTES_REVIEW } from "../../../utils/instrumentNotes";
+import InstrumentLibraryNotes from "./InstrumentLibraryNotes";
 import { formatInstrumentSyncError } from "../../../utils/instrumentSyncError";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faSearch, faTools, faPlus, faBookOpen, faInbox } from "@fortawesome/free-solid-svg-icons";
@@ -20,7 +22,10 @@ import InstrumentLibraryColumnFilter, { compareLibraryRows, matchesLibraryFilter
 import { claimWorkspaceSelection, WORKSPACE_SELECTION_EVENT } from "../../../utils/workspaceSelection";
 import { useConfirmRecordDeletes } from "../../../contexts/RecordDeletePolicy";
 
-const libraryEntries = instruments => instruments.filter(item => item.scope !== "session");
+const libraryEntries = instruments => {
+  const pendingSources = new Set(instruments.filter(item => item.scope === "pending" && item[INSTRUMENT_NOTES_REVIEW]?.version === 1 && item.sourceId).map(item => String(item.sourceId)));
+  return instruments.filter(item => item.scope !== "session" && !(["shared", "validated"].includes(item.scope) && pendingSources.has(String(item.id))));
+};
 const rowFor = instrument => ({ id: instrument.id, name: instrument.description || "", nickname: instrument.nickname || "", instrument,
   customFields: instrument.customFields, rangeCustomFields: instrument.rangeCustomFields });
 const definitionFor = row => ({ ...row.instrument, description: row.name || "", nickname: row.nickname || "",
@@ -49,6 +54,10 @@ function useLibraryBrowseState() {
 export default function InstrumentLibraryModal({ isOpen, onClose, instruments = emptyInstruments, onSaveToLibrary, onDelete, onInstrumentSynced, flushLibraryRef, libraryDraftRows, onChangeDrafts, loadError = "", onRefresh, zoom = 1 }) {
   const confirmRecordDeletes = useConfirmRecordDeletes();
   const [reviewState, setReviewState] = useState({ canValidate: false, reviews: [] });
+  const currentReviews = useRef(reviewState);
+  currentReviews.current = reviewState;
+  const [noteDrafts, setNoteDrafts] = useState({});
+  const [noteBusy, setNoteBusy] = useState({});
   const [inboxOpen, setInboxOpen] = useState(false);
   const [reviewAttempt, setReviewAttempt] = useState(0);
   const validating = useRef(false);
@@ -106,7 +115,7 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
     return () => { flushLibraryRef.current = null; };
   }, [flushLibraryRef]);
   const queueWrite = write => {
-    const pending = (queue.current || Promise.resolve()).then(write);
+    const pending = (queue.current || Promise.resolve()).catch(() => {}).then(write);
     queue.current = pending;
     const release = () => { if (queue.current === pending) queue.current = null; };
     pending.then(release, release);
@@ -116,7 +125,7 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
   useLayoutEffect(() => {
     if (!isOpen) return;
     const collapse = event => {
-      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector('[role="alertdialog"], [role="menu"], [role="listbox"], .instrument-library-filter-menu')) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.instrument-library-note-editor') || document.querySelector('[role="alertdialog"], [role="menu"], [role="listbox"], .instrument-library-filter-menu')) return;
       if (!expandedIds.length && (reviewing || !selection.some(id => newRows.current.has(id)))) return;
       event.preventDefault(); event.stopImmediatePropagation();
       const active = document.activeElement;
@@ -256,6 +265,44 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
         enqueue(definition);
       }
     }
+  };
+  const saveNote = (rowId, operation, inReview) => {
+    setSaving(count => count + 1);
+    setNoteBusy(previous => ({ ...previous, [rowId]: true }));
+    return queueWrite(async () => {
+      try {
+        const row = inReview
+          ? currentReviews.current.reviews.map(review => ({ ...rowFor(review), id: reviewRowId(review) })).find(item => item.id === rowId)
+          : current.current.tmdes.find(item => item.id === rowId);
+        if (!row) throw new Error("This instrument is no longer available. Refresh the library before saving your note.");
+        const instrument = row.instrument;
+        if (!inReview && instrument.scope === "session") {
+          const notes = applyInstrumentNoteChange(instrument, operation, { actor: { id: "session", name: "Session note" }, canEdit: true });
+          updateSession({ ...current.current, tmdes: current.current.tmdes.map(item => item.id === rowId ? { ...item, instrument: { ...instrument, notes } } : item) });
+          return true;
+        }
+        const url = inReview ? `${UNCERTAINTY_API}/instrument-reviews/${submissionId(instrument)}/notes/`
+          : `${UNCERTAINTY_API}/instruments/${instrument.id}/notes/`;
+        const { data } = await axios.post(url, { ...operation, reviewVersion: operation.reviewVersion ?? instrument.reviewVersion,
+          ...(!inReview && { scope: instrument.scope, owner: instrument.owner || getDeviceKey() }) }, instrumentRequestConfig());
+        if (!data?.id) throw new Error("The server did not return the saved instrument. Your note has been kept for retry.");
+        if (inReview) {
+          const next = { ...currentReviews.current, reviews: currentReviews.current.reviews.map(review => reviewRowId(review) === rowId ? data : review) };
+          currentReviews.current = next;
+          setReviewState(next);
+        } else {
+          replace({ ...current.current, tmdes: current.current.tmdes
+            .filter(item => item.id === rowId || String(item.instrument.id) !== String(data.id))
+            .map(item => item.id === rowId ? { ...rowFor(data), id: rowId } : item) });
+          onInstrumentSynced?.(data, instrument.scope === "pending" ? instrument.id : undefined);
+          if (!onInstrumentSynced) onRefresh?.();
+        }
+        return true;
+      } finally {
+        setSaving(count => count - 1);
+        setNoteBusy(previous => ({ ...previous, [rowId]: false }));
+      }
+    });
   };
   const visibleIds = useMemo(() => displayedSession.tmdes.map(row => ({ row, instrument: definitionFor(row) }))
     .filter(({ instrument }) => (!query || instrumentMatchesSearch(instrument, query)) && matchesLibraryFilters(instrument, filters))
@@ -448,6 +495,21 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
     <UncertaintyPanel key={displayedSession.id} libraryMode libraryReviewMode={reviewing} canDemoteSharedInstruments={reviewState.canValidate}
       libraryEmptyMessage={reviewing ? (reviewState.reviews.length ? "No instruments match your search." : "No instruments are awaiting validation.") : undefined}
       testPointData={libraryPoint} sessionData={displayedSession}
+      libraryRenderNotes={id => {
+        const row = displayedSession.tmdes.find(item => item.id === id);
+        if (!row) return null;
+        const instrument = row.instrument;
+        const canManage = reviewState.canValidate || ["session", "local"].includes(instrument.scope)
+          || (instrument.scope === "pending" && !instrument.sourceId);
+        return <InstrumentLibraryNotes instrument={instrument} canManage={canManage} draft={noteDrafts[id]} busy={Boolean(noteBusy[id])}
+          onDraftChange={(draft, submitted) => setNoteDrafts(previous => {
+            // A completed save must never discard text entered in a remounted editor.
+            if (submitted && JSON.stringify(previous[id]) !== JSON.stringify(submitted)) return previous;
+            return { ...previous, [id]: draft };
+          })}
+          onSave={operation => saveNote(id, operation, reviewing)}
+          onError={failure => showLoadError("Could not save instrument note", formatInstrumentSyncError(failure))} />;
+      }}
       libraryExpandedIds={expandedIds} libraryActiveId={activeId} onLibraryExpand={id => { setActiveId(id); setExpandedIds(previous => previous.includes(id) ? previous : [...previous, id]); }}
       libraryRenderSpecifications={id => {
         const expanded = expandedIds.includes(id);

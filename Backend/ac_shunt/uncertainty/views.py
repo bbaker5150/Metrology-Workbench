@@ -8,7 +8,7 @@ note images each get their own small collection endpoints.
 """
 import hashlib
 import secrets
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.contrib.auth.models import Group
@@ -16,12 +16,14 @@ from django.db import router, transaction
 from django.db.models import Q
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from . import models, serializers
+from .instrument_notes import REVIEW_KEY, REVIEW_CHANGES_KEY, NoteError, change_notes, build_notes_review, merge_notes_review, preserve_published_notes
 
 
 @api_view(["GET"])
@@ -214,6 +216,12 @@ def instruments(request):
             return Response(status=404)
         if existing and existing.scope == "pending" and scope == "local" and existing.updated_at.isoformat() != data.get("reviewVersion"):
             return Response({"detail": "This instrument has already been submitted. Reopen it to edit the current submission."}, status=409)
+        data = {**data, REVIEW_KEY: None, REVIEW_CHANGES_KEY: None}
+        if scope == 'pending' and data.get('sourceId'):
+            source = models.Instrument.objects.filter(pk=str(data['sourceId']), scope='validated').first()
+            if source:
+                submitted_notes = data if 'notes' in data else serializers.instrument_to_dict(existing) if existing else data
+                data['notes'] = preserve_published_notes(serializers.instrument_to_dict(source), submitted_notes)
         obj = serializers.save_instrument({**data, "scope": scope}, actor=reviewer, reuse_linked=legacy_id is None)
         result = serializers.instrument_to_dict(obj)
         if legacy_id:
@@ -252,10 +260,25 @@ def validate_instrument(request, instrument_id):
         if target and target.id != submitted.id and target.scope != "validated":
             return Response({"detail": "The target is a private instrument."}, status=409)
         definition = serializers.instrument_to_dict(submitted)
+        if target and target.scope == 'validated':
+            published = serializers.instrument_to_dict(target)
+            if definition.get(REVIEW_KEY):
+                try:
+                    notes = merge_notes_review(published, definition)
+                except NoteError as error:
+                    return Response({'detail': str(error)}, status=error.status)
+                definition = {**published, 'notes': notes}
+            elif definition.get(REVIEW_CHANGES_KEY):
+                try:
+                    definition['notes'] = merge_notes_review(published, {**definition, REVIEW_KEY: definition[REVIEW_CHANGES_KEY]})
+                except NoteError as error:
+                    return Response({'detail': str(error)}, status=error.status)
+            else:
+                definition['notes'] = preserve_published_notes(published, definition)
         snapshot_fields = ("manufacturer", "model", "description", "functions", "typeBComponents",
                            "ranges", "tmdeSecondaryUncertainties", "qualifierColumnNames", "customColumns")
         obj = serializers.save_instrument({
-            **definition, "id": target_id, "sourceId": target_id, "scope": "validated",
+            **definition, REVIEW_KEY: None, REVIEW_CHANGES_KEY: None, "id": target_id, "sourceId": target_id, "scope": "validated",
             "owner": "", "validatedSnapshot": {key: definition[key] for key in snapshot_fields if key in definition},
             "localOverride": False,
         })
@@ -267,6 +290,100 @@ def validate_instrument(request, instrument_id):
         if submitted.pk != obj.pk:
             submitted.delete()
         return Response(serializers.instrument_to_dict(obj))
+
+
+def _note_actor(request, reviewer):
+    if request.user.is_authenticated:
+        return {'id': f'user:{request.user.pk}', 'name': request.user.get_full_name() or request.user.get_username()}
+    # A cookie/device ownership credential must never enter a public note.
+    return {'id': 'author:' + hashlib.sha256(reviewer.encode()).hexdigest(), 'name': 'Local user'}
+
+
+def _prepare_reviewer_notes(definition):
+    """Track authorized note edits separately from ordinary spec submissions."""
+    if definition.get('sourceId') and not definition.get(REVIEW_KEY) and not definition.get(REVIEW_CHANGES_KEY):
+        source = models.Instrument.objects.filter(pk=str(definition['sourceId']), scope='validated').first()
+        if not source:
+            raise NoteError('The original shared instrument no longer exists.', 409)
+        published = serializers.instrument_to_dict(source)
+        definition['notes'] = preserve_published_notes(published, definition)
+        definition[REVIEW_CHANGES_KEY] = build_notes_review(published)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def instrument_notes(request, instrument_id):
+    reviewer = _review_owner(request, create=True)
+    operation = request.data
+    with transaction.atomic(using=router.db_for_write(models.Instrument)):
+        record = get_object_or_404(models.Instrument.objects.select_for_update(), pk=str(instrument_id))
+        if operation.get('scope') not in {record.scope, 'shared' if record.scope == 'validated' else record.scope}:
+            return Response({'detail': 'This instrument changed. Refresh the instrument library.'}, status=409)
+        legacy_id = None
+        if record.scope == 'validated':
+            source = serializers.instrument_to_dict(record)
+            pending = next((item for item in models.Instrument.objects.select_for_update().filter(scope='pending', source_id=record.id, review_owner=reviewer)
+                            if (item.column_metadata or {}).get(REVIEW_KEY)), None)
+            try:
+                notes = merge_notes_review(source, serializers.instrument_to_dict(pending)) if pending else source.get('notes', [])
+            except NoteError as error:
+                return Response({'detail': str(error)}, status=error.status)
+            definition = {**source, 'id': pending.id if pending else str(uuid4()), 'sourceId': record.id,
+                          'scope': 'pending', 'owner': operation.get('owner') or _note_actor(request, reviewer)['id'],
+                          'localOverride': True, 'notes': notes, REVIEW_KEY: build_notes_review(source)}
+        else:
+            if record.review_owner != reviewer:
+                if record.scope != 'local' or record.review_owner or not operation.get('owner') or operation['owner'] != record.owner:
+                    return Response(status=404)
+                successor, _ = models.LegacyInstrumentUse.objects.get_or_create(actor=reviewer, legacy_id=record.id)
+                legacy_id = record.id
+                definition = {**serializers.instrument_to_dict(record), 'id': str(successor.private_id)}
+                if str(definition.get('sourceId') or '') == legacy_id:
+                    definition['sourceId'] = ''
+                existing = models.Instrument.objects.select_for_update().filter(pk=definition['id']).first()
+                if existing:
+                    record, definition = existing, serializers.instrument_to_dict(existing)
+                    if record.scope != operation.get('scope'):
+                        return Response({'detail': 'This instrument changed. Refresh the instrument library.'}, status=409)
+            else:
+                definition = serializers.instrument_to_dict(record)
+            if record.scope == 'pending' and record.updated_at.isoformat() != operation.get('reviewVersion'):
+                return Response({'detail': 'This submission changed. Refresh the instrument library.'}, status=409)
+        restricted = record.scope == 'validated' or (record.scope == 'pending' and bool(record.source_id))
+        try:
+            can_edit = not restricted or _can_validate(request)
+            if can_edit and restricted:
+                _prepare_reviewer_notes(definition)
+            definition['notes'] = change_notes(definition, operation, actor=_note_actor(request, reviewer),
+                                               can_edit=can_edit, now=timezone.now().isoformat())
+        except NoteError as error:
+            return Response({'detail': str(error)}, status=error.status)
+        saved = serializers.save_instrument(definition, actor=reviewer, reuse_linked=False)
+        result = serializers.instrument_to_dict(saved)
+        if legacy_id:
+            result['legacyLocalId'] = legacy_id
+        return Response(result)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def instrument_review_notes(request, instrument_id):
+    if not _can_validate(request):
+        return Response({'detail': 'You do not have instrument validation access.'}, status=403)
+    with transaction.atomic(using=router.db_for_write(models.Instrument)):
+        submitted = get_object_or_404(models.Instrument.objects.select_for_update(), pk=str(instrument_id), scope='pending')
+        if submitted.updated_at.isoformat() != request.data.get('reviewVersion'):
+            return Response({'detail': 'This submission changed. Reopen the validation inbox.'}, status=409)
+        definition = serializers.instrument_to_dict(submitted)
+        try:
+            _prepare_reviewer_notes(definition)
+            definition['notes'] = change_notes(definition, request.data, actor=_note_actor(request, _review_owner(request)),
+                                               can_edit=True, now=timezone.now().isoformat())
+        except NoteError as error:
+            return Response({'detail': str(error)}, status=error.status)
+        # The SME edits the review snapshot, never takes ownership of it.
+        saved = serializers.save_instrument(definition, actor=submitted.review_owner, reuse_linked=False)
+        return Response(serializers.instrument_to_dict(saved))
 
 
 @api_view(["POST"])

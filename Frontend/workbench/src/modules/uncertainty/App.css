@@ -7900,9 +7900,9 @@ body.dark-mode .analyzed-components-title {
   left: 0;
   width: 100vw;
   height: 100vh;
-  z-index: 1000;
+  z-index: 2600;
   background: transparent;
-  /* Makes it invisible */
+  /* Keep the dismissal surface above floating libraries (2100). */
 }
 
 .context-menu {
@@ -7914,8 +7914,11 @@ body.dark-mode .analyzed-components-title {
     0 10px 20px rgba(0, 0, 0, 0.1),
     0 3px 6px rgba(0, 0, 0, 0.08);
   padding: 6px;
-  z-index: 1001;
+  z-index: 2601;
   min-width: 240px;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
   animation: context-menu-fade-in 0.1s ease-out;
 }
 
@@ -7952,7 +7955,7 @@ body.dark-mode .analyzed-components-title {
     color 0.15s ease;
 }
 
-.context-menu li:not(.context-menu-divider):hover {
+.context-menu li:not(.context-menu-divider):not([aria-disabled="true"]):is(:hover, :focus-visible) {
   background-color: var(--primary-color);
   color: white;
 }
@@ -20140,6 +20143,7 @@ body.dark-mode
    picker: one quiet surface, short rows, and restrained hover fills. */
 .uncertainty-module .context-menu,
 body.uncertainty-active .context-menu {
+  z-index: 2601;
   min-width: 220px;
   padding: 6px;
   border: 1px solid var(--border-color);
@@ -20148,6 +20152,7 @@ body.uncertainty-active .context-menu {
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
   box-sizing: border-box;
 }
+body.uncertainty-active .context-menu-overlay { z-index: 2600; }
 
 .uncertainty-module .context-menu li:not(.context-menu-divider),
 body.uncertainty-active .context-menu li:not(.context-menu-divider) {
@@ -20163,10 +20168,12 @@ body.uncertainty-active .context-menu li:not(.context-menu-divider) {
   box-sizing: border-box;
 }
 
-.uncertainty-module .context-menu li:not(.context-menu-divider):hover,
-body.uncertainty-active .context-menu li:not(.context-menu-divider):hover {
+.uncertainty-module .context-menu li:not(.context-menu-divider):not([aria-disabled="true"]):is(:hover, :focus-visible),
+body.uncertainty-active .context-menu li:not(.context-menu-divider):not([aria-disabled="true"]):is(:hover, :focus-visible) {
   background-color: rgba(var(--primary-rgb), 0.1);
+  color: var(--text-color);
 }
+.context-menu [role="menuitem"]:focus-visible { outline: 1px solid var(--primary-color); outline-offset: -1px; }
 
 .context-menu li.context-menu-divider {
   min-height: 0;

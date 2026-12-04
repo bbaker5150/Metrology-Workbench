@@ -101,6 +101,28 @@ describe('selection perimeter', () => {
     outline.destroy();
   });
 
+  it.each([.9, 1, 1.25])('keeps the first library selection stroke below its painted header at zoom %s', scale => {
+    const library = document.createElement('div');
+    library.className = 'instrument-library-window';
+    library.innerHTML = '<div><table><thead><tr><th>Description</th></tr></thead><tbody><tr class="instrument-function-row selected-row"><td>First instrument</td></tr></tbody></table></div>';
+    const container = library.firstChild, table = container.firstChild;
+    const bounds = (left, top, right, bottom) => ({ left:left*scale, top:top*scale, right:right*scale, bottom:bottom*scale, width:(right-left)*scale, height:(bottom-top)*scale });
+    Object.defineProperties(container, { offsetWidth: { value: 200 }, clientHeight: { value: 80 } });
+    container.getBoundingClientRect = table.getBoundingClientRect = () => bounds(0, 0, 200, 80);
+    table.querySelector('th').getBoundingClientRect = () => bounds(0, 0, 200, 20);
+    table.querySelector('td').getBoundingClientRect = () => bounds(0, 20, 200, 60);
+    const outline = createInstrumentSelectionOutline(container, table);
+    outline.sync();
+    const path = container.querySelector('path').getAttribute('d');
+    const segments = [...path.matchAll(/M([\d.-]+),([\d.-]+)L([\d.-]+),([\d.-]+)/g)].map(match => match.slice(1).map(Number));
+    const top = Math.min(...segments.flatMap(([, y1, , y2]) => [y1, y2]));
+    // The entire non-scaling 1.5px stroke is below the header, including at
+    // integer zoom where the previous boundary-centered line was obscured.
+    expect(top * scale - .75).toBeCloseTo(20 * scale, 1);
+    expect(Math.max(...segments.flatMap(([, y1, , y2]) => [y1, y2]))).toBe(60);
+    outline.destroy();
+  });
+
   it.each([0.8, 1, 1.25])('wraps the independent action surface without an internal seam at scale %s', scale => {
     const viewport = document.createElement('div');
     viewport.className = 'instrument-table-viewport';

@@ -34,7 +34,7 @@ describe("session PDF round trip", () => {
           pdfBytes.byteOffset + pdfBytes.byteLength,
         ),
     };
-    const result = await parseSessionFile({ ...fileLike, name: "legacy.pdf" });
+    const result = await parseSessionFile({ ...fileLike, name: "session.pdf" });
 
     expect(result.session).toEqual(session);
     expect(result.images.get("image-1")).toBe(imageData);
@@ -110,7 +110,7 @@ describe("portable session JSON backups", () => {
     await expect(parseSessionFile(jsonFile(backup(session, [{ id: "photo", dataUrl: "https://example.com/photo.png" }])))).rejects.toThrow("PNG or JPEG");
     await expect(parseSessionFile(jsonFile(backup(session, [{ id: "photo", dataUrl: png }, { id: "photo", dataUrl: png }])))).rejects.toThrow("duplicate");
     await expect(parseSessionFile({ name: "broken.json", text: async () => "{" })).rejects.toThrow("could not be read");
-    await expect(parseSessionFile({ name: "session.txt" })).rejects.toThrow("JSON backup or a legacy session PDF");
+    await expect(parseSessionFile({ name: "session.txt" })).rejects.toThrow("session PDF or a session JSON backup");
   });
 
   it("keeps PDF report download bytes available for asynchronous host inspection", async () => {

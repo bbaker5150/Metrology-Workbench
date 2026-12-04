@@ -13,6 +13,8 @@ function fakeStore(overrides = {}) {
     deleteSession: vi.fn().mockResolvedValue(undefined),
     listInstruments: vi.fn().mockResolvedValue([]),
     saveInstrument: vi.fn(async (record) => record),
+    saveInstrumentNotes: vi.fn().mockResolvedValue({id:'pending',scope:'pending'}),
+    saveInstrumentReviewNotes: vi.fn().mockResolvedValue({id:'pending',scope:'pending',reviewVersion:'2'}),
     deleteInstrument: vi.fn().mockResolvedValue(undefined),
     returnInstrumentReview: vi.fn().mockResolvedValue({id:'copy',scope:'local',owner:'sharepoint-user:12'}),
     instrumentReviewAccess: vi.fn().mockResolvedValue({canValidate:false}),
@@ -48,6 +50,15 @@ beforeEach(() => {
 });
 
 describe("routing", () => {
+  it('routes instrument and reviewer note operations to permission-checked storage methods', async () => {
+    const operation = {action:'add', noteId:'note-1', text:'Review specification', scope:'validated'};
+    expect((await call('post', '/instruments/shared%20meter/notes/', operation)).data.scope).toBe('pending');
+    expect(store.saveInstrumentNotes).toHaveBeenCalledWith('shared meter', operation);
+    const reviewOperation = {action:'delete', noteId:'note-1', reviewVersion:'1'};
+    await call('post', '/instrument-reviews/77/notes/', reviewOperation);
+    expect(store.saveInstrumentReviewNotes).toHaveBeenCalledWith('77', reviewOperation);
+    expect(fallback).not.toHaveBeenCalled();
+  });
   it("passes non-uncertainty requests to the real network adapter", async () => {
     const config = { method: "get", url: "https://example.com/other" };
     await adapter(config);
