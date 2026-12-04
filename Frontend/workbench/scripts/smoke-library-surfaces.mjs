@@ -62,12 +62,55 @@ try {
   await library.waitFor({ timeout: 90000 });
   const first = library.locator('tr[data-instrument-id="alpha"]').first();
   const other = library.locator('tr[data-instrument-id="bravo"]').first();
+  const openNoteEditor = async row => {
+    await row.locator('.cell-library-notes').hover({position:{x:4,y:4}});
+    await page.waitForTimeout(150);
+    await row.getByRole('button',{name:'Add note',exact:true}).click();
+  };
   const color = locator => locator.evaluate(node => {
     const canvas = document.createElement('canvas'), context = canvas.getContext('2d');
     context.fillStyle = getComputedStyle(node).backgroundColor;
     context.fillRect(0, 0, 1, 1);
     return [...context.getImageData(0, 0, 1, 1).data];
   });
+  const checkNotesControls = async dark => {
+    const notesCell = first.locator('.cell-library-notes');
+    const add = first.getByRole('button', { name: 'Add note', exact: true });
+    const summary = first.locator('.instrument-library-notes-summary');
+    const geometry = () => summary.evaluate(node => {
+      const heading = node.closest('.instrument-library-notes-heading').getBoundingClientRect();
+      const button = node.getBoundingClientRect(), chevron = node.querySelector('.instrument-library-notes-chevron').getBoundingClientRect();
+      return { x: chevron.left-heading.left, y: chevron.top-heading.top, rightGap: button.right-chevron.right };
+    });
+    const waitOpacity = value => app.waitForFunction(value => {
+      const button = document.querySelector('tr[data-instrument-id="alpha"] .instrument-library-note-add');
+      return Number(getComputedStyle(button).opacity) === value;
+    }, value);
+    for (const width of [190,130]) {
+      await library.locator('colgroup col').nth(1).evaluate((node,width)=>node.style.setProperty('--instrument-live-column-width',`${width}px`),width);
+      assert.ok(Math.abs((await notesCell.boundingBox()).width-width)<1,'Notes column uses the requested narrow width');
+      await page.mouse.click(5,5);
+      await waitOpacity(0);
+      await notesCell.hover({position:{x:4,y:4}});
+      await waitOpacity(1);
+      await page.mouse.click(5,5);
+      await summary.focus();
+      await page.keyboard.press('Tab');
+      assert.ok(await add.evaluate(node=>node===document.activeElement),'Keyboard Tab reaches the hidden-at-rest add control');
+      await waitOpacity(1);
+      await page.mouse.click(5,5);
+      await waitOpacity(0);
+      const collapsed = await geometry();
+      assert.ok(Math.abs(collapsed.rightGap)<1,'Chevron occupies the right edge of its summary');
+      await page.screenshot({path:path.join(output,`notes-controls-collapsed-${dark?'dark':'light'}-${width}.png`)});
+      await summary.click();
+      const expanded = await geometry();
+      assert.ok(Math.abs(expanded.x-collapsed.x)<.5 && Math.abs(expanded.y-collapsed.y)<.5,'Chevron stays in place when Notes expands');
+      await page.screenshot({path:path.join(output,`notes-controls-expanded-${dark?'dark':'light'}-${width}.png`)});
+      await summary.click();
+    }
+    await library.locator('colgroup col').nth(1).evaluate(node=>node.style.setProperty('--instrument-live-column-width','190px'));
+  };
   for (const dark of [false, true]) {
     await app.evaluate(dark => { document.body.classList.toggle('dark-mode', dark); document.body.classList.toggle('light-mode', !dark); }, dark);
     await page.mouse.click(5, 5);
@@ -84,12 +127,13 @@ try {
     await page.screenshot({ path: path.join(output, `library-${dark ? 'dark' : 'light'}.png`) });
     await first.getByRole('button', { name: 'View note', exact: true }).click();
     await page.screenshot({ path: path.join(output, `notes-expanded-${dark ? 'dark' : 'light'}.png`) });
-    await first.getByRole('button', { name: 'Add note', exact: true }).click();
+    await openNoteEditor(first);
     await first.getByRole('textbox', { name: 'New instrument note' }).fill('Record the ambient temperature with the result.');
     await page.screenshot({ path: path.join(output, `notes-editor-${dark ? 'dark' : 'light'}.png`) });
     assert.equal(await first.getByRole('button',{name:/^(Save note|Submit note|Cancel)$/}).count(),0,'Notes editing has no extra form action buttons');
     await first.getByRole('textbox', { name: 'New instrument note' }).press('Escape');
     await first.getByRole('button', { name: 'Collapse note', exact: true }).click();
+    await checkNotesControls(dark);
   }
   await app.evaluate(() => { document.body.classList.add('light-mode'); document.body.classList.remove('dark-mode'); });
   for (const [documentZoom, libraryZoom] of [[1, 1], [1, .9], [.9, 1], [1.25, 1]]) {
@@ -139,7 +183,7 @@ try {
   assert.equal((await blank.locator('.cell-library-notes').innerText()).trim(),'','Empty notes show no placeholder dash');
   const requests = () => app.evaluate(()=>window.noteRequests.length);
   let count = await requests();
-  await first.getByRole('button',{name:'Add note',exact:true}).click();
+  await openNoteEditor(first);
   const noteInput = first.getByRole('textbox',{name:'New instrument note'});
   await noteInput.fill('Saved once with Enter.');
   await noteInput.press('Enter');
@@ -149,7 +193,7 @@ try {
   await blank.locator('.cell-description').click({position:{x:5,y:5}});
   assert.equal(await requests(),count+1,'Blur after Enter cannot persist a duplicate');
   count = await requests();
-  await first.getByRole('button',{name:'Add note',exact:true}).click();
+  await openNoteEditor(first);
   await noteInput.fill('Saved once by clicking a plain cell.');
   await blank.locator('.cell-description').click({position:{x:5,y:5}});
   await noteInput.waitFor({state:'detached'});
@@ -164,7 +208,7 @@ try {
   });
   assert.equal(mutedShared.actual,mutedShared.expected,'Existing shared notes use the muted read-only color');
   count = await requests();
-  await other.getByRole('button',{name:'Add note',exact:true}).click();
+  await openNoteEditor(other);
   const sharedInput = other.getByRole('textbox',{name:'New instrument note'});
   await sharedInput.fill('A shared note to review.');
   await sharedInput.press('Enter');
@@ -180,7 +224,7 @@ try {
   await page.waitForTimeout(200);
   await page.screenshot({path:path.join(output,'notes-seamless-saved-dark.png')});
   assert.deepEqual(errors, []);
-  console.log('PASS sandboxed library neutral/hover/selected surfaces, full first-row outlines at 90/100/125%, reachable context menus/actions/Escape, seamless Enter/outside notes persistence and shared review submission. Screenshots: ' + output);
+  console.log('PASS sandboxed library surfaces, zoomed outlines/context menus, seamless notes persistence, hover/keyboard add controls and stable chevrons at 190/130px in both themes. Screenshots: ' + output);
 } catch (error) {
   console.error(error);
   await page?.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {});

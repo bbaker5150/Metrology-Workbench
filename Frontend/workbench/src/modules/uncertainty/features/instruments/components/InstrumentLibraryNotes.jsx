@@ -74,9 +74,11 @@ export default function InstrumentLibraryNotes({ instrument, canManage = false, 
       {notes.length > 0 ? <button type="button" className="instrument-library-notes-summary" aria-expanded={showNotes}
         aria-label={`${showNotes ? "Collapse" : "View"} ${notes.length === 1 ? "note" : `${notes.length} notes`}`}
         onClick={() => setExpanded(value => !value)} disabled={Boolean(draft)} title={!showNotes ? notes.map(note => note.text).join("\n\n") : undefined}>
-        {!showNotes && <span className="instrument-library-notes-preview">{notes[0].text}</span>}
-        <span className="instrument-library-notes-count">{notes.length} {notes.length === 1 ? "note" : "notes"}</span>
-        <FontAwesomeIcon icon={faChevronDown} rotation={showNotes ? 180 : undefined} />
+        <span className="instrument-library-notes-summary-text">
+          <span className="instrument-library-notes-count">{notes.length} {notes.length === 1 ? "note" : "notes"}</span>
+          {!showNotes && <span className="instrument-library-notes-preview">{notes[0].text}</span>}
+        </span>
+        <span className="instrument-library-notes-chevron"><FontAwesomeIcon icon={faChevronDown} rotation={showNotes ? 180 : undefined} /></span>
       </button> : null}
       {!draft && <SymbolButton add className="instrument-library-note-add" title="Add note" disabled={busy} onClick={() => begin()} />}
     </div>
