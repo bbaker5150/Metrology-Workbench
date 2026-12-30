@@ -784,8 +784,7 @@ passed as a prop only in the workbench, so the standalone build never bundles it
   workspace (~17,000 lines, the largest file in the repo).
 - `SessionNotesWorkspace.jsx`: the DOCX notes editor
   (`@heyirisai/docx-editor-*`, pinned in `package.json`, runs locally).
-- Tools: `UnitConverter`, `ReverseTraceabilityTool`, `FloatingNotepad`,
-  `FloatingImagesPanel`, `AcShuntImportTool`.
+- Tools: `UnitConverter`, `ReverseTraceabilityTool`, `AcShuntImportTool`.
 - `GuidedWalkthrough` + `walkthroughSteps.js`: the in-app tutorial.
 - `utils/fileIo.js`: import and export of session files.
 - `utils/submitOnEnter.js`: Enter-to-commit without `<form>` (required by the

@@ -24,8 +24,6 @@ import {
   faPlus,
   faTrashAlt,
   faSearch,
-  faChevronDown,
-  faChevronUp,
   faCube,
   faBookOpen,
   faMicroscope,
@@ -524,9 +522,6 @@ const UniversalInstrumentModal = ({
     );
 
     const allUnitsRaw = useMemo(() => Object.keys(unitSystem.units), []);
-    const categorizedUnitOptions = useMemo(() => {
-        return getCategorizedUnitOptions(allUnitsRaw, activeFunction?.unit);
-    }, [allUnitsRaw, activeFunction?.unit]);
 
     const modalTitle = useMemo(() => {
         if (effectiveMode === 'uut') return initialData ? "Edit UUT" : "Add New UUT";
@@ -886,12 +881,6 @@ const UniversalInstrumentModal = ({
         setActiveFunctionId(newFunc.id);
     };
 
-    const updateActiveFunction = (key, value) => {
-        setInstrumentDef(prev => ({
-            ...prev,
-            functions: prev.functions.map(f => f.id === activeFunctionId ? { ...f, [key]: value } : f)
-        }));
-    };
 
     const updateFunctionById = (functionId, patch) => {
         setInstrumentDef(prev => ({
