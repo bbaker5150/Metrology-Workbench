@@ -109,26 +109,6 @@ test("Rebuild it replaces a tutorial session deleted during chapter 1", async ()
   expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "session-info");
 });
 
-test("a panel left collapsed earlier does not count as this step's work", async () => {
-  const tutorial = { ...blank, name: "Tutorial Session" };
-  localStorage.setItem("uncertalytics.tutorial.v1", JSON.stringify({ stepId: "session-info", sessionId: tutorial.id }));
-  const app = makeApp([tutorial]);
-  const Workspace = () => {
-    const [view, setView] = useState({ ...app.view, isSessionInfoOpen: false });
-    const editView = patch => setView(previous => ({ ...previous, ...patch }));
-    return <>
-      <GuidedTutorial isOpen onClose={() => {}} app={{ ...app, view, editView }} />
-      <button type="button" onClick={() => editView({ isSessionInfoOpen: false })}>Collapse</button>
-    </>;
-  };
-  render(<Workspace />);
-  fireEvent.click(screen.getByText("Resume where you left off"));
-  await act(async () => {});
-  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
-});
-
 test("a step expands the cell it works in, again when it collapses, until the step is done", async () => {
   const tutorial = buildExample({ ...blank, name: "Tutorial Session", uncReq: {} }, stepIndexOf("biases"));
   localStorage.setItem("uncertalytics.tutorial.v1", JSON.stringify({ stepId: "biases", sessionId: tutorial.id }));
@@ -160,4 +140,24 @@ test("a step expands the cell it works in, again when it collapses, until the st
   fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
   await act(() => new Promise(resolve => setTimeout(resolve, 600)));
   expect(screen.queryByLabelText("Floor")).not.toBeInTheDocument();
+});
+
+test("a panel left collapsed earlier does not count as this step's work", async () => {
+  const tutorial = { ...blank, name: "Tutorial Session" };
+  localStorage.setItem("uncertalytics.tutorial.v1", JSON.stringify({ stepId: "session-info", sessionId: tutorial.id }));
+  const app = makeApp([tutorial]);
+  const Workspace = () => {
+    const [view, setView] = useState({ ...app.view, isSessionInfoOpen: false });
+    const editView = patch => setView(previous => ({ ...previous, ...patch }));
+    return <>
+      <GuidedTutorial isOpen onClose={() => {}} app={{ ...app, view, editView }} />
+      <button type="button" onClick={() => editView({ isSessionInfoOpen: false })}>Collapse</button>
+    </>;
+  };
+  render(<Workspace />);
+  fireEvent.click(screen.getByText("Resume where you left off"));
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
 });
