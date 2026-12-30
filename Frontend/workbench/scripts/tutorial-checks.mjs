@@ -68,6 +68,9 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
   await button('Back').click();
   check('Back leaves chapter selection for the step it was opened from', await stepIs('analysis-sessions'));
 
+  check('a chapter 1 step opened without a tutorial session makes one', await jump('1.2 Session Info', 'session-info')
+    && await until(() => button('Do it for me').isEnabled()) && await card.locator('.tutorial-notice').count() === 0);
+
   await jump('3.3 Error Sources', 'error-sources');
   const menu = frame.locator('[data-tour="budget-component-menu"]');
   check('tutorial opens the error source menu when returning to it', await until(async () => await menu.count() === 1));

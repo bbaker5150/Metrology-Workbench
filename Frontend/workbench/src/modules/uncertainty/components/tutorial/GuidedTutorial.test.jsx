@@ -79,3 +79,30 @@ test("a tutorial session the user has renamed is no longer offered or changed", 
   expect(app.createSession).toHaveBeenCalledOnce();
   expect(app.updateSession.mock.calls.map(([saved]) => saved.id)).toEqual([99]);
 });
+
+test("a chapter 1 step opened from the chapter list makes the session it needs", () => {
+  const app = makeApp([]);
+  render(<GuidedTutorial isOpen onClose={() => {}} app={app} />);
+  fireEvent.click(screen.getByRole("button", { name: "Chapter Selection" }));
+  fireEvent.click(screen.getByRole("button", { name: "1.2 Session Info" }));
+  expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "session-info");
+  expect(app.createSession).toHaveBeenCalledOnce();
+  expect(app.updateSession.mock.calls).toEqual([[expect.objectContaining({ id: 99, name: "Tutorial Session" })]]);
+});
+
+test("Rebuild it replaces a tutorial session deleted during chapter 1", async () => {
+  const show = openStepOne([]);
+  const tutorial = { ...blank, name: "Tutorial Session" };
+  show([blank]);
+  show([tutorial]);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "session-info");
+
+  const app = show([]);
+  fireEvent.click(screen.getByRole("button", { name: "Rebuild it" }));
+  expect(app.createSession).toHaveBeenCalledOnce();
+  show([{ ...tutorial, id: 99 }]);
+  expect(screen.queryByRole("button", { name: "Rebuild it" })).not.toBeInTheDocument();
+  expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "session-info");
+});

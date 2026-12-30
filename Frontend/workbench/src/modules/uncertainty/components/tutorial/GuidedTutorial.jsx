@@ -139,8 +139,8 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   }, []);
 
   const jumpTo = useCallback((target) => {
-    // Chapter 1 starts from an empty workspace; later chapters need the example.
-    if (target >= stepIndexOf("chapter-2") || (latest.current.session && target > stepIndexOf("analysis-sessions"))) prepare(target);
+    // Step 1.1 is where the user creates the session; every later step needs it.
+    if (target > stepIndexOf("analysis-sessions")) prepare(target);
     goTo(target);
   }, [goTo, prepare]);
 
