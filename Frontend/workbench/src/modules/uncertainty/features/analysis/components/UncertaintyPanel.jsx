@@ -14531,6 +14531,7 @@ function DetailedView({
 
     {
       const scope = budgetTmdePicker.scope || {};
+      const variableType = scope.variableType || scope.label || "";
       const nominalPoint = isDerived ? scope.nominalPoint || null : uutNominal;
       // Budget usage is independent from an instrument assignment. Every click
       // creates a uniquely-addressable component instead of incrementing a
