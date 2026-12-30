@@ -78,6 +78,19 @@ const resolvePastedTolerance = (sourceTolerance, targetTolerance) => {
   return resolved;
 };
 
+// Where a copied point belongs in this session when no destination was chosen:
+// its own UUT and measurement area, as far as the session still has them. The
+// area's name travels with the point, so only its stored id is looked up here.
+export const pointHomeInSession = (point, session) => {
+  const has = (items, id) => (items || []).find((item) => String(item.id) === String(id));
+  const uut = (point?.associatedUutIds || []).map((id) => has(session?.uuts, id)).find(Boolean) || null;
+  return {
+    uut,
+    uutId: uut?.id ?? null,
+    areaId: has(session?.measurementAreas, point?.measurementAreaId)?.id ?? null,
+  };
+};
+
 export const preparePointForPaste = (
   point,
   { mode, targetUutId, targetAreaId, targetTolerance },

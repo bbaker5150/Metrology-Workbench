@@ -1,3 +1,4 @@
+import { formatSignificant, groupDigits } from "./digitGrouping";
 import { toleranceUnitMismatch } from "./incompleteBudget";
 import { unitSystem } from "./uncertaintyMath";
 
@@ -45,7 +46,7 @@ export const formatSidebarUncertainty = (point, kind, liveResult) => {
   const value = getSidebarUncertaintyDisplayValue(point, kind, liveResult);
   if (!value) return "-";
 
-  return value.numeric.toPrecision(4);
+  return formatSignificant(value.numeric, 4);
 };
 
 /** Full unrounded numeric value used by the native hover tooltip. */
@@ -53,5 +54,5 @@ export const formatSidebarUncertaintyFull = (point, kind, liveResult) => {
   const value = getSidebarUncertaintyDisplayValue(point, kind, liveResult);
   if (!value) return "-";
 
-  return String(value.numeric);
+  return groupDigits(value.numeric);
 };

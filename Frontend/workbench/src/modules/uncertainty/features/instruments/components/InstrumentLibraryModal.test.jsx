@@ -65,10 +65,10 @@ it('shows three ranges per instrument until its range column is expanded',()=>{
  render(<Harness initial={[withRanges('A',9),withRanges('B',4),withRanges('C',3)]} save={save}/>);
  expect(['A','B','C'].map(id=>rangeRows(id).length)).toEqual([3,3,3]);
  const toggle=screen.getByRole('button',{name:/^Show all ranges for .*A$/});
- expect(toggle).toHaveTextContent('6 more ranges');
+ expect(toggle).toHaveTextContent('6 more');
  expect(toggle).toHaveAttribute('aria-expanded','false');
  expect(rangeRows('A')[2].querySelector('[data-range-cell]')).toContainElement(toggle);
- expect(screen.getByRole('button',{name:/^Show all ranges for .*B$/})).toHaveTextContent('1 more range');
+ expect(screen.getByRole('button',{name:/^Show all ranges for .*B$/})).toHaveTextContent('1 more');
  expect(screen.queryByRole('button',{name:/ranges for .*C$/})).toBeNull();
  expect(rangeRows('A')[0].querySelector('.cell-description')).toHaveAttribute('rowspan','3');
  fireEvent.click(toggle);
@@ -76,13 +76,30 @@ it('shows three ranges per instrument until its range column is expanded',()=>{
  expect(rangeRows('A')[0].querySelector('.cell-description')).toHaveAttribute('rowspan','9');
  const fewer=screen.getByRole('button',{name:/^Show fewer ranges for .*A$/});
  expect(fewer).toHaveAttribute('aria-expanded','true');
- expect(rangeRows('A')[8].querySelector('[data-range-cell]')).toContainElement(fewer);
+ // In the same cell, so that a second click undoes the first.
+ expect(rangeRows('A')[2].querySelector('[data-range-cell]')).toContainElement(fewer);
  fireEvent.click(fewer);
  expect(rangeRows('A')).toHaveLength(3);
  fireEvent.click(screen.getByRole('button',{name:/^Show all ranges for .*A$/}));
  fireEvent.keyDown(window,{key:'Escape'});
  expect(rangeRows('A')).toHaveLength(3);
  expect(save).not.toHaveBeenCalled();
+});
+it('can close a long list of ranges from its end',()=>{
+ render(<Harness initial={[withRanges('A',30)]}/>);
+ fireEvent.click(screen.getByRole('button',{name:/^Show all ranges for .*A$/}));
+ const [first,last]=screen.getAllByRole('button',{name:/^Show fewer ranges for .*A$/});
+ expect(rangeRows('A')[2]).toContainElement(first);
+ expect(rangeRows('A')[29]).toContainElement(last);
+ fireEvent.click(last);
+ expect(rangeRows('A')).toHaveLength(3);
+});
+it('lists instruments without measurement areas, which belong to sessions',()=>{
+ render(<Harness initial={[{...definition('A'),measurementArea:'Voltage'},definition('B')]}/>);
+ const library=screen.getByRole('dialog',{name:'Instrument library'});
+ expect(library.querySelectorAll('tr[data-instrument-id="A"], tr[data-instrument-id="B"]').length).toBeGreaterThan(1);
+ expect(library.querySelector('.instrument-area-section-row, [aria-label*="easurement area" i]')).toBeNull();
+ expect(within(library).queryAllByRole('button',{name:/^Add .*(area|Voltage)/i})).toEqual([]);
 });
 it('selects an instrument from its description and leaves dragging to the pointer handler',()=>{
  render(<Harness/>);

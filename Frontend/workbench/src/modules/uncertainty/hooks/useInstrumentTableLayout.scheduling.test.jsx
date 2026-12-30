@@ -155,14 +155,14 @@ it('sizes the library from content, caches measurements across hover/resize, and
   vi.stubGlobal('requestAnimationFrame', callback => { frames.push(callback); return frames.length; });
   vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}]);
-  measureTableColumnWidths.mockReturnValue({ description: 300, tolerance: 500 });
+  measureTableColumnWidths.mockReturnValue({ description: 300, resolution: 500 });
   function Fixture() {
     const ref = useRef(null); const attach = useInstrumentTableLayout(ref);
     return <div className="instrument-library-window"><div className="configuration-panel"><div ref={attach}>
       <table style={{ minWidth: 200 }}>
         <colgroup><col style={{ width: '50%' }}/><col style={{ width: '50%' }}/></colgroup>
-        <thead><tr><th data-instrument-column="description">Description</th><th data-instrument-column="tolerance">Tolerance</th></tr></thead>
-        <tbody><tr><td>Meter</td><td>Long bias value</td></tr></tbody>
+        <thead><tr><th data-instrument-column="description">Description</th><th data-instrument-column="resolution">Resolution</th></tr></thead>
+        <tbody><tr><td>Meter</td><td>Long value</td></tr></tbody>
       </table>
     </div></div></div>;
   }
@@ -170,16 +170,17 @@ it('sizes the library from content, caches measurements across hover/resize, and
   const table = container.querySelector('table');
   const flush = () => act(() => { frames.splice(0).forEach(callback => callback()); });
   expect(measureTableColumnWidths).toHaveBeenCalledOnce();
-  expect(table.style.getPropertyValue('--instrument-live-table-width')).toBe('800px');
+  // The description wraps at 210px rather than widening the window.
+  expect(table.style.getPropertyValue('--instrument-live-table-width')).toBe('710px');
   // Our width writes and viewport resizes must not trigger a new clone/reflow.
   tableMutation([{ type: 'attributes', attributeName: 'style', target: table }]);
   resize(); flush();
   const cell = table.querySelector('td'); cell.className = 'col-hovered';
   tableMutation([{ type: 'attributes', attributeName: 'class', oldValue: '', target: cell }]); flush();
   expect(measureTableColumnWidths).toHaveBeenCalledOnce();
-  measureTableColumnWidths.mockReturnValue({ description: 300, tolerance: 650 });
+  measureTableColumnWidths.mockReturnValue({ description: 300, resolution: 650 });
   tableMutation([{ type: 'characterData', target: cell.firstChild }]); flush();
   expect(measureTableColumnWidths).toHaveBeenCalledTimes(2);
-  expect(table.style.getPropertyValue('--instrument-live-table-width')).toBe('950px');
+  expect(table.style.getPropertyValue('--instrument-live-table-width')).toBe('860px');
   unmount();
 });

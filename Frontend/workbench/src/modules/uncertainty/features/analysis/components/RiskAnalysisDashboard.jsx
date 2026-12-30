@@ -1,4 +1,4 @@
-import { groupDigits } from "../../../utils/digitGrouping";
+import { formatSignificant } from "../../../utils/digitGrouping";
 import { explainRiskConstraint } from "../../../utils/mitigationDiagnostics";
 import React from "react";
 import RiskDistributionVisualizer from "./RiskDistributionVisualizer";
@@ -18,7 +18,7 @@ const RiskAnalysisDashboard = ({
 
   const nativeUnit = results.nativeUnit || "units";
   const fmt = (v, p = 6) =>
-    typeof v === "number" ? groupDigits(v.toPrecision(p)) : "N/A";
+    typeof v === "number" ? formatSignificant(v, p) : "N/A";
 
   const inputSpecs = boundaryOnly
     ? [

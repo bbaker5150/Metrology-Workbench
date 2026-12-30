@@ -1,9 +1,10 @@
 import React, { useMemo } from "react";
 import { resolveMeasurementBias } from "../../../utils/measurementBias";
+import { groupDigits } from "../../../utils/digitGrouping";
 import { getUnitDisplayLabel } from "../../../utils/uncertaintyMath";
 import "../../../components/common/MeasurementBias.css";
 
-const display = value => Number.isFinite(value) ? `${value > 0 ? "+" : ""}${Number(value.toPrecision(7))}` : "Not set";
+const display = value => Number.isFinite(value) ? `${value > 0 ? "+" : ""}${groupDigits(Number(value.toPrecision(7)))}` : "Not set";
 
 /** Instrument biases live in tolerance/error-limit cells. Do not silently
  * discard overrides authored by the retired point and net-bias editors:

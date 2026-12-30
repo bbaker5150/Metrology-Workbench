@@ -1,8 +1,8 @@
 import React from "react";
-import { groupDigits } from "../../../../utils/digitGrouping";
+import { formatSignificant } from "../../../../utils/digitGrouping";
 import { getUnitDisplayLabel, unitSystem } from "../../../../utils/uncertaintyMath";
 import { resolveMeasurementBias } from "../../../../utils/measurementBias";
-const value = number => number !== null && number !== undefined && Number.isFinite(Number(number)) ? groupDigits(Number(number).toPrecision(7)) : "Not available";
+const value = number => number !== null && number !== undefined && Number.isFinite(Number(number)) ? formatSignificant(number, 7) : "Not available";
 const standard = (component, unit) => component.value_native ?? (component.isBaseUnitValue
   ? component.value / (unitSystem.units[component.unit_native || component.unit || unit]?.to_si || 1) : component.value);
 const errorLimit = (component, group) => {

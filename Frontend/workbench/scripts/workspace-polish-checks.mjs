@@ -15,7 +15,7 @@ export function prepareWorkspacePolish(session) {
 export async function checkWorkspacePolish({ frame, page, saved, until, check }) {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const capture = async name => { if (process.env.FEEDBACK_SCREENSHOT_DIRECTORY) await page.screenshot({ path: `${process.env.FEEDBACK_SCREENSHOT_DIRECTORY}/${name}.png` }); };
-  const divider = frame.getByRole('separator', { name: 'Resize measurement point list' });
+  const divider = frame.getByRole('separator', { name: 'Resize test point list' });
   const columnHeader = frame.locator('.instrument-resizable-header').first();
   await columnHeader.hover();
   check('custom column add sits above its vertical divider in the full workspace', await columnHeader.evaluate(header => {

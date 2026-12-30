@@ -185,7 +185,7 @@ export async function checkExpandedTmde({ frame, page, saved }) {
   assert.ok(await frame.getByRole('button', { name: 'Add component to budget', exact: true }).first().isVisible(), 'incompatible units retain the budget');
   await prefix.click(); await frame.getByRole('option', {name:/^Base\s/}).click();
   await unit.click(); await frame.getByRole('option', {name:/^V\s+Voltage$/}).click();
-  const divider = frame.getByRole('separator', { name: 'Resize measurement point list' });
+  const divider = frame.getByRole('separator', { name: 'Resize test point list' });
   await divider.dblclick();
   await frame.locator('.workspace-pane-autofit').waitFor();
   await divider.dblclick();
@@ -236,7 +236,7 @@ export async function checkExpandedTmde({ frame, page, saved }) {
   await rows.last().locator('.cell-range').click({ position: { x: 25, y: 3 }, modifiers: ['Shift'] });
   assert.equal(await table.locator('tr[data-uncertainty-source-id][data-range-selected="true"]').count(), 2);
   await rows.last().locator('.cell-range').click({ position: { x: 25, y: 3 }, button: 'right' });
-  await frame.getByText('Delete Selected Rows', { exact: true }).click();
+  await frame.getByText('Delete 2 Selected Rows', { exact: true }).click();
   await waitForSave(data => !data.tmdes[0].instrument.tmdeSecondaryUncertainties.length);
   assert.deepEqual(saved().tmdes[0].ranges.map(range => range.id), originalRanges);
   console.log('PASS expanded TMDE primary/secondary authoring, distribution, compact widths, type selection, and budget addition');

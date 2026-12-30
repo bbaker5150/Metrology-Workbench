@@ -34,6 +34,22 @@ it('keeps transfers in memory, cancels outside drops, and accepts valid table dr
   expect(document.body.style.userSelect).not.toBe('none');
 });
 
+it('uncovers the tables under the library once an instrument is dragged away', () => {
+  document.body.innerHTML = '<div class="instrument-library-window"><table class="instrument-equipment-table"><tbody><tr class="instrument-function-row"><td>Source</td></tr></tbody></table></div>';
+  const table = document.querySelector('table'), library = document.querySelector('.instrument-library-window');
+  table.addEventListener('dragstart', event => event.dataTransfer.setData('application/x-workbench-instruments', JSON.stringify({ source: 'library', items: [{}] })));
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => null });
+  const release = attachInstrumentPointerDrag(table);
+  pointer(table.rows[0].cells[0], 'pointerdown', 10, 10);
+  pointer(window, 'pointermove', 30, 10);
+  expect(library).not.toHaveAttribute('data-dragging-out');
+  pointer(window, 'pointermove', 80, 10);
+  expect(library).toHaveAttribute('data-dragging-out');
+  pointer(window, 'pointerup', 80, 10);
+  expect(library).not.toHaveAttribute('data-dragging-out');
+  release();
+});
+
 it('maps Sync and custom columns through shared range cells without lighting unrelated rows', () => {
   const table = document.createElement('table');
   table.innerHTML = '<tbody><tr data-selection-key="one" data-range-id="a"><td rowspan="2">Description</td><td>Range A</td><td rowspan="2">Custom</td><td>Distribution A</td><td rowspan="2" class="cell-sync">Sync</td></tr><tr data-selection-key="one" data-range-id="b" data-range-selected="true"><td>Range B</td><td>Distribution B</td></tr><tr data-selection-key="two" data-range-id="c"><td>Other</td><td>Range C</td><td>Other custom</td><td>Distribution C</td><td class="cell-sync">Other sync</td></tr></tbody>';

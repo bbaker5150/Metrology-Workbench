@@ -5,7 +5,7 @@ export async function checkSidebarLayoutFollowup({ page, frame = page }) {
     console.log(`PASS: ${label}`);
   };
   const list = frame.locator('.measurement-point-list');
-  const divider = frame.getByRole('separator', { name: 'Resize measurement point list' });
+  const divider = frame.getByRole('separator', { name: 'Resize test point list' });
   const actions = frame.locator('.sidebar-global-actions');
   for (const theme of ['light', 'dark']) {
     await frame.locator('body').evaluate((node, theme) => {

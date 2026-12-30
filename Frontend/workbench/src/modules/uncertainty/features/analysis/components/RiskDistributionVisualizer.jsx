@@ -30,7 +30,7 @@ const formatNumber = (value, digits = 5) => {
   const number = Number(value);
   if (!Number.isFinite(number)) return "N/A";
   if (number === 0) return "0";
-  if (Math.abs(number) >= 1e7 || Math.abs(number) < 0.001) {
+  if (Math.abs(number) >= 1e12 || Math.abs(number) < 0.001) {
     return number.toExponential(3);
   }
   return groupDigits(Number(number.toPrecision(digits)));

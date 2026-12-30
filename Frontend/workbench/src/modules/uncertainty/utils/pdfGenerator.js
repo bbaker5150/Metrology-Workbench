@@ -1,3 +1,4 @@
+import { groupDigits, toSignificant } from "./digitGrouping";
 import { formatPointLimit } from "./pointLimitDisplay";
 import { computePointTmdeLimits } from "./pointTmdeLimits";
 import { formatInstrumentIdentity } from "./instrumentIdentity";
@@ -119,9 +120,9 @@ const formatNumber = (value, digits = 4) => {
   if (number === null) return "-";
   if (number === 0) return "0";
   const abs = Math.abs(number);
-  return abs >= 10000 || abs < 0.001
-    ? number.toExponential(Math.max(1, digits - 1))
-    : Number(number.toPrecision(digits)).toString();
+  if (abs >= 1e12 || abs < 0.001) return number.toExponential(Math.max(1, digits - 1));
+  // Whole digits are never rounded away: 12,345 to four figures is not 12,350.
+  return groupDigits(Number(toSignificant(number, digits)));
 };
 
 const formatPercent = (value) => {

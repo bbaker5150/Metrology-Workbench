@@ -1,9 +1,10 @@
 import { useMemo } from "react";
+import { formatSignificant } from "../../../utils/digitGrouping";
 
 const formatMagnitude = (value) => {
   if (!Number.isFinite(Number(value))) return "0";
   if (Number(value) === 0) return "0";
-  return Number(value).toPrecision(4);
+  return formatSignificant(value, 4);
 };
 
 // A native React contribution chart is intentionally used here instead of an

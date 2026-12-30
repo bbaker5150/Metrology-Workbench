@@ -1,4 +1,5 @@
 import Latex from "../../../../components/common/Latex";
+import { formatSignificant, groupDigits, toSignificant } from "../../../../utils/digitGrouping";
 import {
   InvNormalDistribution,
   vbNormSDist,
@@ -10,7 +11,7 @@ import {
 const safePrecision = (val, precision = 4) => {
   const num = parseFloat(val);
   if (isNaN(num) || !isFinite(num)) return "N/A";
-  return num.toPrecision(precision);
+  return toSignificant(num, precision);
 };
 
 const safeFixed = (val, digits = 4) => {
@@ -425,7 +426,7 @@ export const TarBreakdown = ({ results, inputs }) => {
                   <li key={index} style={{ border: "none", padding: "2px 0" }}>
                     <span className="label">{comp.name}</span>
                     <span className="value">
-                      {comp.span.toPrecision(4)} {safeNativeUnit}
+                      {formatSignificant(comp.span, 4)} {safeNativeUnit}
                     </span>
                   </li>
                 ))}
@@ -458,7 +459,7 @@ export const TarBreakdown = ({ results, inputs }) => {
                   <li key={index} style={{ border: "none", padding: "2px 0" }}>
                     <span className="label">{comp.name}</span>
                     <span className="value">
-                      {comp.span.toPrecision(4)} {safeNativeUnit}
+                      {formatSignificant(comp.span, 4)} {safeNativeUnit}
                     </span>
                   </li>
                 ))}
@@ -536,7 +537,7 @@ export const PfaBreakdown = ({ results, inputs }) => {
           <li>
             True UUT Error (σ<sub>uut</sub>):{" "}
             <strong>
-              {safePrecision(results.uUUT, 4)} {safeNativeUnit}
+              {groupDigits(safePrecision(results.uUUT, 4))} {safeNativeUnit}
             </strong>
             <Latex>{`$$\\sigma_{uut} = \\sqrt{\\sigma_{observed}^2 - u_{combined}^2}$$`}</Latex>
           </li>
@@ -544,7 +545,7 @@ export const PfaBreakdown = ({ results, inputs }) => {
             <div style={{ marginBottom: "5px" }}>
               Observed Error (σ<sub>obs</sub>):{" "}
               <strong>
-                {safePrecision(results.uDev, 4)} {safeNativeUnit}
+                {groupDigits(safePrecision(results.uDev, 4))} {safeNativeUnit}
               </strong>
             </div>
             <Latex>{`$$ L_{eff} = \\frac{L_{Up} - L_{Low}}{2} = ${safePrecision(effectiveHalfSpan, 4)} $$`}</Latex>
@@ -740,7 +741,7 @@ export const PfrBreakdown = ({ results, inputs }) => {
           <li>
             True UUT Error (σ<sub>uut</sub>):{" "}
             <strong>
-              {results.uUUT.toPrecision(4)} {safeNativeUnit}
+              {formatSignificant(results.uUUT, 4)} {safeNativeUnit}
             </strong>
             <Latex>{`$$\\sigma_{uut} = \\sqrt{\\sigma_{observed}^2 - u_{combined}^2}$$`}</Latex>
           </li>
@@ -748,7 +749,7 @@ export const PfrBreakdown = ({ results, inputs }) => {
             <div style={{ marginBottom: "5px" }}>
               Observed Error (σ<sub>obs</sub>):{" "}
               <strong>
-                {results.uDev.toPrecision(4)} {safeNativeUnit}
+                {formatSignificant(results.uDev, 4)} {safeNativeUnit}
               </strong>
             </div>
             <Latex>{`$$ L_{eff} = \\frac{L_{Up} - L_{Low}}{2} = ${effectiveHalfSpan.toPrecision(4)} $$`}</Latex>
@@ -1147,14 +1148,14 @@ export const GBPFABreakdown = ({ inputs, results }) => {
           <li>
             True UUT Error (σ<sub>uut</sub>):{" "}
             <strong>
-              {results.gbResults.GBPFAUUUT.toPrecision(4)} {safeNativeUnit}
+              {formatSignificant(results.gbResults.GBPFAUUUT, 4)} {safeNativeUnit}
             </strong>
           </li>
           <li>
             <div style={{ marginBottom: "5px" }}>
               Observed Error (σ<sub>obs</sub>):{" "}
               <strong>
-                {results.gbResults.GBPFAUDEV.toPrecision(4)} {safeNativeUnit}
+                {formatSignificant(results.gbResults.GBPFAUDEV, 4)} {safeNativeUnit}
               </strong>
             </div>
             <p style={{ fontSize: "0.9em", color: "var(--text-color-muted)" }}>
@@ -1358,14 +1359,14 @@ export const GBPFRBreakdown = ({ inputs, results }) => {
           <li>
             True UUT Error (σ<sub>uut</sub>):{" "}
             <strong>
-              {results.gbResults.GBPFAUUUT.toPrecision(4)} {safeNativeUnit}
+              {formatSignificant(results.gbResults.GBPFAUUUT, 4)} {safeNativeUnit}
             </strong>
           </li>
           <li>
             <div style={{ marginBottom: "5px" }}>
               Observed Error (σ<sub>obs</sub>):{" "}
               <strong>
-                {results.gbResults.GBPFAUDEV.toPrecision(4)} {safeNativeUnit}
+                {formatSignificant(results.gbResults.GBPFAUDEV, 4)} {safeNativeUnit}
               </strong>
             </div>
             <p style={{ fontSize: "0.9em", color: "var(--text-color-muted)" }}>

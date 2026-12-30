@@ -21850,7 +21850,8 @@ body.light-mode .uncertainty-module :is(.content-area, .results-content, .result
 
 /* Insertion buttons sit across the top rule and light headers retain columns. */
 .uncertainty-module .instrument-column-insert-button { top: -16px; right: -8px; }
-.uncertainty-module .instrument-panel-table-container { padding-top: 0; }
+/* The panel rounds its own corners; rounding here cut the header rule of an empty table. */
+.uncertainty-module .instrument-panel-table-container { padding-top: 0; border-radius: 0; }
 body.light-mode .uncertainty-module :is(.instrument-equipment-table, .instrument-table-viewport) {
   --instrument-header-divider-color: #dbe3ee;
 }
@@ -22162,17 +22163,19 @@ body.light-mode .uncertainty-module :is(.instrument-equipment-table, .instrument
 .uncertainty-module .budget-component-type { vertical-align: middle; }
 .uncertainty-module .repeatability-fixed-distribution { font-weight: 400; }
 
-/* Paint dividers with each sticky header, like its bottom rule. Collapsed
-   table borders can disappear when inserting or focusing adjacent columns. */
+/* Collapsed borders can disappear when inserting or focusing adjacent columns,
+   and are not painted with a moving header. They only keep their space here:
+   thead::before (end of this file) draws the rules, each header its divider. */
 .uncertainty-module .instrument-equipment-table > thead > tr > th {
-  border-block-color: var(--instrument-header-divider-color);
-  box-shadow: inset 0 -1px 0 var(--instrument-header-divider-color);
+  border-block-color: transparent;
+  background: transparent !important; box-shadow: none !important;
 }
 .uncertainty-module .instrument-equipment-table > thead > tr > th:not(:last-child) {
   border-right: 1px solid transparent !important;
-  box-shadow:
-    inset -1px 0 0 var(--instrument-header-divider-color),
-    inset 0 -1px 0 var(--instrument-header-divider-color);
+}
+.uncertainty-module .instrument-equipment-table > thead > tr > th:not(:last-child)::before {
+  content: ""; position: absolute; inset: -1px -1px 0 auto; width: 1px; pointer-events: none;
+  background: var(--instrument-header-divider-color);
 }
 
 /* Empty measurement areas share the point-list hint's arrow scale. */
@@ -22535,10 +22538,11 @@ body.dark-mode .uncertainty-module .instrument-equipment-table > thead > tr > th
 .uncertainty-module .instrument-source-row-name .instrument-source-name-input {
   flex: 1 1 0; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; field-sizing: fixed;
 }
-/* Actions remain outside column layout while their surface joins the table. */
+/* Actions remain outside column layout while their surface joins the table. It
+   overlaps the table by a pixel, so no seam shows at fractional zoom. */
 .instrument-table-viewport { position: relative; min-width: 0; }
 .instrument-table-viewport.has-instrument-actions { padding-right: 28px; }
-.instrument-action-layer { position: absolute; inset: 0 0 0 auto; width: 28px; overflow: hidden; pointer-events: none; z-index: 5; }
+.instrument-action-layer { position: absolute; inset: 0 0 0 auto; width: 29px; overflow: hidden; pointer-events: none; z-index: 5; }
 .instrument-action-surfaces { position: absolute; inset: 0; pointer-events: none; }
 .instrument-action-surfaces > div { position: absolute; left: 0; right: 0; box-sizing: border-box; }
 .instrument-action-paint { position: absolute; left: 0; table-layout: fixed; border-collapse: collapse; border-spacing: 0; margin: 0; min-width: 0; max-width: none; }
@@ -22589,10 +22593,6 @@ body.dark-mode .uncertainty-module .instrument-equipment-table > thead > tr > th
 /* The detached action strip continues the last header, not a new column. */
 .uncertainty-module .instrument-equipment-table > thead > tr > th:last-child {
   border-right: 0 !important;
-}
-.instrument-action-header .instrument-action-paint,
-.instrument-action-header .instrument-action-paint :is(thead, tr, th) {
-  border-inline: 0 !important;
 }
 
 /* Icon-only add, remove and close actions share the instrument row treatment.
@@ -22729,13 +22729,15 @@ button.uncertainty-symbol-button:is(:hover, :focus-visible):not(:disabled) {
 .uncertainty-module .instrument-equipment-table:not(#\#) > thead > tr > th {
   position: relative; top: auto; z-index: auto; will-change: auto;
 }
-/* Collapsed cells do not paint under their own borders, which left a hairline
-   between columns and above the row. This sheet backs the whole row. */
+/* One sheet paints the whole row's surface, top rule and bottom rule, so no
+   gap can open between columns. Another continues it over the action strip. */
+.instrument-action-header > div,
 .uncertainty-module .instrument-equipment-table:not(#\#) > thead::before {
   content: ""; display: block; position: absolute; inset: -1px 0 0; z-index: -1; pointer-events: none;
-  border-top: 1px solid var(--instrument-header-divider-color);
+  border-block: 1px solid var(--instrument-header-divider-color);
   background: linear-gradient(var(--component-bg), var(--component-bg)), var(--content-background);
 }
+body.dark-mode .instrument-action-header > div,
 body.dark-mode .uncertainty-module .instrument-equipment-table:not(#\#) > thead::before {
   background: linear-gradient(180deg, color-mix(in srgb, var(--component-header-bg) 55%, var(--content-background)), var(--component-header-bg)), var(--content-background);
 }

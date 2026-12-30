@@ -6,6 +6,7 @@ import { faMinus, faExchangeAlt, faCopy, faRightLeft } from "@fortawesome/free-s
 import UnitPicker from "../common/UnitPicker";
 import InlineMenuSelect from "../common/InlineMenuSelect";
 import { useSessionUnits } from "../../context/SessionUnitsContext";
+import { formatSignificant, withoutDigitGroups } from "../../utils/digitGrouping";
 import { conversionQuantity, conversionUnitBase, convertMeasurementUnit, unitConverterCatalog } from "../../utils/unitConversion";
 import './UnitConverter.css';
 
@@ -74,7 +75,7 @@ const UnitConverter = ({ isOpen, onClose }) => {
 
   const conversion = useMemo(() => {
     if (!String(inputValue).trim()) return {value: '---'};
-    try { return {value: convertMeasurementUnit(inputValue, fromUnit, toUnit, {temperatureMode, decibelMode}).toPrecision(7)}; }
+    try { return {value: formatSignificant(convertMeasurementUnit(inputValue, fromUnit, toUnit, {temperatureMode, decibelMode}), 7)}; }
     catch (error) { return {value: '---', error: error.message}; }
   }, [inputValue, fromUnit, toUnit, temperatureMode, decibelMode]);
   const convertedValue = conversion.value;
@@ -86,7 +87,7 @@ const UnitConverter = ({ isOpen, onClose }) => {
 
   const handleCopy = () => {
       if(convertedValue !== "---") {
-          navigator.clipboard.writeText(convertedValue);
+          navigator.clipboard.writeText(withoutDigitGroups(convertedValue));
       }
   };
 

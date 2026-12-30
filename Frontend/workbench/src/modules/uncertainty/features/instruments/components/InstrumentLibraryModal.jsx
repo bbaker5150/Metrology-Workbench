@@ -241,6 +241,8 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
         newRows.current.add(row.id);
         untouchedRows.current.add(row.id);
         onChangeDrafts?.([row], true);
+        // The new row sorts to the top, which may be scrolled out of sight.
+        window.requestAnimationFrame(() => windowRef.current?.querySelector(`tr[data-instrument-id="${row.id}"]`)?.scrollIntoView?.({ block: "center" }));
         continue;
       }
       const old = previous.get(row.id);

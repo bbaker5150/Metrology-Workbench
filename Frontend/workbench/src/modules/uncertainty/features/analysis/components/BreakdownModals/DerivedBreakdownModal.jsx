@@ -3,6 +3,7 @@ import * as math from "../../../../utils/equationMath";
 import React, { useMemo } from 'react';
 import ReactDOM from 'react-dom';
 import Latex from "../../../../components/common/Latex";
+import { formatSignificant, groupDigits } from "../../../../utils/digitGrouping";
 import { unitSystem, calculateUncertaintyFromToleranceObject } from "../../../../utils/uncertaintyMath";
 import useFloatingWindow from '../../../../hooks/useFloatingWindow';
 
@@ -257,8 +258,8 @@ const DerivedBreakdownModal = ({ isOpen, onClose, breakdownData }) => {
                                 <tbody>{(monteCarlo.inputs || []).map((input, index) => (
                                     <tr key={input.componentId || input.symbol || index}>
                                         <td>{input.symbol || `x${index + 1}`}</td>
-                                        <td>{formatNumberForLatex(Number(input.meanBase), 7)}</td>
-                                        <td>{formatNumberForLatex(Number(input.standardUncertaintyBase), 7)}</td>
+                                        <td>{groupDigits(formatNumberForLatex(Number(input.meanBase), 7))}</td>
+                                        <td>{groupDigits(formatNumberForLatex(Number(input.standardUncertaintyBase), 7))}</td>
                                         <td>{typeof monteCarlo.influenceFractions?.[index] === "number" && Number.isFinite(monteCarlo.influenceFractions[index])
                                             ? `${formatNumberForLatex(100 * monteCarlo.influenceFractions[index], 5)}%` : ""}</td>
                                     </tr>
@@ -284,17 +285,17 @@ const DerivedBreakdownModal = ({ isOpen, onClose, breakdownData }) => {
                             <h5>Final Budget Combination</h5>
                             <p>The Monte Carlo approximation is combined by RSS with UUT resolution and any manual final-budget components.</p>
                             <Latex>{`$$ u_y = \\mathbf{${formatNumberForLatex(combinedUncertaintyInDerivedUnit, 6)}} \\text{ ${derivedUnit}} $$`}</Latex>
-                            <strong>Final Combined Uncertainty: {Number.isFinite(combinedUncertaintyInDerivedUnit) ? `${combinedUncertaintyInDerivedUnit.toPrecision(6)} ${derivedUnit}` : 'N/A'}</strong>
+                            <strong>Final Combined Uncertainty: {Number.isFinite(combinedUncertaintyInDerivedUnit) ? `${formatSignificant(combinedUncertaintyInDerivedUnit, 6)} ${derivedUnit}` : 'N/A'}</strong>
                         </div>
                     </>
                 )}
 
                 {/* Component Breakdown Loop */}
                 {!usesMonteCarlo && formulaTerms.map((term, index) => {
-                     const formattedValueUi = formatNumberForLatex(term.ui_native);
+                     const formattedValueUi = groupDigits(formatNumberForLatex(term.ui_native));
                      const displayValueUnitUi = term.ui_unit_native;
                      const formattedCi = formatNumberForLatex(term.ci);
-                     const formattedContribution = (term && !isNaN(term.contribution)) ? formatNumberForLatex(term.contribution) : 'N/A';
+                     const formattedContribution = (term && !isNaN(term.contribution)) ? groupDigits(formatNumberForLatex(term.contribution)) : 'N/A';
 
                     let derivativeDisplay = '';
                     let derivativeTex = '';
@@ -332,14 +333,14 @@ const DerivedBreakdownModal = ({ isOpen, onClose, breakdownData }) => {
                                             <li>The coefficient used in the calculation is a central finite difference. The symbolic derivative is an explanatory reference.</li>
                                             {derivativeTex && <li><Latex>{`$$ \\frac{\\partial f}{\\partial ${symbol}} = ${derivativeTex} $$`}</Latex></li>}
                                             <li><Latex>{`$$ c_{${symbol}} \\approx \\frac{f(\\mathbf{x}+h_{${symbol}}\\mathbf{e}_{${symbol}})-f(\\mathbf{x}-h_{${symbol}}\\mathbf{e}_{${symbol}})}{2h_{${symbol}}} = ${formattedCi} $$`}</Latex></li>
-                                            <li>Input step: {formatNumberForLatex(budgetComp.sensitivityStep_native, 7)} {displayValueUnitUi}</li>
+                                            <li>Input step: {groupDigits(formatNumberForLatex(budgetComp.sensitivityStep_native, 7))} {displayValueUnitUi}</li>
                                         </>}
                                     </ul>
                                 </li>
 
                                 <li><strong>Contribution (<Latex>{term.isInput ? `$|c_{${symbol}} \\times u_{${symbol}}|$` : `$u_{${symbol}}$`}</Latex>):</strong> {formattedContribution} {derivedUnit}</li>
                                 {term.quantity > 1 && (
-                                    <li><strong>Quantity-adjusted Variance Term (<Latex>{`$${term.quantity} \\cdot u_{${symbol}}^2$`}</Latex>):</strong> {formatNumberForLatex(term.varianceDerivedSq, 5)}</li>
+                                    <li><strong>Quantity-adjusted Variance Term (<Latex>{`$${term.quantity} \\cdot u_{${symbol}}^2$`}</Latex>):</strong> {groupDigits(formatNumberForLatex(term.varianceDerivedSq, 5))}</li>
                                 )}
 
                                 {/* 2nd-order Taylor term (nonlinear equations): ½·f″·u². */}

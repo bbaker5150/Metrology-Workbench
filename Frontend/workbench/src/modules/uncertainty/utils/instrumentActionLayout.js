@@ -52,19 +52,15 @@ export function syncInstrumentActions(container, table, layer, pointer = null, h
     bands.push(band);
     return band;
   };
-  // Extend the actual header/area surfaces, including their themed rules.
+  // Extend the actual area surfaces, including their themed rules.
   const copySurface = (band, cell) => {
     if (!band || !cell) return;
     const style = getComputedStyle(cell), rowStyle = getComputedStyle(cell.parentElement);
     band.style.backgroundColor = ['transparent', 'rgba(0, 0, 0, 0)'].includes(style.backgroundColor) ? rowStyle.backgroundColor : style.backgroundColor;
-    const paint = copyRules(band, style, style, cell.tagName === 'TH', collapsedTop(cell, style));
+    const paint = copyRules(band, style, style, collapsedTop(cell, style));
     paint.style.backgroundColor = band.style.backgroundColor;
     paint.style.backgroundImage = style.backgroundImage;
-    // A header extension carries horizontal rules only. A copied side
-    // shadow would create a divider inside the independent action strip.
-    paint.style.boxShadow = cell.tagName === 'TH'
-      ? `inset 0 -1px 0 ${style.getPropertyValue('--instrument-header-divider-color') || style.borderBottomColor}`
-      : style.boxShadow;
+    paint.style.boxShadow = style.boxShadow;
     paint.style.position = style.position;
     paint.style.willChange = style.willChange;
   };
@@ -76,17 +72,16 @@ export function syncInstrumentActions(container, table, layer, pointer = null, h
     return above && parseFloat(above.borderBottomWidth) >= parseFloat(style.borderTopWidth)
       ? above.borderBottom : style.borderTop;
   };
-  const copyRules = (band, first, last, header = false, top = first.borderTop) => {
+  const copyRules = (band, first, last, top) => {
     const paintTable = document.createElement('table');
     paintTable.className = 'instrument-action-paint';
     const zoom = tableScale / scale;
     paintTable.style.zoom = zoom;
     paintTable.style.width = `${100 / zoom}%`;
     paintTable.style.top = `${-(parseFloat(top) || 0) / 2}px`;
-    const section = header ? paintTable.createTHead() : paintTable.createTBody();
-    const row = section.insertRow();
+    const row = paintTable.createTBody().insertRow();
     row.style.height = `${parseFloat(band.style.height) / zoom}px`;
-    const paint = document.createElement(header ? 'th' : 'td');
+    const paint = document.createElement('td');
     paint.style.borderTop = top;
     paint.style.borderBottom = last.borderBottom;
     row.appendChild(paint);
@@ -94,15 +89,15 @@ export function syncInstrumentActions(container, table, layer, pointer = null, h
     return paint;
   };
   let headerBand = null;
-  const header = [...(table.tHead?.rows[0]?.cells || [])].at(-1);
-  if (header) {
-    const rect = header.getBoundingClientRect();
+  if (table.tHead) {
+    const rect = table.tHead.getBoundingClientRect();
     // Like the header itself, its extension rests at the top of the table and
     // travels with the page's scroll.
     const travelled = headerFollow ? new DOMMatrix(getComputedStyle(table.tHead).transform).m42 * tableScale : 0;
     const band = surface('instrument-action-header', ...(headerFollow
       ? [rect.top - travelled, rect.bottom - travelled] : [Math.max(viewport.top, rect.top), Math.min(visibleBottom, rect.bottom)]));
-    copySurface(band, header);
+    // The stylesheet paints it with the same sheet as the header.
+    if (band) band.appendChild(document.createElement('div')).style.zoom = tableScale / scale;
     headerBand = band;
   }
   table.querySelectorAll(':scope > tbody > tr:not([data-instrument-id])').forEach(row => {
@@ -130,7 +125,7 @@ export function syncInstrumentActions(container, table, layer, pointer = null, h
       band.style.setProperty('--instrument-function-color', areaColor);
       // The portaled delete button cannot inherit the instrument row's accent.
       action.style.setProperty('--function-input-accent', first.getPropertyValue('--function-input-accent') || areaColor);
-      copyRules(band, first, last, false, collapsedTop(group[0].cells[0], first));
+      copyRules(band, first, last, collapsedTop(group[0].cells[0], first));
       band.dataset.instrumentId = action.dataset.instrumentId;
       band.dataset.measurementArea = action.dataset.measurementArea;
       band.toggleAttribute('data-cell-selected', cellSelected);
