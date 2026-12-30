@@ -79,8 +79,7 @@ import UniversalInstrumentModal from "./features/instruments/components/Universa
 import UnresolvedToleranceModal from "./features/testPoints/components/UnresolvedToleranceModal";
 import BugReportModal from "./components/modals/BugReportModal";
 import { getPointDiagnosticEntries } from "./utils/pointDiagnostics";
-import { createWalkthroughSteps } from "./components/common/walkthroughSteps";
-import GuidedWalkthrough from "./components/common/GuidedWalkthrough";
+import GuidedTutorial from "./components/tutorial/GuidedTutorial";
 import MeasurementAreaPopover from "./components/common/MeasurementAreaPopover";
 import SidebarColumnPopover from "./components/common/SidebarColumnPopover";
 import InlineMenuSelect from "./components/common/InlineMenuSelect";
@@ -2388,11 +2387,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
 
   const [isBugReportOpen, setIsBugReportOpen] = useState(false);
   const [isWalkthroughOpen, setIsWalkthroughOpen] = useState(false);
-  const [walkthroughStepIndex, setWalkthroughStepIndex] = useState(0);
   const walkthroughAutoStartedRef = useRef(false);
-
-  const walkthroughSteps = useMemo(() => createWalkthroughSteps(sessions.length), [sessions.length]);
-  const previousWalkthroughWorkflow = useRef(null);
 
   useEffect(() => {
     if (
@@ -2406,27 +2401,8 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     // the final session later left the user on an empty workspace with no
     // guidance.
     walkthroughAutoStartedRef.current = true;
-    setWalkthroughStepIndex(0);
     setIsWalkthroughOpen(true);
   }, [sessions.length, sessionsLoaded]);
-
-  useEffect(() => {
-    if (!isWalkthroughOpen) return;
-    const step = walkthroughSteps[walkthroughStepIndex];
-    if (step?.library) handleOpenLibrary();
-    else if (previousWalkthroughWorkflow.current === "Instrument Library" && step?.workflow !== "Instrument Library") setIsInstrumentBuilderOpen(false);
-    previousWalkthroughWorkflow.current = step?.workflow;
-    if (step?.id === "session-information") setIsSessionInfoOpen(true);
-    if (["session-requirements", "risk-inputs"].includes(step?.id)) setIsRequirementsOpen(true);
-    if (step?.workspace) {
-      const destination = { budget: "uncertaintyTool", overview: "overview", notes: "notes" }[step.workspace];
-      if (analysisMode !== destination) setAnalysisMode(destination);
-      // A topic in the right pane must also be reachable from full-width points.
-      setWorkspacePane("split");
-      setSidebarAutoFit(false);
-      setSidebarWidth(width => Math.min(width, Math.max(300, window.innerWidth - 640)));
-    }
-  }, [isWalkthroughOpen, walkthroughStepIndex, walkthroughSteps]);
 
   const [sessionImageCache, setSessionImageCache] = useState(new Map());
   const [riskResults, setRiskResults] = useState(null);
@@ -5576,6 +5552,31 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     } });
   };
 
+  // What the tutorial can see and do, as of this render.
+  const tutorialApp = {
+    sessions, session: currentSessionData, updateSession, editView,
+    selectedPointIds: selectedSidebarPointIds,
+    viewReady: loadedPreferencesSessionId === selectedSessionId,
+    view: { isSessionInfoOpen, isRequirementsOpen, sidebarWidth, sidebarAutoFit, workspacePane },
+    createSession: addSession,
+    selectSession: handleSelectSession,
+    undo: undoLastSessionChange,
+    expandArea: key => setExpandedFunctions(previous => previous.has(key) ? previous : new Set(previous).add(key)),
+    selectPoint: (point, uutId) => {
+      setSelectedTestPointId(point.id);
+      setSelectedSidebarPointIds([point.id]);
+      setSelectedTestPointContextUutId(uutId ?? null);
+      setSelectedUutId(null);
+      setVirtualPoint(null);
+    },
+    setWorkspace: workspace => {
+      setAnalysisMode(workspace === "budget" ? "uncertaintyTool" : "overview");
+      // The right pane must also be reachable from full-width test points.
+      editView({ workspacePane: "split", sidebarAutoFit: false,
+        sidebarWidth: width => Math.min(width, Math.max(300, window.innerWidth - 560)) });
+    },
+  };
+
   const cycleWorkspaceFit = () => {
     const next = { workspacePane: "split", sidebarAutoFit: false, instrumentAutoFit: false, sidebarWidth };
     if (sidebarAutoFit) {
@@ -5819,22 +5820,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
           onSave={saveBugReport}
           onDelete={handleDeleteBugReport}
         />
-        <GuidedWalkthrough
-          isOpen={isWalkthroughOpen}
-          actionContext={{
-            validateEquation, validateBudgetEquation,
-            sessionCount: sessions.length,
-            session: currentSessionData,
-            point: currentTestPoints.find(point => String(point.id) === String(selectedTestPointId)),
-            analysisMode,
-            instruments,
-            layout: { workspacePane, sidebarWidth, sidebarAutoFit, instrumentAutoFit },
-          }}
-          steps={walkthroughSteps}
-          stepIndex={walkthroughStepIndex}
-          onStepChange={setWalkthroughStepIndex}
-          onClose={() => setIsWalkthroughOpen(false)}
-        />
+        <GuidedTutorial isOpen={isWalkthroughOpen} onClose={() => setIsWalkthroughOpen(false)} app={tutorialApp} />
         {currentSessionData && (
           <>
             {" "}
@@ -6043,10 +6029,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                     type="button"
                     className="app-chrome-meta-icon"
                     data-tour="help-walkthrough"
-                    onClick={() => {
-                      if (!isWalkthroughOpen) setWalkthroughStepIndex(0);
-                      setIsWalkthroughOpen(open => !open);
-                    }}
+                    onClick={() => setIsWalkthroughOpen(open => !open)}
                     title="Open walkthrough"
                     aria-label="Open walkthrough"
                     data-ui-toggle

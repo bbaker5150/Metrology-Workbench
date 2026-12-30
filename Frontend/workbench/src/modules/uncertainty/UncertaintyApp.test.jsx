@@ -317,20 +317,20 @@ describe("UncertaintyApp", () => {
     expect(
       await screen.findByRole("dialog", { name: "Uncertalytics walkthrough" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Start an analysis session")).toBeInTheDocument();
+    expect(screen.getByText("Welcome to Uncertalytics!")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
 
     // Follow the real pointer sequence so the walkthrough's document listener
     // is installed before clicking a dialog that appeared on an async render.
     await act(async () => {});
     userEvent.click(screen.getByTitle("Add New Session"));
     expect(await screen.findByRole("combobox", { name: "Analysis Session" })).toBeInTheDocument();
-    await waitFor(
-      () =>
-        expect(
-          screen.getByText("Complete the session information"),
-        ).toBeInTheDocument(),
-      { timeout: 5000 },
-    );
+    // The step completes but waits for Continue, and the session is the tutorial's own.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+    expect(screen.getByRole("heading", { name: "1.1 Analysis Sessions" })).toBeInTheDocument();
+    expect(screen.getAllByText("Tutorial Session").length).toBeGreaterThan(0);
   });
 
   test("opens the walkthrough again from the header help button", async () => {
@@ -363,15 +363,13 @@ describe("UncertaintyApp", () => {
     expect(
       screen.getByRole("dialog", { name: "Uncertalytics walkthrough" }),
     ).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Walkthrough workflow'),{target:{value:'Instruments & Measurement Areas'}});
-    await waitFor(()=>expect(screen.getByRole('button',{name:'Instrument Overview',exact:true})).toHaveClass('active'));
-    expect(screen.getByText(/This is your Instrument Overview/)).toBeInTheDocument();
-    expect(screen.getByRole('button',{name:'Next',exact:true})).toBeEnabled();
-    fireEvent.change(screen.getByLabelText('Walkthrough workflow'),{target:{value:'Instrument Library'}});
-    fireEvent.change(screen.getByLabelText('Walkthrough step'),{target:{value: Array.from(screen.getByLabelText('Walkthrough step').options).find(option=>option.textContent.includes('View or edit specifications')).value}});
-    expect(await screen.findByRole('dialog',{name:'Instrument library',exact:true})).toBeVisible();
-    fireEvent.change(screen.getByLabelText('Walkthrough workflow'),{target:{value:'Advanced Features'}});
-    await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Instrument library',exact:true})).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Chapter Selection" }));
+    fireEvent.click(screen.getByRole("button", { name: "3.5 Results" }));
+    // Jumping ahead builds the example in a separate session.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Uncertainty Budget", exact: true })).toHaveClass("active"));
+    expect(screen.getByRole("heading", { name: "3.5 Results" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    expect(screen.getAllByText("Tutorial Session").length).toBeGreaterThan(0);
   });
 
   test("starts the walkthrough when the final existing session is deleted", async () => {
@@ -411,7 +409,7 @@ describe("UncertaintyApp", () => {
     expect(
       await screen.findByRole("dialog", { name: "Uncertalytics walkthrough" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Start an analysis session")).toBeInTheDocument();
+    expect(screen.getByText("Welcome to Uncertalytics!")).toBeInTheDocument();
   });
 
   test("adds points chronologically and assigns the UUT from the row", async () => {

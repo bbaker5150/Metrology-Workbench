@@ -785,7 +785,9 @@ passed as a prop only in the workbench, so the standalone build never bundles it
 - `SessionNotesWorkspace.jsx`: the DOCX notes editor
   (`@heyirisai/docx-editor-*`, pinned in `package.json`, runs locally).
 - Tools: `UnitConverter`, `ReverseTraceabilityTool`, `AcShuntImportTool`.
-- `GuidedWalkthrough` + `walkthroughSteps.js`: the in-app tutorial.
+- `components/tutorial`: the in-app tutorial. `tutorialSteps.js` holds the copy and
+  steps, `tutorialExample.js` the worked example behind "Do it for me", and
+  `GuidedTutorial.jsx` the spotlight and card.
 - `utils/fileIo.js`: import and export of session files.
 - `utils/submitOnEnter.js`: Enter-to-commit without `<form>` (required by the
   SharePoint host).
