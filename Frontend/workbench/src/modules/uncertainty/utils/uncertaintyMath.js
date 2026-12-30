@@ -1,4 +1,4 @@
-import { groupDigits } from "./digitGrouping";
+import { formatSignificant, groupDigits } from "./digitGrouping";
 import { DIMENSIONS_BY_QUANTITY } from "./unitDimensions";
 import { createCompoundUnitResolver } from "./compoundUnits";
 import { inputSymbol } from "./budgetScope";
@@ -1396,12 +1396,10 @@ export const getToleranceErrorSummary = (toleranceObject, referencePoint, option
     Math.abs(totalHighDeviation + totalLowDeviation) < 1e-9 &&
     totalHighDeviation > 0
   ) {
-    return `±${totalHighDeviation.toPrecision(3)} ${nominalUnitLabel}`;
+    return `±${formatSignificant(totalHighDeviation, 3)} ${nominalUnitLabel}`;
   }
 
-  return `+${totalHighDeviation.toPrecision(
-    3
-  )} / ${totalLowDeviation.toPrecision(3)} ${nominalUnitLabel}`;
+  return `+${formatSignificant(totalHighDeviation, 3)} / ${formatSignificant(totalLowDeviation, 3)} ${nominalUnitLabel}`;
 };
 
 export const getAbsoluteLimits = (toleranceObject, referencePoint, { snap = true, unitContext = "measurement" } = {}) => {

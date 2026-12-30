@@ -1,4 +1,4 @@
-import { groupDigits } from "../../../utils/digitGrouping";
+import { formatSignificant, groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import StackedToleranceSummary from "./StackedToleranceSummary";
 import { FLUSH_EDITORS } from "../../../hooks/usePageExitRecovery";
@@ -67,10 +67,7 @@ const formatNumber = (value, sigFigs = 4) => {
   if (value == null || value === "") return "N/A";
   const n = Number(value);
   if (!Number.isFinite(n)) return "N/A";
-  // Large magnitudes read as grouped digits ("10,000"), not as an exponent.
-  return Math.abs(n) >= 10 ** sigFigs && Math.abs(n) < 1e9
-    ? groupDigits(Number(n.toPrecision(sigFigs)))
-    : groupDigits(n.toPrecision(sigFigs));
+  return formatSignificant(n, sigFigs);
 };
 
 // Result cards should expose useful precision without leaking floating-point

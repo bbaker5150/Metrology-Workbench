@@ -2,6 +2,7 @@ import SymbolButton from "../../../components/common/SymbolButton";
 import GrowingNumericInput from "../../../components/common/GrowingNumericInput";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import ReactDOM from "react-dom";
+import { groupDigits } from "../../../utils/digitGrouping";
 import BuilderUnitSelect from "../../instruments/components/BuilderUnitSelect";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -73,7 +74,7 @@ export const calculateRepeatabilityStats = (values = []) => {
 
 const formatStat = (value, digits = 6) => {
   const numeric = Number(value);
-  return Number.isFinite(numeric) ? String(Number(numeric.toPrecision(digits))) : "—";
+  return Number.isFinite(numeric) ? groupDigits(Number(numeric.toPrecision(digits))) : "—";
 };
 
 const RepeatabilityModal = ({

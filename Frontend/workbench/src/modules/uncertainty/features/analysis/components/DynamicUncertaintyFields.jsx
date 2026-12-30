@@ -5,6 +5,7 @@ import { v4 as uuid } from "uuid";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {  faLink } from "@fortawesome/free-solid-svg-icons";
 import GrowingNumericInput from "../../../components/common/GrowingNumericInput";
+import { withoutDigitGroups } from "../../../utils/digitGrouping";
 import { getUnitDisplayLabel } from "../../../utils/uncertaintyMath";
 import { resolveDynamicComponent, validateBudgetEquation, dynamicMeasurementUnit, dynamicMeasurementValue, convertDynamicTablePoint, dynamicTablePointErrors, parseDynamicTablePoint } from "../../../utils/dynamicBudgetComponents";
 import { parse } from "../../../utils/equationMath";
@@ -131,8 +132,8 @@ export default function DynamicUncertaintyFields({
   const cells = [{ label: "Test point", key: "point" }, ...displayColumns.flatMap(column =>
     (draft.mode === "limits" ? ["low", "high"] : ["value"]).map(key => ({ column: column.id, key, label: key === "low" ? "Low" : key === "high" ? "High" : "Uncertainty" })))];
   const columnWidths = cells.map(cell => `calc(${Math.max(1, ...(draft.rows || []).map(row => String(cell.key === "point" ? pointValue(row) : row.values?.[cell.column]?.[cell.key] ?? "").length))}ch + 8px)`);
-  const setCell = (rows, index, cell, value) => {
-    const row = rows[index];
+  const setCell = (rows, index, cell, text) => {
+    const row = rows[index], value = withoutDigitGroups(text);
     let point = value;
     if (cell.key === "point" && measurementUnit !== draft.measurementUnit) {
       try { point = convertDynamicTablePoint(value, measurementUnit, draft.measurementUnit); } catch { /* Validation remains visible. */ }

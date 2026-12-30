@@ -2,6 +2,7 @@ import SymbolButton from "../../../../components/common/SymbolButton";
 import React, { useState, useMemo } from "react";
 import ReactDOM from "react-dom";
 import Latex from "../../../../components/common/Latex";
+import { formatSignificant } from "../../../../utils/digitGrouping";
 import useFloatingWindow from "../../../../hooks/useFloatingWindow";
 import {
   calculateUncertaintyFromToleranceObject,
@@ -54,16 +55,14 @@ const BreakdownItem = ({ comp, nominal }) => {
           !isNaN(comp.absoluteHigh) && (
             <li>
               <strong>Tolerance Limits:</strong>
-              {` ${comp.absoluteLow.toPrecision(
-                6
-              )} to ${comp.absoluteHigh.toPrecision(6)} ${nominal.unit}`}
+              {` ${formatSignificant(comp.absoluteLow, 6)} to ${formatSignificant(comp.absoluteHigh, 6)} ${nominal.unit}`}
             </li>
           )}
         <li className="limit-value-display">
           <strong>Limit (Half-Span):</strong>
           <strong>
             {typeof displayedValue === "number"
-              ? displayedValue.toPrecision(4)
+              ? formatSignificant(displayedValue, 4)
               : displayedValue}
           </strong>
           <select
@@ -255,7 +254,7 @@ const BreakdownDetails = ({ title, toleranceObject, referencePoint }) => {
         <div className="limit-value-display">
           <strong>
             {typeof displayedCombinedUncertainty === "number"
-              ? displayedCombinedUncertainty.toPrecision(4)
+              ? formatSignificant(displayedCombinedUncertainty, 4)
               : displayedCombinedUncertainty}
           </strong>
           <select
@@ -282,7 +281,7 @@ const BreakdownDetails = ({ title, toleranceObject, referencePoint }) => {
         <div className="limit-value-display">
           <strong>
             {typeof displayedExpandedUncertainty === "number"
-              ? displayedExpandedUncertainty.toPrecision(4)
+              ? formatSignificant(displayedExpandedUncertainty, 4)
               : displayedExpandedUncertainty}
           </strong>
           <select

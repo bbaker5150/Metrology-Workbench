@@ -1,5 +1,6 @@
 import React from "react";
 import RiskGauge from "./RiskGauge";
+import { formatSignificant, groupDigits } from "../../../utils/digitGrouping";
 
 const RiskMitigationDashboard = ({ results, onShowBreakdown, activeModals = [] }) => {
   if (!results) return null;
@@ -16,10 +17,10 @@ const RiskMitigationDashboard = ({ results, onShowBreakdown, activeModals = [] }
   // Formatters that gracefully degrade to "N/A" when the math engine could not
   // converge on guard-band limits.
   const fmtPct = (v) => (typeof v === "number" ? `${v.toFixed(4)} %` : "N/A");
-  const fmtNum = (v, d = 4) => (typeof v === "number" ? v.toFixed(d) : "N/A");
+  const fmtNum = (v, d = 4) => (typeof v === "number" ? groupDigits(v.toFixed(d)) : "N/A");
   const fmtLimit = (v) =>
-    typeof v === "number" ? v.toFixed(results.uutResolution + 1) : "N/A";
-  const fmt = (v, p = 6) => (typeof v === "number" ? v.toPrecision(p) : "N/A");
+    typeof v === "number" ? groupDigits(v.toFixed(results.uutResolution + 1)) : "N/A";
+  const fmt = (v, p = 6) => (typeof v === "number" ? formatSignificant(v, p) : "N/A");
 
   if (boundaryOnly) {
     const isLower = typeof guardBandInputs.uutLower === "number";

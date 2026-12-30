@@ -21,10 +21,13 @@ describe('unit converter',()=>{
     const copy=vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:copy}});
     render(<UnitConverter isOpen onClose={()=>{}}/>);
-    enter('2');expect(Number(result())).toBe(2000);
+    enter('2');expect(result()).toBe('2,000.000');
     fireEvent.click(screen.getByRole('button',{name:'From unit prefix'}));
     fireEvent.click(screen.getByRole('option',{name:/^Kilo k 10/}));
-    expect(Number(result())).toBe(2_000_000);
+    expect(result()).toBe('2,000,000');
+    // The copy goes into other programs, so it has no separators.
+    fireEvent.click(screen.getByTitle('Copy Result'));
+    expect(copy).toHaveBeenLastCalledWith('2000000');
     fireEvent.click(screen.getByTitle('Swap Units'));
     expect(Number(result())).toBe(.000002);
     fireEvent.click(screen.getByTitle('Copy Result'));

@@ -72,7 +72,7 @@ app.whenReady().then(async()=>{
     await page.getByRole('button',{name:'Show converter'}).click();
     const converter=page.getByRole('dialog',{name:'Unit converter'});
     await page.getByRole('spinbutton',{name:'Value to convert'}).fill('2');
-    assert.equal(Number(await converter.getByLabel('Converted value').innerText()),2000);
+    assert.equal(await converter.getByLabel('Converted value').innerText(),'2,000.000');
     const unitBounds=await converter.locator('.conv-side').first().evaluate(el=>({input:el.querySelector('input').getBoundingClientRect().right,prefix:el.querySelector('.inline-menu-select-trigger').getBoundingClientRect().right}));
     assert.ok(Math.abs(unitBounds.input-unitBounds.prefix)<1,JSON.stringify(unitBounds));
     for(const dark of [false,true]){await page.evaluate(dark=>{document.body.classList.toggle('dark-mode',dark);document.body.classList.toggle('light-mode',!dark);},dark);await page.screenshot({path:path.join(output,`converter-${dark?'dark':'light'}.png`)});}

@@ -1,3 +1,4 @@
+import { formatSignificant } from "../../utils/digitGrouping";
 import { correlationSourceGroups } from "../../utils/sourceCorrelations";
 import PointRangeSelect from "../../components/common/PointRangeSelect";
 import { inputBinding, inputSymbol } from "../../utils/budgetScope";
@@ -713,7 +714,7 @@ function Analysis({
       name: "Repeatability",
       sourcePointLabel: scope?.label
         ? `${scope.label} • N=${data.count}`
-        : `N=${data.count}, Mean=${data.mean.toPrecision(5)}`,
+        : `N=${data.count}, Mean=${formatSignificant(data.mean, 5)}`,
       type: "A",
       value_native: data.standardUncertainty ?? data.stdDev,
       unit_native: data.unit,

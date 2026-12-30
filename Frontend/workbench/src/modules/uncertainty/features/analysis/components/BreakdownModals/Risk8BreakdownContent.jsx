@@ -2,12 +2,13 @@ import React from "react";
 import { explainRiskConstraint } from "../../../../utils/mitigationDiagnostics";
 import { normalInvCDF } from "../../../../utils/risk8/riskEngine8";
 import Latex from "../../../../components/common/Latex";
+import { formatSignificant } from "../../../../utils/digitGrouping";
 
 const finite = (value) =>
   typeof value === "number" && Number.isFinite(value);
 
 const number = (value, digits = 6) =>
-  finite(value) ? Number(value).toPrecision(digits) : "N/A";
+  finite(value) ? formatSignificant(value, digits) : "N/A";
 
 const percent = (value, digits = 4) =>
   finite(value) ? `${Number(value).toFixed(digits)} %` : "N/A";
