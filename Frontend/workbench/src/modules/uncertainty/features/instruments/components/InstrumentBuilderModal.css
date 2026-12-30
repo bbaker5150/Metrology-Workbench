@@ -1,0 +1,541 @@
+/* --- Universal Instrument Modal Styling --- */
+
+/* 1. MODAL WRAPPER & RESET */
+.instrument-builder-wrapper.modal-content {
+    padding: 0 !important;
+    background-color: var(--background-color-secondary);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden; 
+    border: 1px solid var(--border-color);
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    height: 85vh; /* Enforce height */
+}
+
+/* 2. HEADER */
+.instrument-builder-wrapper .modal-header {
+    background-color: var(--component-header-bg);
+    border-bottom: 1px solid var(--border-color);
+    padding: 15px 25px;
+    flex-shrink: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: relative;
+}
+
+.instrument-builder-wrapper .modal-close-button {
+    position: static !important;
+    margin-left: auto;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    color: var(--text-color-muted);
+    transition: color 0.2s;
+}
+.instrument-builder-wrapper .modal-close-button:hover {
+    color: var(--text-color);
+}
+
+/* 3. IDENTITY CARD (Top Section - Floating Labels) */
+.identity-container {
+    padding: 25px 30px;
+    background-color: var(--background-color); 
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+    box-shadow: 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+    z-index: 10;
+}
+
+.identity-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--primary-color);
+    font-weight: 700;
+}
+
+.identity-card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 15px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-color-muted);
+}
+
+.instrument-source-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 58px;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.instrument-source-badge--shared {
+    color: #22c55e;
+    background: rgba(34, 197, 94, 0.14);
+    border-color: rgba(34, 197, 94, 0.42);
+}
+
+.instrument-source-badge--local {
+    color: #ce7015;
+    background: rgba(230, 126, 34, 0.14);
+    border-color: rgba(230, 126, 34, 0.45);
+}
+
+.instrument-source-badge--pending {
+    color: #a77b07;
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.42);
+}
+
+.library-lookup-btn {
+    background: transparent;
+    border: 1px solid var(--primary-color);
+    color: var(--primary-color);
+    padding: 6px 14px;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.2s ease;
+}
+.library-lookup-btn:hover {
+    background: var(--primary-color);
+    color: #fff;
+}
+
+.identity-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 25px; 
+    align-items: flex-start;
+}
+
+/* --- Floating Input Logic (SCOPED STRICTLY TO IDENTITY CARD) --- */
+.identity-container .floating-input-group {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+.identity-container .floating-input-group.full-width { grid-column: 1 / -1; }
+.identity-container .floating-input-group.small-width { max-width: 120px; }
+
+.identity-container .input-icon {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-color-muted);
+    font-size: 0.95rem;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.identity-container .floating-input-group input {
+    width: 100%;
+    padding: 14px 14px 14px 42px !important; 
+    background-color: var(--input-background) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    color: var(--text-color);
+    height: 52px; 
+    outline: none;
+    transition: border 0.2s, box-shadow 0.2s;
+}
+.identity-container .floating-input-group input:focus {
+    border-color: var(--primary-color) !important;
+    box-shadow: 0 0 0 2px var(--primary-color-light);
+}
+.identity-container .floating-input-group input:focus ~ .input-icon {
+    color: var(--primary-color);
+}
+
+/* Floating Label Animation */
+.identity-container .floating-input-group label {
+    position: absolute;
+    left: 42px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.95rem;
+    color: var(--text-color-muted);
+    pointer-events: none;
+    transition: all 0.2s ease;
+    z-index: 5;
+    padding: 0 4px;
+}
+.identity-container .floating-input-group input:not(:placeholder-shown) + label,
+.identity-container .floating-input-group input:focus + label {
+    top: 0px; 
+    left: 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background-color: var(--background-color); /* Mask border */
+    transform: translateY(-50%);
+}
+.identity-container .floating-input-group input:focus + label {
+     color: var(--primary-color);
+}
+
+/* 4. BUILDER WORKSPACE (Bottom Section) */
+.instrument-editor-body {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+    background-color: var(--background-color-secondary);
+    min-height: 0; 
+}
+
+/* Sidebar Rail */
+.function-nav-rail {
+    width: 260px;
+    background-color: var(--background-color-secondary);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+}
+.rail-header {
+    padding: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-color);
+    background-color: var(--component-header-bg);
+}
+.rail-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+}
+.rail-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 15px;
+    margin-bottom: 5px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    color: var(--text-color);
+    border: 1px solid transparent;
+}
+.rail-item:hover { background-color: var(--highlight-color, rgba(0,0,0,0.05)); }
+.rail-item.active { background-color: var(--primary-color-light); color: white; }
+
+/* Workspace Main */
+.function-workspace {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background-color: var(--background-color);
+    padding: 20px;
+    min-width: 0;
+}
+
+/* Workspace Header - Standard Inputs (NOT Floating) */
+.workspace-header {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 20px;
+    align-items: flex-end;
+    flex-shrink: 0;
+    padding-bottom: 20px;
+    border-bottom: 1px dashed var(--border-color);
+}
+
+.workspace-input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.workspace-input-group label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-color-muted);
+    text-transform: uppercase;
+}
+
+.workspace-input-group input {
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background-color: var(--input-background);
+    color: var(--text-color);
+    font-size: 0.95rem;
+    height: 42px; /* Fixed height to match Select */
+}
+.workspace-input-group input:focus {
+    border-color: var(--primary-color);
+    outline: none;
+}
+
+/* Ranges Table */
+.ranges-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background-color: var(--background-color);
+    overflow: hidden;
+    min-height: 0;
+}
+.panel-toolbar {
+    padding: 12px 20px;
+    background-color: var(--component-header-bg);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+}
+.ranges-table-container {
+    flex: 1;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+.ranges-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+.ranges-table th {
+    text-align: left;
+    padding: 12px 15px;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    color: var(--text-color-muted);
+    letter-spacing: 0.04em;
+    border-bottom: 1px solid var(--border-color);
+    background-color: var(--content-background);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+.ranges-table td {
+    padding: 8px 15px;
+    border-bottom: 1px solid var(--border-color);
+    vertical-align: middle;
+}
+
+/* Table Inputs - Compact */
+.ranges-table input {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background-color: transparent;
+    color: var(--text-color);
+    font-family: monospace;
+    font-size: 0.9rem;
+}
+.ranges-table input:focus, .ranges-table input:hover {
+    background-color: var(--input-background);
+    border-color: var(--border-color);
+}
+
+.range-resolution-control {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18px;
+    align-items: center;
+    gap: 6px;
+}
+
+.range-resolution-budget-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 24px;
+    color: var(--text-color-muted);
+    cursor: pointer;
+}
+
+.ranges-table .range-resolution-budget-toggle input {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--primary-color);
+    cursor: pointer;
+}
+
+.tolerance-cell {
+    padding: 6px 10px;
+    background-color: var(--background-color-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.tolerance-cell:hover { border-color: var(--primary-color); color: var(--primary-color); }
+
+/* 5. SLIDE OVER (Tolerance Editor) */
+.tolerance-slide-over {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 450px; /* Wider for forms */
+    height: 100%;
+    background-color: var(--background-color);
+    border-left: 1px solid var(--border-color);
+    box-shadow: -5px 0 30px rgba(0,0,0,0.15);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+}
+
+.slide-over-header {
+    padding: 20px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    background-color: var(--background-color-secondary);
+}
+.slide-over-title h3 { margin: 0 0 5px 0; font-size: 1.1rem; color: var(--primary-color); }
+.slide-over-subtitle { font-size: 0.85rem; color: var(--text-color-muted); }
+
+.slide-over-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 25px;
+    background-color: var(--background-color);
+}
+
+/* Fixes for ToleranceForm inside Slide Over */
+.slide-over-body input,
+.slide-over-body select {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--input-background);
+    color: var(--text-color);
+    margin-bottom: 10px;
+    font-size: 0.9rem;
+}
+.slide-over-body label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-color);
+}
+
+.slide-over-footer {
+    padding: 20px;
+    border-top: 1px solid var(--border-color);
+    background-color: var(--background-color-secondary);
+    text-align: right;
+}
+
+/* Footer Actions (Main Modal) */
+.editor-actions {
+    padding: 15px 30px;
+    border-top: 1px solid var(--border-color);
+    background-color: var(--background-color-secondary);
+    display: flex;
+    justify-content: flex-end;
+    gap: 15px;
+    flex-shrink: 0;
+}
+
+/* --- New Additions for Measurement Area & Actions --- */
+
+/* Measurement Area Wrapper */
+.measurement-area-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    grid-column: 1 / -1; 
+    margin-bottom: 0;
+}
+
+/* Color Picker Styling */
+.color-picker-input {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    border-radius: 6px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.color-picker-input::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+.color-picker-input::-webkit-color-swatch {
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+}
+
+/* Large Icon-Only Button (Green Check) */
+.btn-large-icon {
+    width: 48px;
+    height: 48px;
+    font-size: 1.2rem;
+    border-radius: 50%;
+    background: var(--primary-color);
+    color: white;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    transition: transform 0.2s, background 0.2s;
+}
+.btn-large-icon:hover {
+    background-color: var(--primary-color-dark);
+    transform: translateY(-2px);
+}
+.btn-large-icon:disabled {
+    background-color: var(--border-color);
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+    opacity: 0.7;
+}
+
+.slide-over-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: 20px;
+    border-top: 1px solid var(--border-color);
+    background-color: var(--background-color-secondary);
+}

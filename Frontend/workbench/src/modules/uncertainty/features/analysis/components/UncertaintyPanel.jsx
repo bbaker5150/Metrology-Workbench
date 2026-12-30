@@ -70,6 +70,7 @@ import {
   faCheckCircle,
   faTimesCircle,
   faMicroscope,
+  faArrowRight,
   faRulerCombined,
   faTools,
   faBookOpen,
@@ -152,6 +153,8 @@ import {
 // Utils
 import {
   getToleranceSummary,
+  getToleranceErrorSummary,
+  fullScaleInUnit,
   effectiveFloorTerm,
   canonicalUnit,
   getUnitDisplayLabel,
@@ -6632,9 +6635,477 @@ export const findUpdatedUutToleranceForPoint = (previousUut, updatedUut, point) 
   } : null;
 };
 
+// --- SHARED HELPER: Calculate Tolerance & Limits (Core Logic) ---
+const calculateToleranceMetrics = (activeTolerance, nominalObj) => {
+  const nominalVal = parseFloat(nominalObj?.value);
+
+  if (!activeTolerance || Object.keys(activeTolerance).length === 0) {
+    return {
+      numericTolerance: null,
+      limits: { low: "-", high: "-" },
+      display: "No Range / Spec",
+    };
+  }
+
+  if (isNaN(nominalVal)) {
+    return {
+      numericTolerance: null,
+      limits: { low: "-", high: "-" },
+      display: "No Value",
+    };
+  }
+
+  // 1. Try Meticulous Calculation (Complex Objects: Reading + Floor)
+  const getComponentValue = (comp) => {
+    if (comp === undefined || comp === null) return 0;
+    if (typeof comp === "object") {
+      const valStr = comp.high || comp.value || comp.tolerance;
+      const parsed = parseFloat(valStr);
+      return isNaN(parsed) ? 0 : parsed;
+    }
+    const parsed = parseFloat(comp);
+    return isNaN(parsed) ? 0 : parsed;
+  };
+
+  let total = 0;
+  let found = false;
+
+  // Reading
+  const readingComp =
+    activeTolerance.reading || activeTolerance.tolerances?.reading;
+  if (readingComp) {
+    const readingPcn = getComponentValue(readingComp);
+    if (readingPcn !== 0) {
+      total += Math.abs(nominalVal * (readingPcn / 100));
+      found = true;
+    }
+  }
+
+  // Floor
+  const floorComp = activeTolerance.floor || activeTolerance.tolerances?.floor;
+  if (floorComp) {
+    const floorVal = getComponentValue(floorComp);
+    if (floorVal !== 0) {
+      total += Math.abs(floorVal);
+      found = true;
+    }
+  }
+
+  // Generic (Single Value)
+  if (!found && (activeTolerance.tolerance || activeTolerance.value)) {
+    const tolVal = getComponentValue(activeTolerance);
+    if (tolVal !== 0) {
+      total += Math.abs(tolVal);
+      found = true;
+    }
+  }
+
+  // Range (% of Full Scale) - FIX
+  const rangeComp =
+    activeTolerance.tolerances?.range ||
+    (typeof activeTolerance.range === "object" ? activeTolerance.range : null);
+  if (rangeComp) {
+    const rangePcn = parseFloat(rangeComp.high) || Math.abs(parseFloat(rangeComp.low)) || 0;
+
+    const fs = fullScaleInUnit({ ...activeTolerance, range: rangeComp }, nominalObj.unit);
+
+    if (rangePcn !== 0 && !isNaN(fs)) {
+      // Basic % of Range calculation
+      total += Math.abs(fs * (rangePcn / 100));
+      found = true;
+    }
+  }
+
+  let numericTolerance = null;
+
+  if (found) {
+    numericTolerance = total;
+  } else {
+    // 2. Fallback: Parse Standard Utility String
+    const utilResult = getToleranceErrorSummary(activeTolerance, nominalObj);
+    if (
+      utilResult &&
+      utilResult !== "Not Calculated" &&
+      utilResult !== "± -" &&
+      !utilResult.includes("NaN")
+    ) {
+      const match = utilResult.match(/±\s*([\d.]+)/);
+      if (match && match[1]) {
+        numericTolerance = parseFloat(match[1]);
+      }
+    }
+  }
+
+  // Format Results
+  if (numericTolerance !== null) {
+    const low = nominalVal - numericTolerance;
+    const high = nominalVal + numericTolerance;
+    return {
+      numericTolerance,
+      limits: { low: low.toPrecision(6), high: high.toPrecision(6) },
+      display: `± ${Number(numericTolerance.toPrecision(4))} ${nominalObj?.unit || ""}`,
+    };
+  }
+
+  return {
+    numericTolerance: null,
+    limits: { low: "-", high: "-" },
+    display: "No Range / Spec",
+  };
+};
 
 // --- HELPERS FOR EQUATION EDITOR ---
 
+// ---  Inline Quick Add Row Component ---
+const QuickAddRow = ({
+  selectedUuts,
+  localRangeIndices,
+  resolveRangeHelper,
+  onSave,
+  showAreaColumn,
+  sessionData,
+  // NEW PROPS
+  viewMode,
+  rangeData,
+  contextId, // usually the UUT ID in range view
+  hoveredCell,
+  setHoveredCell,
+}) => {
+  // Local state for the inputs
+  const [val, setVal] = useState("");
+  const [unit, setUnit] = useState("");
+  const [section, setSection] = useState("");
+
+  // Determine effective selection based on View Mode
+  const effectiveSelectedUuts = useMemo(() => {
+    if (viewMode === "range" && contextId) {
+      const uut = sessionData.uuts.find((u) => u.id === contextId);
+      return uut ? [uut] : [];
+    }
+    return selectedUuts;
+  }, [viewMode, contextId, selectedUuts, sessionData.uuts]);
+
+  const isDisabled = effectiveSelectedUuts.length === 0;
+
+  // Auto-detect unit from selected UUT when selection changes
+  useEffect(() => {
+    if (effectiveSelectedUuts.length > 0) {
+      const primaryUut = effectiveSelectedUuts[0];
+
+      // If in Range View, use the specific range passed down
+      if (viewMode === "range" && rangeData?.unit) {
+        if (!unit) setTimeout(() => setUnit(rangeData.unit), 0);
+      }
+      // Otherwise resolve normally
+      else {
+        const { activeRange } = resolveRangeHelper(
+          primaryUut,
+          localRangeIndices,
+          null,
+          null,
+        );
+        if (activeRange?.unit && !unit) {
+          setTimeout(() => setUnit(activeRange.unit), 0);
+        }
+      }
+    }
+  }, [
+    effectiveSelectedUuts,
+    localRangeIndices,
+    resolveRangeHelper,
+    unit,
+    viewMode,
+    rangeData,
+  ]);
+
+  // Real-time Preview Calculation
+  const previewMetrics = useMemo(() => {
+    if (!val) return { display: "-", limits: { low: "-", high: "-" } };
+
+    let activeTolerance = {};
+
+    // If in Range View, FORCE the specific range
+    if (viewMode === "range" && rangeData) {
+      activeTolerance = rangeData;
+    }
+    // Otherwise use selection logic
+    else if (effectiveSelectedUuts.length > 0) {
+      const primaryUut = effectiveSelectedUuts[0];
+      const nominalObj = { value: val, unit: unit };
+      const { activeRange } = resolveRangeHelper(
+        primaryUut,
+        localRangeIndices,
+        null,
+        nominalObj,
+      );
+      activeTolerance = activeRange || {};
+    }
+
+    // Calculate limits
+    return calculateToleranceMetrics(activeTolerance, {
+      value: val,
+      unit: unit,
+    });
+  }, [
+    val,
+    unit,
+    effectiveSelectedUuts,
+    localRangeIndices,
+    resolveRangeHelper,
+    viewMode,
+    rangeData,
+  ]);
+
+  const handleSave = () => {
+    if (!val || !unit) return;
+
+    // Determine Measurement Area ID (Robust Lookup)
+    let areaId = null;
+    if (effectiveSelectedUuts.length > 0) {
+      const primaryUut = effectiveSelectedUuts[0];
+      if (primaryUut.measurementAreaId) {
+        areaId = primaryUut.measurementAreaId;
+      } else if (primaryUut.measurementArea && sessionData?.measurementAreas) {
+        const matchedArea = sessionData.measurementAreas.find(
+          (a) => a.name === primaryUut.measurementArea,
+        );
+        if (matchedArea) areaId = matchedArea.id;
+      }
+    }
+
+    // Construct payload
+    const newPoint = {
+      section: section,
+      measurementType: "direct",
+      testPointInfo: {
+        parameter: { name: "Measurement", value: val, unit: unit },
+      },
+      associatedUutIds: effectiveSelectedUuts.map((u) => u.id),
+      measurementAreaId: areaId,
+    };
+
+    // CRITICAL FIX: If in Range View, inject the specific tolerance
+    if (viewMode === "range" && rangeData) {
+      newPoint.uutTolerance = rangeData;
+    }
+
+    onSave(newPoint);
+    setVal("");
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter") handleSave();
+  };
+
+  return (
+    <tr
+      style={{
+        borderBottom: "1px solid var(--border-color)",
+        backgroundColor: "var(--background-secondary)",
+        transition: "background-color 0.2s ease",
+      }}
+    >
+      <td
+        className={`cell-section ${hoveredCell?.tableId === "points" && hoveredCell?.colIndex === 0 ? "col-hovered" : ""}`}
+        onMouseEnter={() =>
+          setHoveredCell && setHoveredCell({ tableId: "points", colIndex: 0 })
+        }
+        style={{ padding: "4px 8px" }}
+      >
+        <input
+          type="text"
+          placeholder="Section"
+          value={section}
+          onChange={(e) => setSection(e.target.value)}
+          onKeyDown={handleKeyDown}
+          disabled={isDisabled}
+          className="quick-add-input organic-input"
+          style={{
+            width: "100%",
+            background: "transparent",
+            border: "none",
+            padding: "6px 0",
+            fontSize: "0.9rem",
+            color: "var(--text-color)",
+            outline: "none",
+            borderBottom: "1px solid transparent",
+            transition: "border-color 0.2s",
+          }}
+          onFocus={(e) =>
+            (e.target.style.borderBottom = "1px solid var(--primary-color)")
+          }
+          onBlur={(e) =>
+            (e.target.style.borderBottom = "1px solid transparent")
+          }
+        />
+      </td>
+      <td
+        className={`cell-value ${hoveredCell?.tableId === "points" && hoveredCell?.colIndex === 1 ? "col-hovered" : ""}`}
+        onMouseEnter={() =>
+          setHoveredCell && setHoveredCell({ tableId: "points", colIndex: 1 })
+        }
+        style={{ padding: "4px 8px" }}
+      >
+        <input
+          type="text"
+          placeholder={isDisabled ? "Select UUT..." : "Value..."}
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+          onKeyDown={handleKeyDown}
+          disabled={isDisabled}
+          className="quick-add-input organic-input"
+          style={{
+            width: "100%",
+            background: "transparent",
+            border: "none",
+            padding: "6px 0",
+            fontSize: "0.9rem",
+            fontWeight: 600,
+            color: "var(--primary-color)",
+            outline: "none",
+            borderBottom: "1px solid transparent",
+            transition: "border-color 0.2s",
+          }}
+          onFocus={(e) =>
+            (e.target.style.borderBottom = "1px solid var(--primary-color)")
+          }
+          onBlur={(e) =>
+            (e.target.style.borderBottom = "1px solid transparent")
+          }
+        />
+      </td>
+      <td
+        className={`cell-unit ${hoveredCell?.tableId === "points" && hoveredCell?.colIndex === 2 ? "col-hovered" : ""}`}
+        onMouseEnter={() =>
+          setHoveredCell && setHoveredCell({ tableId: "points", colIndex: 2 })
+        }
+        style={{ padding: "4px 8px" }}
+      >
+        <input
+          type="text"
+          placeholder="Unit"
+          value={unit}
+          onChange={(e) => setUnit(e.target.value)}
+          onKeyDown={handleKeyDown}
+          disabled={isDisabled}
+          className="quick-add-input organic-input"
+          style={{
+            width: "100%",
+            background: "transparent",
+            border: "none",
+            padding: "6px 0",
+            fontSize: "0.9rem",
+            color: "var(--text-color-muted)",
+            outline: "none",
+            borderBottom: "1px solid transparent",
+            transition: "border-color 0.2s",
+          }}
+          onFocus={(e) =>
+            (e.target.style.borderBottom = "1px solid var(--primary-color)")
+          }
+          onBlur={(e) =>
+            (e.target.style.borderBottom = "1px solid transparent")
+          }
+        />
+      </td>
+      {/* Live Preview Columns */}
+      <td
+        className={`cell-tolerance ${hoveredCell?.tableId === "points" && hoveredCell?.colIndex === 3 ? "col-hovered" : ""}`}
+        onMouseEnter={() =>
+          setHoveredCell && setHoveredCell({ tableId: "points", colIndex: 3 })
+        }
+        style={{
+          padding: "4px 8px",
+          verticalAlign: "middle",
+          fontSize: "0.85rem",
+          fontStyle: "italic",
+          color: "var(--text-color-muted)",
+        }}
+      >
+        {previewMetrics.display}
+      </td>
+      <td
+        className={`cell-limit ${hoveredCell?.tableId === "points" && hoveredCell?.colIndex === 4 ? "col-hovered" : ""}`}
+        onMouseEnter={() =>
+          setHoveredCell && setHoveredCell({ tableId: "points", colIndex: 4 })
+        }
+        style={{
+          padding: "4px 8px",
+          verticalAlign: "middle",
+          fontSize: "0.85rem",
+          color: "var(--text-color-muted)",
+          position: "relative",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <span>
+            {previewMetrics.limits.low !== "-" ? (
+              <>
+                <span style={{ opacity: 0.7 }}>
+                  {previewMetrics.limits.low}
+                </span>
+                <span style={{ margin: "0 4px", fontSize: "0.75rem" }}>→</span>
+                <span style={{ opacity: 0.7 }}>
+                  {previewMetrics.limits.high}
+                </span>
+              </>
+            ) : (
+              "-"
+            )}
+          </span>
+          {!showAreaColumn && !isDisabled && val && (
+            <button
+              onClick={handleSave}
+              className="btn-icon-only"
+              style={{
+                color: "var(--primary-color)",
+                background: "transparent",
+                border: "none",
+                cursor: "pointer",
+                marginLeft: "8px",
+              }}
+            >
+              <FontAwesomeIcon icon={faArrowRight} />
+            </button>
+          )}
+        </div>
+      </td>
+      {showAreaColumn && (
+        <td className="cell-area">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <span></span>
+            {!isDisabled && val && (
+              <button
+                onClick={handleSave}
+                className="btn-icon-only"
+                style={{
+                  color: "var(--primary-color)",
+                  background: "transparent",
+                  border: "none",
+                  cursor: "pointer",
+                }}
+              >
+                <FontAwesomeIcon icon={faArrowRight} />
+              </button>
+            )}
+          </div>
+        </td>
+      )}
+    </tr>
+  );
+};
 
 const cancelReviewDrag = event => {
   event.preventDefault();
@@ -7567,6 +8038,39 @@ const SummaryDashboard = ({
     const index = ranges.findIndex((range) => sameId(range.id, newRangeId));
     setIdx((prev) => ({ ...prev, [item.id]: index >= 0 ? index : 0 }));
   };
+  // Create a range from the ghost add-row once the user has entered bounds and
+  // left the row (the ghost buffers until then — see GhostRangeRow). Seeds the
+  // tolerance structure from the active range, writes the entered bounds/unit in
+  // one transform, and makes it the active range.
+  const materializeGhostRange = (
+    kind,
+    item,
+    activeRangeId,
+    { min, max, unit, isSingleValue, value },
+    { openTolerance = false } = {},
+  ) => {
+    if (!onSessionSave) return;
+    if (isSingleValue ? value === "" : min === "" && max === "") return;
+    const { item: withRange, newRangeId } = addRangeToItem(item, activeRangeId);
+    const patch = isSingleValue
+      ? { isSingleValue: true, value, min: value, max: value, unit }
+      : { min, max, unit };
+    const updated = applyItemRangePatch(withRange, newRangeId, patch);
+    persistItem(kind, updated);
+    if (openTolerance) {
+      handoffMaterializedRangeToTolerance({
+        kind,
+        itemId: item.id,
+        newRangeId,
+        setPendingToleranceRangeKey,
+        setExpandedRangeKeys,
+      });
+    }
+    const setIdx = kind === "uut" ? setLocalRangeIndices : setTmdeRangeIndices;
+    const resolved = resolveUutRangeHelper(updated, {}, null, null).ranges || [];
+    const newIdx = newRangeId ? resolved.findIndex((r) => sameId(r.id, newRangeId)) : -1;
+    setIdx((prev) => ({ ...prev, [item.id]: newIdx >= 0 ? newIdx : 0 }));
+  };
   const handleRemoveRange = (kind, item, rangeId) => {
     if (!onSessionSave) return;
     const updated = removeParentRangeFromItem(item, rangeId);
@@ -8340,6 +8844,23 @@ const SummaryDashboard = ({
     );
   };
 
+  // The buffered "add" row at the bottom of an expanded range list.
+  const renderGhostRangeRow = (
+    kind,
+    item,
+    activeRange,
+    { includeDistribution, stateId = item.id },
+  ) => (
+    <GhostRangeRow
+      key={`ghost-${kind}-${stateId}`}
+      unit={activeRange?.unit || ""}
+      includeDistribution={includeDistribution}
+      dataGroup={itemStateKey(kind, stateId)}
+      onMaterialize={(bounds, options) =>
+        materializeGhostRange(kind, item, rangeIdOf(activeRange) ?? null, bounds, options)
+      }
+    />
+  );
 
 
   // Filter Data based on Hierarchy
@@ -11614,6 +12135,36 @@ function DetailedView({
     onSessionSave(next);
     setSelectedRangeIds({});
   };
+  // Create a range from the buffered ghost add-row (see SummaryDashboard twin).
+  const materializeGhostRangeDetail = (
+    kind,
+    item,
+    activeRangeId,
+    { min, max, unit, isSingleValue, value },
+    { openTolerance = false } = {},
+  ) => {
+    if (!onSessionSave) return;
+    if (isSingleValue ? value === "" : min === "" && max === "") return;
+    const { item: withRange, newRangeId } = addRangeToItem(item, activeRangeId);
+    const patch = isSingleValue
+      ? { isSingleValue: true, value, min: value, max: value, unit }
+      : { min, max, unit };
+    const updated = applyItemRangePatch(withRange, newRangeId, patch);
+    persistInlineItemDetail(kind, updated);
+    if (openTolerance) {
+      handoffMaterializedRangeToTolerance({
+        kind,
+        itemId: item.id,
+        newRangeId,
+        setPendingToleranceRangeKey,
+        setExpandedRangeKeys,
+      });
+    }
+    const setIdx = kind === "uut" ? setLocalRangeIndices : setTmdeRangeIndices;
+    const resolved = resolveUutRangeHelper(updated, {}, null, null).ranges || [];
+    const newIdx = newRangeId ? resolved.findIndex((r) => sameId(r.id, newRangeId)) : -1;
+    setIdx((prev) => ({ ...prev, [item.id]: newIdx >= 0 ? newIdx : 0 }));
+  };
   // Instant, confirm-free deletion (context-menu delete path).
   const deleteRangeDetail = (kind, item, rangeId) => {
     if (!onSessionSave) return;
@@ -11992,6 +12543,30 @@ function DetailedView({
     );
   };
 
+  // Buffered "add" row for the Detailed View (see SummaryDashboard twin). The
+  // extra Distribution column means the ghost mirrors includeDistribution.
+  const renderGhostRangeRowDetail = (
+    kind,
+    item,
+    activeRange,
+    { includeDistribution, stateId = item.id },
+  ) => (
+    <GhostRangeRow
+      key={`ghost-${kind}-${stateId}`}
+      unit={activeRange?.unit || ""}
+      includeDistribution={includeDistribution}
+      dataGroup={itemStateKey(kind, stateId)}
+      onMaterialize={(bounds, options) =>
+        materializeGhostRangeDetail(
+          kind,
+          item,
+          rangeIdOf(activeRange) ?? null,
+          bounds,
+          options,
+        )
+      }
+    />
+  );
 
   const equationInputRef = useRef(null);
   const equationEditorSurfaceRef = useRef(null);
