@@ -25,7 +25,7 @@ export function createInstrumentFloatingScrollbar(container) {
   const hide = () => {
     releaseScroll(bar);
     if (document.activeElement === bar) bar.blur();
-    bar.hidden = true;
+    if (!bar.hidden) bar.hidden = true;
   };
   const sync = () => {
     if (container.scrollWidth <= container.clientWidth + 1 || !container.getClientRects().length) {
@@ -75,7 +75,7 @@ export function createInstrumentFloatingScrollbar(container) {
     set(bar, 'top', `${follows ? position - scroller.scrollTop * scrollerScale / hostScale : position}px`);
     set(bar, 'width', `${(right - left) / hostScale}px`);
     set(track, 'width', `${(right - left) / hostScale + container.scrollWidth - container.clientWidth}px`);
-    bar.hidden = false;
+    if (bar.hidden) bar.hidden = false;
     if (Math.abs(bar.scrollLeft - container.scrollLeft) > 0.5) bar.scrollLeft = container.scrollLeft;
   };
   return {

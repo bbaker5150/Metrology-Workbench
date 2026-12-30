@@ -11,6 +11,7 @@ from django.test import TestCase
 from api.models import CalibrationSession, Shunt, ShuntReport, ShuntCorrection, TestPointSet, TestPoint
 from .ac_shunt_instruments import catalog_record, seed_ac_shunt_references, seed_ac_shunt_test_instruments, shunt_catalog
 from .ac_shunt_library_cleanup import remove_unsupported_generated_instruments
+from .fluke5790_instrument import GENERIC_5790_ID
 from .management.commands.import_ac_shunt_library import prepare_definitions
 from .models import Instrument, Session, Uut
 from .serializers import instrument_to_dict
@@ -115,7 +116,9 @@ class ShuntEligibilityTests(TestCase):
         Uut.objects.create(session=saved, cid='uut', instrument=snapshot)
         for _ in range(2):
             call_command('seed_ac_shunt_references', stdout=StringIO())
-        self.assertEqual(Instrument.objects.count(), 2)  # One physical shunt + authored item.
+        # The command also seeds one generic 5790B, which is not a shunt entry.
+        self.assertEqual(Instrument.objects.exclude(pk=GENERIC_5790_ID).count(), 2)  # One physical shunt + authored item.
+        self.assertEqual(Instrument.objects.filter(pk=GENERIC_5790_ID).count(), 1)
         self.assertFalse(Instrument.objects.filter(pk__in=[legacy.id, 'local']).exists())
         backups = list((self.directory / 'backups').glob('*.json'))
         self.assertEqual(len(backups), 1)

@@ -1,3 +1,9 @@
+// The browser snaps layout to fractions of a pixel, so a hint measured after its
+// own width was written can answer a few hundredths differently every time. The
+// instrument table observes these writes; chasing that remainder re-laid out the
+// whole table on every frame while the app sat idle.
+const settled = (current, next) => Math.abs(parseFloat(current) - next) < 0.5;
+
 // Align in layout pixels so the arrow remains centered at every scoped zoom.
 export function alignEmptyHintArrows(root) {
   root?.querySelectorAll(".measurement-point-empty-hint, .instrument-first-hint, .measurement-area-empty-hint").forEach(hint => {
@@ -11,8 +17,8 @@ export function alignEmptyHintArrows(root) {
       if (container) {
         const scale = hint.getBoundingClientRect().width / hint.offsetWidth || 1;
         const containerScale = container.getBoundingClientRect().width / container.offsetWidth || 1;
-        const width = `${(container.clientWidth * containerScale - Math.max(0, hint.getBoundingClientRect().left - container.getBoundingClientRect().left)) / scale}px`;
-        if (hint.style.width !== width) hint.style.width = width;
+        const width = (container.clientWidth * containerScale - Math.max(0, hint.getBoundingClientRect().left - container.getBoundingClientRect().left)) / scale;
+        if (!settled(hint.style.width, width)) hint.style.width = `${width}px`;
       }
     }
     const target = button.getBoundingClientRect();
@@ -22,8 +28,8 @@ export function alignEmptyHintArrows(root) {
     if (hint.classList.contains("instrument-first-hint")) {
       // Keep the message and its arrow in one flex row, even if the table is
       // wider than the scrollport. Its right edge is half an arrow past center.
-      const width = `${center + hint.lastElementChild.offsetWidth / 2}px`;
-      if (hint.style.width !== width) hint.style.width = width;
+      const width = center + hint.lastElementChild.offsetWidth / 2;
+      if (!settled(hint.style.width, width)) hint.style.width = `${width}px`;
       return;
     }
     const left = `${center}px`;

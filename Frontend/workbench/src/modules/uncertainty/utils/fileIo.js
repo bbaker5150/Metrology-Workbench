@@ -6,6 +6,8 @@ import {
   getTmdeAbsoluteLimits,
 } from "./uncertaintyMath";
 import { computeRiskMetricsMap } from "./riskCompute";
+import { appendSessionDataPages, readSessionDataPages } from "./sessionDataPages";
+import { isFirepitHosted } from "../../../standalone/sharepoint/spContext";
 
 const {
   PDFDocument,
@@ -90,28 +92,7 @@ const validateImageDataUrl = (value) => {
   return value;
 };
 
-// Firepit reconstructs downloaded and uploaded PDFs without their attachments.
-// Keep a separate portable backup for that host. Original PDFs still embed the
-// complete session and remain importable outside its reconstruction pipeline.
-export const saveSessionToJson = async (session, sessionImagesMap = new Map()) => {
-  validateSession(session);
-  const images = [];
-  for (const reference of session.noteImages || []) {
-    const image = sessionImagesMap?.get(reference.id) ??
-      sessionImagesMap?.get(String(reference.id)) ?? reference.fileObject;
-    let dataUrl = image;
-    if (image instanceof Blob) {
-      dataUrl = `data:${image.type};base64,${uint8ArrayToBase64(await image.arrayBuffer())}`;
-    }
-    if (!dataUrl) {
-      throw new Error(`The note image "${reference.fileName || reference.id}" is unavailable. Load or reattach it before exporting a complete session backup.`);
-    }
-    images.push({ id: reference.id, dataUrl: validateImageDataUrl(dataUrl) });
-  }
-  const backup = { format: SESSION_BACKUP_FORMAT, version: SESSION_BACKUP_VERSION, session, images };
-  downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }), sessionFileName(session, "json"));
-};
-
+// JSON backups are no longer exported, but existing ones can still be imported.
 export const parseSessionFile = async (file) => {
   if (/\.pdf$/i.test(file.name || "")) return parseSessionPdf(file);
   if (!/\.json$/i.test(file.name || "")) throw new Error("Choose a session PDF or a session JSON backup.");
@@ -238,6 +219,25 @@ const extractAttachments = (pdfDoc) => {
   });
 };
 
+const DOCX_NOTE = /^uncertainty-docx:v1;base64,/;
+
+// Word-format notes cannot be printed as they are, so keep their text.
+const readNotesText = async (notes) => {
+  if (typeof notes !== "string" || !DOCX_NOTE.test(notes)) return undefined;
+  try {
+    const [{ parseDocx }, { getBodyText }] = await Promise.all([
+      import("@heyirisai/docx-editor-core/docx"),
+      import("@heyirisai/docx-editor-core/agent"),
+    ]);
+    const bytes = Uint8Array.from(window.atob(notes.replace(DOCX_NOTE, "")), (character) => character.charCodeAt(0));
+    const document = await parseDocx(bytes, { preloadFonts: false });
+    return getBodyText(document.package.document);
+  } catch (error) {
+    console.error("Notes could not be read for the report:", error);
+    return null;
+  }
+};
+
 // --- Exported: Save Session ---
 export const createSessionPdfBytes = async (
   currentSession,
@@ -313,13 +313,21 @@ export const createSessionPdfBytes = async (
     reportOptions.visibleColumns,
   );
 
-  // 5. Attach JSON
+  // 5. Print the session on readable pages where attachments do not survive
+  const includeDataPages = reportOptions.includeDataPages ?? isFirepitHosted();
+  const restorable = !includeDataPages || await appendSessionDataPages(
+    pdfDoc,
+    currentSession,
+    { notesText: await readNotesText(currentSession.notes) },
+  );
+
+  // 6. Attach JSON
   await pdfDoc.attach(jsonDataBytes, "sessionData.json", {
     mimeType: "application/json",
     description: "Full MUA session data",
   });
 
-  // 6. Attach Images
+  // 7. Attach Images
   for (const image of imagesToSave) {
     try {
       const imageBytes = await getImageBytes(image.fileObject);
@@ -342,18 +350,19 @@ export const createSessionPdfBytes = async (
     }
   }
 
-  // 7. Save
-  return { pdfBytes: await pdfDoc.save(), fileName };
+  // 8. Save
+  return { pdfBytes: await pdfDoc.save(), fileName, restorable };
 };
 
 // --- Exported: Save Session ---
 export const saveSessionToPdf = async (currentSession, sessionImagesMap, reportOptions = {}) => {
-  const { pdfBytes, fileName } = await createSessionPdfBytes(
+  const { pdfBytes, fileName, restorable } = await createSessionPdfBytes(
     currentSession,
     sessionImagesMap,
     reportOptions,
   );
   downloadBlob(new Blob([pdfBytes], { type: "application/pdf" }), fileName);
+  return { restorable };
 };
 
 // --- Exported: Load Session ---
@@ -369,7 +378,17 @@ export const parseSessionPdf = async (file) => {
 
   const attachments = extractAttachments(pdfDoc);
   if (attachments.length === 0) {
-    throw new Error("This PDF has no embedded session data. It may be a view-only report or have been rebuilt by Firepit. Import the original Uncertalytics session PDF or a session JSON backup.");
+    const printed = readSessionDataPages(pdfDoc);
+    if (printed) {
+      validateSession(printed.session);
+      return {
+        session: printed.session,
+        images: new Map(),
+        omitted: Array.isArray(printed.omitted) ? printed.omitted.map(String) : [],
+        linksChanged: printed.linksChanged,
+      };
+    }
+    throw new Error("This PDF has no session data. It may be a view-only report, or one exported from SharePoint before reports included session data pages. Export the report again from the original session, or import a session JSON backup if you have one.");
   }
 
   const sessionAttachment = attachments.find((a) => a.name === "sessionData.json");
