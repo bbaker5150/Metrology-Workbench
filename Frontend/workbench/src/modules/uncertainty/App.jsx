@@ -4,6 +4,7 @@ import SymbolButton from "./components/common/SymbolButton";
 import PointRangeSelect from "./components/common/PointRangeSelect";
 import PointQualifierSelect from "./components/common/PointQualifierSelect";
 import { formatPointQualifierSelection, getPointQualifierChoices } from "./utils/pointQualifierSelection";
+import { pointsToAssign, shareRangeChoice } from "./utils/pointSelectionAssignment";
 import { choosePointRange, getPointUutRanges, resolvePointRange, isManualPointTolerance, samePointRangeInputs } from "./utils/pointUutRange";
 import { createRiskEvaluationCache } from "./utils/riskEvaluationCache";
 import { createIndependentPointCache } from "./utils/independentPointCache";
@@ -3152,7 +3153,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     claimWorkspaceClipboard("point");
     setClipboardKind("point");
     showToast(
-      `${points.length} Test point${points.length > 1 ? "s" : ""} copied to clipboard`,
+      `${points.length} test point${points.length > 1 ? "s" : ""} copied to clipboard`,
     );
     setContextMenu(null);
   }, []);
@@ -4650,8 +4651,10 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       if (uut) updatedPoint = { ...updatedPoint, uutTolerance: resolvePointRange(getPointUutRanges(uut), updatedPoint.testPointInfo, updatedPoint.uutTolerance) };
     }
     const refreshed = recalculatePointUncertaintyFields(updatedPoint, currentSessionData);
-    updateSession({ ...currentSessionData, testPoints: currentTestPoints.map(point =>
-      point.id === refreshed.id ? refreshed : point) });
+    const uut = currentSessionData.uuts?.find(item => String(item.id) === String(updatedPoint.activeUutId || updatedPoint.associatedUutIds?.[0]));
+    const shared = shareRangeChoice(currentTestPoints, selectedSidebarPointIds, previous, updatedPoint, uut);
+    updateSession({ ...currentSessionData, testPoints: shared.map((point, index) => point.id === refreshed.id ? refreshed
+      : point === currentTestPoints[index] ? point : recalculatePointUncertaintyFields(point, currentSessionData)) });
   };
 
   const handleAnalysisDataSave = useCallback((updates, options) => {
@@ -5300,6 +5303,26 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
   }])), [sidebarData, currentSessionData]);
   const sidebarUutsById = useMemo(() => new Map((currentSessionData?.uuts || []).map(uut => [String(uut.id), uut])),
     [currentSessionData?.uuts]);
+  // The space below the rows is the end of the list: points pasted there follow
+  // the last visible point, or fill the last measurement area when it is empty.
+  const openPointListMenu = event => {
+    const rows = event.currentTarget.querySelector(".measurement-points-table-content");
+    if (!rows || event.clientY < rows.getBoundingClientRect().bottom || event.target.closest("input, button, select, textarea")) return;
+    event.preventDefault();
+    const count = clipboardKind === "point" && ownsWorkspaceClipboard("point") ? clipboardPoint?.length || 0 : 0;
+    const last = visibleSidebarPointOrder.at(-1);
+    const lastPoint = last && currentTestPoints.find(point => String(point.id) === String(last.pointId));
+    const area = sidebarData.filter(group => !group.isUnassigned).at(-1);
+    setContextMenu({ x: event.pageX, y: event.pageY, items: [{
+      label: count > 1 ? `Paste ${count} Points` : count ? "Paste Point" : "Paste Points", icon: faPaste, disabled: !count,
+      action: () => {
+        if (!count) return;
+        if (lastPoint) handlePastePoint(last.contextUutId || null, lastPoint.measurementAreaId, null, lastPoint.id);
+        else handlePastePoint(null, currentSessionData.measurementAreas?.find(item => item.name === area?.name)?.id || null, null, null, area?.name);
+        setContextMenu(null);
+      },
+    }] });
+  };
   const sidebarHighlightedPointIds = useMemo(() => new Set([
     ...selectedSidebarPointIds, highlightedActivePointId, ...selectedTablePointIds,
   ].filter(Boolean).map(String)), [selectedSidebarPointIds, highlightedActivePointId, selectedTablePointIds]);
@@ -5338,15 +5361,12 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         } : (currentSessionData?.uuts || []).find(
           (uut) => String(uut.id) === String(nextUutId),
         );
-        const groupedIds = new Set(groupedPointIds.map(String));
-        const selectedGroupedIds = selectedSidebarPointIds.filter((id) =>
-          groupedIds.has(String(id)),
-        );
-        const runPointIds = new Set(
-          (selectedGroupedIds.length > 0 ? selectedGroupedIds : [tp.id]).map(
-            String,
-          ),
-        );
+        const runPointIds = pointsToAssign(selectedSidebarPointIds, [tp.id, ...groupedPointIds]);
+        // A point in another measurement area only takes a UUT that area has.
+        if (nextUut) sidebarData.forEach(group => {
+          if (group.id === fnGroup.id || (!creatingUut && sidebarInstrumentChoices.get(group.id)?.uuts.some(uut => String(uut.id) === String(nextUut.id)))) return;
+          group.points?.forEach(point => runPointIds.delete(String(point.id)));
+        });
         const nextPoints = (currentSessionData?.testPoints || []).map((point) => {
           if (!runPointIds.has(String(point.id))) return point;
           return {
@@ -5364,9 +5384,11 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
           setRiskResults(null);
           setSelectedTestPointId(tp.id);
           setVirtualPoint(null);
-          setSelectedSidebarPointIds([tp.id]);
+          // Keep the points highlighted so their UUT range can be chosen together.
+          const assignedIds = selectedSidebarPointIds.filter(id => runPointIds.has(String(id)));
+          setSelectedSidebarPointIds(assignedIds.length > 1 ? assignedIds : [tp.id]);
           setSelectedTablePointIds([]);
-          setSelectedUutId(nextUut.id);
+          setSelectedUutId(assignedIds.length > 1 ? null : nextUut.id);
           setCurrentUutSelection([nextUut.id]);
           setAnalysisMode("uncertaintyTool");
         }
@@ -6187,7 +6209,8 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
               </div>
 
               {/* === SIDEBAR LIST === */}
-              <div className="measurement-point-list" onPointerDownCapture={() => claimWorkspaceSelection("points")}>
+              <div className="measurement-point-list" onPointerDownCapture={() => claimWorkspaceSelection("points")}
+                onContextMenu={openPointListMenu}>
                 <div className="sidebar-session-info-zoom-surface">
                   <div className="scoped-zoom-content">
                     {/* Session metadata stays in the sidebar; Instrument Overview
