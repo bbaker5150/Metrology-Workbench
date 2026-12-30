@@ -1,3 +1,4 @@
+import { groupDigits } from "./digitGrouping";
 import { toleranceUnitMismatch, budgetUnitMismatch } from "./incompleteBudget";
 import { getPointRequirementOverrides, sessionForPoint } from "./pointRequirements";
 import { resolvePointBudgetComponents } from "./resolvePointBudgetComponents";
@@ -29,7 +30,7 @@ import {
 
 const filled = (v) => v !== "" && v != null && Number.isFinite(Number(v));
 const label = (nominal) =>
-  `${nominal.value} ${getUnitDisplayLabel(nominal.unit)}`;
+  `${groupDigits(nominal.value)} ${getUnitDisplayLabel(nominal.unit)}`;
 // Budget sources already identify a specific qualifier leaf. Do not require the
 // user to duplicate its labels on the measurement point to keep that selection.
 const selectedBudgetRangeOptions = { requirePointQualifier: false };
@@ -192,7 +193,7 @@ export function getPointDiagnosticEntries(
           Math.max(Math.abs(Number(nominal.value) * 0.0001), 1e-9)
       ) {
         add(
-          `Equation result ${Number(result.nominalResult.toPrecision(10))} ${getUnitDisplayLabel(nominal.unit)} does not equal Measurement Point ${label(nominal)}. Review the input nominals or measurement point value.`, "warning",
+          `Equation result ${groupDigits(Number(result.nominalResult.toPrecision(10)))} ${getUnitDisplayLabel(nominal.unit)} does not equal Measurement Point ${label(nominal)}. Review the input nominals or measurement point value.`, "warning",
         );
       }
     }

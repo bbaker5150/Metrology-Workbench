@@ -161,7 +161,7 @@ export async function checkExpandedTmde({ frame, page, saved }) {
   await waitForSave(data => data.testPoints[0].components.filter(c => c.tmdeBudgetSourceId === 'tmde' && !previousIds.has(c.id)).length === 1);
   const sourceChoice = menu.locator('.budget-tmde-picker-source').filter({ hasText: 'Thermal Expansion' });
   assert.equal(await sourceChoice.count(), 1, 'instrument source is listed once');
-  assert.ok((await sourceChoice.textContent()).includes('Thermal Expansion (Manual) | ± 0.3 V | Rectangular'));
+  assert.ok((await sourceChoice.textContent()).includes('Thermal Expansion (Manual) | ±0.3 V | Rectangular'));
   assert.equal(await sourceChoice.locator('.budget-tmde-picker-range-mark').count(), 1);
   await page.screenshot({ path: 'tmp/expanded-tasking/grouped-budget-picker.png' });
   await click(sourceChoice);

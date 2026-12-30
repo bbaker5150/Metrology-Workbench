@@ -207,7 +207,7 @@ describe("measurement-point value editing", () => {
     const qualifier = { value:1000,min:1000,max:1000,unit:'Hz',isSingleValue:true };
     const { container } = render(<SidebarPointItem point={{id:'shunt',testPointInfo:{qualifier,parameter:{value:10,unit:'A',qualifier}}}}
       isSelected visibleColumns={{qualifier:true}} onSelect={vi.fn()} onSave={saved}/>);
-    expect(screen.getByText('1000 Hz')).toBeInTheDocument();
+    expect(screen.getByText('1,000 Hz')).toBeInTheDocument();
     fireEvent.mouseDown(container.querySelector('.point-qualifier [data-point-editor-trigger]'),{button:0});
     const input = container.querySelector('input');
     expect(input.value).toBe('1000');
@@ -216,7 +216,7 @@ describe("measurement-point value editing", () => {
     const info = saved.mock.calls[0][0].testPointInfo;
     expect(info.qualifier).toMatchObject({value:'3000',min:'3000',max:'3000',unit:'Hz'});
     expect(info.parameter.qualifier).toEqual(info.qualifier);
-    expect(formatPointQualifier({value:'1000 Hz',unit:'Hz'})).toBe('1000 Hz');
+    expect(formatPointQualifier({value:'1,000 Hz',unit:'Hz'})).toBe('1000 Hz');
     expect(formatPointQualifier({value:0,unit:'Hz'})).toBe('0 Hz');
     expect(formatPointQualifier({value:'',unit:'Hz'})).toBe('');
     const points = [{id:1,qualifier},{id:2,qualifier:{...qualifier,unit:'kHz'}}];

@@ -1,3 +1,4 @@
+import { groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import { toKnownRiskDistribution } from "../../../utils/risk8/knownMeasurementRisk8";
 import { pfaPassesAtDisplayedPrecision } from "../../../utils/risk8/riskEngine8";
@@ -29,10 +30,10 @@ const formatNumber = (value, digits = 5) => {
   const number = Number(value);
   if (!Number.isFinite(number)) return "N/A";
   if (number === 0) return "0";
-  if (Math.abs(number) >= 10000 || Math.abs(number) < 0.001) {
+  if (Math.abs(number) >= 1e7 || Math.abs(number) < 0.001) {
     return number.toExponential(3);
   }
-  return Number(number.toPrecision(digits)).toString();
+  return groupDigits(Number(number.toPrecision(digits)));
 };
 
 // Match the live Required PFA input rather than a baked-in 2% threshold.

@@ -1,3 +1,4 @@
+import { groupDigits } from "./digitGrouping";
 import { inputSymbol, inputBinding, belongsToInput } from "./budgetScope";
 import { evaluate, parse } from "./equationMath";
 import { v4 as uuid } from "uuid";
@@ -181,7 +182,7 @@ export const resolveDynamicComponent = (component, definition, nominal, measurem
     if (magnitude < 0) throw Error("Uncertainty cannot be negative.");
     // The authored error limit is valid before a distribution is selected.
     // Keep it visible while standard uncertainty still needs its divisor.
-    base.dynamicSummary = `${definition.mode === "limits" ? "" : "± "}${summary} ${getUnitDisplayLabel(definition.outputUnit)}`;
+    base.dynamicSummary = `${definition.mode === "limits" ? "" : "±"}${groupDigits(summary)} ${getUnitDisplayLabel(definition.outputUnit)}`;
     base.toleranceLimit_native = magnitude;
     const divisor = definition.mode === "standard" ? 1 : Number(definition.distribution);
     if (!Number.isFinite(divisor) || divisor <= 0) throw Error("Choose an error-limit distribution.");

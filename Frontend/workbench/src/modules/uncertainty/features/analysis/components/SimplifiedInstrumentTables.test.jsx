@@ -91,7 +91,7 @@ it.each(['session','point'])('browses a different range without expanding tables
   expect(trigger).toHaveTextContent('Range: 10 A');
   fireEvent.click(trigger);
   expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(2);
-  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option',{name:/20 A.*3000/}));
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option',{name:/20 A.*3,000/}));
   expect(trigger).toHaveTextContent('Range: 20 A');
   expect(table.querySelectorAll('[data-range-id]')).toHaveLength(0);
   expect(save).not.toHaveBeenCalled();

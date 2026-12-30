@@ -62,7 +62,7 @@ it("mismatched TMDE limits keep their authored units and remain uncalculable", (
   const [row] = getBudgetComponentsFromTolerance(source, { value: 10, unit: "A" });
   expect(row.pendingReason).toMatch(/Unit mismatch/);
   expect(row.value_native).toBeNull();
-  expect(getSpecRows(row.authoredTolerance)).toEqual(["± 2 Ω"]);
+  expect(getSpecRows(row.authoredTolerance)).toEqual(["±2 Ω"]);
 });
 
 it("a TMDE with no unit or limit stays unresolved without borrowing the UUT unit", () => {

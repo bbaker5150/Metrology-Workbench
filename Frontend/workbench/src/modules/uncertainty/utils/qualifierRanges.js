@@ -1,3 +1,4 @@
+import { groupDigits } from "./digitGrouping";
 import { consecutiveCellGroup } from "./consecutiveCellGroup";
 import { v4 as uuid } from "uuid";
 import { getInstrumentRangeRows } from "./instrumentFunctionSelection";
@@ -18,7 +19,7 @@ export const formatQualifierPath = (range, names = []) => {
     // Match the visible column heading; older ranges may still carry the
     // original "Frequency" metadata after the heading has been renamed.
     const name = String(names?.[depth] || "Qualifier").trim() || "Qualifier";
-    if (value) labels.push(`${name}: ${value}`);
+    if (value) labels.push(`${name}: ${groupDigits(value)}`);
     qualifier = qualifier.qualifier;
     depth++;
   }

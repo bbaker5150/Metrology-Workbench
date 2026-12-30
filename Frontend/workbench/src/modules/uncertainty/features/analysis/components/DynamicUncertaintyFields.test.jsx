@@ -33,7 +33,7 @@ it('edits an interval using the text keyboard and preserves every intermediate s
   expect(save.mock.calls.at(-1)[0].outputUnit).toBe('V');
   fireEvent.blur(input);
   expect(input).toHaveValue('50 to 100');
-  expect(screen.getByRole('status')).toHaveTextContent('± 0.2 V');
+  expect(screen.getByRole('status')).toHaveTextContent('±0.2 V');
 });
 
 it('pastes mixed intervals and exact rows, persisting their values and evaluated uncertainty', () => {
@@ -75,7 +75,7 @@ it('converts both bounds when changing the table unit and restores them after re
   view.unmount();
   render(<RangeTable initial={JSON.parse(JSON.stringify(saved))}/>);
   expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('10000 to 13000');
-  expect(screen.getByRole('status')).toHaveTextContent('± 0.2 V');
+  expect(screen.getByRole('status')).toHaveTextContent('±0.2 V');
 });
 
 it('shows invalid and overlapping entries on the affected cells and in the editor status', () => {
@@ -90,7 +90,7 @@ it('shows invalid and overlapping entries on the affected cells and in the edito
   expect(screen.getByRole('status')).toHaveTextContent('Overlapping');
   fireEvent.change(screen.getByLabelText('Measurement point row 2'),{target:{value:'14 to 15'}});
   expect(input).toHaveAttribute('aria-invalid','false');
-  expect(screen.getByRole('status')).toHaveTextContent('± 0.2 V');
+  expect(screen.getByRole('status')).toHaveTextContent('±0.2 V');
 });
 
 it('retains every authored row and the original unit if any bound cannot be converted', () => {
@@ -228,7 +228,7 @@ it('shows the evaluated scale only on the linked variable and keeps result units
   fireEvent.click(within(linked).getByRole('button', { name: 'Edit linked point unit' }));
   fireEvent.change(within(linked).getByRole('combobox'), { target: { value: 'mV' } });
   expect(within(linked).getByText('500')).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('1000 V');
+  expect(screen.getByRole('status')).toHaveTextContent('1,000 V');
   expect(screen.getByRole('button', { name: 'Edit uncertainty unit' })).toHaveTextContent('V');
   fireEvent.click(within(linked).getByRole('button', { name: 'Use measurement point for x' }));
   fireEvent.click(within(fixed).getByRole('button', { name: 'Use measurement point for a' }));

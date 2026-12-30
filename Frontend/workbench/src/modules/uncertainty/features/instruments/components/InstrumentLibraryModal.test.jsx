@@ -576,9 +576,9 @@ it('browses ranges with specifications and qualifiers beneath the library descri
  const list=screen.getByRole('listbox',{name:trigger.getAttribute('aria-label')});
  const options=within(list).getAllByRole('option');
  expect(options).toHaveLength(2);
- expect(options[0]).toHaveTextContent('0 to 10 V | Frequency: 60 Hz | Interval: 90-day | ± 1% IV | Normal (95.45%)');
+ expect(options[0]).toHaveTextContent('0 to 10 V | Frequency: 60 Hz | Interval: 90-day | ±1% IV | Normal (95.45%)');
  fireEvent.click(options[1]);
- expect(trigger).toHaveTextContent('Range: 0 to 20 V | Frequency: 1000 Hz | Interval: 1-year');
+ expect(trigger).toHaveTextContent('Range: 0 to 20 V | Frequency: 1,000 Hz | Interval: 1-year');
  expect(row().querySelector('.cell-tolerance')).toBeNull();
  expect(save).not.toHaveBeenCalled();
  fireEvent.click(trigger);
@@ -812,7 +812,7 @@ it('shows the same compact row, range choices and expanded specifications in the
        content.querySelectorAll('.range-row-controls').forEach(controls => controls.remove());
        return content.textContent.trim();
      });
-     expect(detailCells).toEqual(expect.arrayContaining(['60 Hz', '400 Hz', '± 1% IV', '± 2% IV', expect.stringContaining('0.01')]));
+     expect(detailCells).toEqual(expect.arrayContaining(['60 Hz', '400 Hz', '±1% IV', '±2% IV', expect.stringContaining('0.01')]));
      const tolerance = detailTable.querySelector('td.cell-tolerance');
      fireEvent.click(within(tolerance).getByTitle(surface === library ? 'Edit tolerance' : 'Inspect tolerance'));
      const toleranceInputs = [...tolerance.querySelectorAll('.inline-tolerance-input')];

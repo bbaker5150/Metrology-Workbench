@@ -33,7 +33,7 @@ describe("formatRangeLabel", () => {
       "-328 to 700 °F",
     );
     expect(formatRangeLabel({ min: 0, max: 1000, unit: "uV" })).toBe(
-      "0 to 1000 µV",
+      "0 to 1,000 µV",
     );
   });
 
@@ -62,7 +62,7 @@ describe("formatRangeLabel", () => {
     };
 
     expect(formatRangeLabel(range, { preferBounds: true })).toBe(
-      "100.000000001 to 1000 V",
+      "100.000000001 to 1,000 V",
     );
   });
 });

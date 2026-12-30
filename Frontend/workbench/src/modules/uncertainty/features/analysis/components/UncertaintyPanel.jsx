@@ -1,3 +1,4 @@
+import { groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import StackedToleranceSummary from "./StackedToleranceSummary";
 import { choosePointRange, isManualPointTolerance, samePointRange } from "../../../utils/pointUutRange";
@@ -1694,6 +1695,13 @@ export const rangeIsBlank = (range = {}) => {
 
 // Render a number without scientific notation (e.g. "1e-7" -> "0.0000001") for
 // display in editable cells. Non-numeric values pass through unchanged.
+const formatNominal = (value) => {
+  if (!Number.isFinite(value)) return "";
+  return Math.abs(value) >= 1e6 && Math.abs(value) < 1e15
+    ? String(Number(value.toPrecision(10)))
+    : value.toPrecision(6);
+};
+
 const toPlainNumber = (v) => {
   if (v === "" || v == null) return "";
   const n = Number(v);
@@ -1865,7 +1873,7 @@ export const MeasurementInputNominalCell = ({
 }) => {
   const { editing, setEditing, rootRef } = useMeasurementInputEditor();
   const hasValue = value !== "" && value !== null && value !== undefined;
-  const valueLabel = hasValue ? toPlainNumber(value) : "";
+  const valueLabel = hasValue ? groupDigits(toPlainNumber(value)) : "";
   const unitLabel = getUnitDisplayLabel(unit || "");
   // An inferred unit alone is not a nominal. Keep the untouched state aligned
   // with the UUT/TMDE tables instead of presenting a bare unit as though the
@@ -3592,7 +3600,8 @@ const formatResolutionSummaryText = (value, unit, fallbackUnit) => {
     return "";
   }
   const unitLabel = getUnitDisplayLabel(unit || fallbackUnit || "");
-  return unitLabel ? `${toPlainNumber(value)} ${unitLabel}` : toPlainNumber(value);
+  const text = groupDigits(toPlainNumber(value));
+  return unitLabel ? `${text} ${unitLabel}` : text;
 };
 
 // Inline-editable Resolution cell, mirroring the Range / Tolerance columns:
@@ -5116,7 +5125,7 @@ export const InlineToleranceCell = ({
         >
           <span className="inline-tolerance-spec-summary"><StackedToleranceSummary text={hasValue ? summary : "Not Set"} /></span>
           {biasRole && tolerance.bias?.value != null && tolerance.bias.value !== "" && <span className="instrument-bias-summary">
-            {Number(tolerance.bias.value) >= 0 ? "+" : "−"}{Math.abs(Number(tolerance.bias.value))}{tolerance.bias.kind === "percent" ? "%" : ` ${getUnitDisplayLabel(tolerance.bias.unit || activeRange.unit || referencePoint?.unit || "")}`} bias{tolerance.bias.corrected ? " (corrected)" : ""}
+            {Number(tolerance.bias.value) >= 0 ? "+" : "−"}{groupDigits(Math.abs(Number(tolerance.bias.value)))}{tolerance.bias.kind === "percent" ? "%" : ` ${getUnitDisplayLabel(tolerance.bias.unit || activeRange.unit || referencePoint?.unit || "")}`} bias{tolerance.bias.corrected ? " (corrected)" : ""}
           </span>}
         </button>
         {secondarySources.length > 0 && <span className="instrument-secondary-pills">
@@ -5370,7 +5379,7 @@ const formatRangeSummary = (range = {}) => {
     const v = range.value ?? range.max ?? range.min ?? "";
     if (v === "") return "";
     const unitLabel = getUnitDisplayLabel(range.unit || "");
-    return unitLabel ? `${v} ${unitLabel}` : String(v);
+    return unitLabel ? `${groupDigits(v)} ${unitLabel}` : groupDigits(v);
   }
   const hasBounds =
     range.min !== undefined &&
@@ -5508,7 +5517,7 @@ export const RangeCell = ({
   // Keep read/edit DOM separate: a summary press can open the editor before
   // mouseup, and must never turn into a click on a newly mounted input.
   if (!showEditor || readOnly) {
-    const rangeSummary = textMode ? formatQualifierValue(activeRange) : formatRangeSummary(activeRange);
+    const rangeSummary = textMode ? groupDigits(formatQualifierValue(activeRange)) : formatRangeSummary(activeRange);
     // Use the same blank-cell affordance as an unentered range in the expanded
     // editor. `rangeSummary` remains the source of truth for expand-vs-edit.
     // An empty range is a valid all-values specification, not required data
@@ -5952,7 +5961,7 @@ export const getSpecRows = (tolerance, rangeUnit = tolerance?.unit || "") => {
         ? "Unknown nominal"
         : "Known nominal";
     return [
-      `${isLow ? "≥" : "≤"} ${singleSided.limit}${unit ? ` ${unit}` : ""} (${measurement})`,
+      `${isLow ? "≥" : "≤"} ${groupDigits(singleSided.limit)}${unit ? ` ${unit}` : ""} (${measurement})`,
     ];
   }
 
@@ -6020,18 +6029,18 @@ export const getSpecRows = (tolerance, rangeUnit = tolerance?.unit || "") => {
     const suffix = tagSuffix(comp, tag);
     if (comp.threshold) {
       // "≤ +n" (upper limit, open below) or "≥ −n" (lower limit, open above).
-      const body = comp.upper ? `≤ +${comp.mag}` : `≥ −${comp.mag}`;
+      const body = comp.upper ? `≤ +${groupDigits(comp.mag)}` : `≥ −${groupDigits(comp.mag)}`;
       return `${body}${suffix}`.trim();
     }
     if (comp.symmetric) {
       const sign = withSign ? "±" : "";
-      return `${sign}${comp.mag}${suffix}`.trim();
+      return `${sign}${groupDigits(comp.mag)}${suffix}`.trim();
     }
     // Asymmetric term: keep both signs. Parenthesize when sharing a line with
     // other signed terms so the "+high/low" reads cleanly (no stray "+ +").
     const highText = Number(comp.high) < 0 ? String(comp.high) : `+${comp.high}`;
     const lowText = Number(comp.low) > 0 ? `+${comp.low}` : String(comp.low);
-    const body = `${highText}/${lowText}`;
+    const body = groupDigits(`${highText}/${lowText}`);
     return `${withSign ? `(${body})` : body}${suffix}`.trim();
   };
 
@@ -6057,7 +6066,7 @@ export const getSpecRows = (tolerance, rangeUnit = tolerance?.unit || "") => {
   // All symmetric: factor the ± out front — "± 2% IV" or "±(2% IV + 1% FS)".
   if (!anyAsymmetric) {
     if (present.length === 1) {
-      return [`± ${termText(present[0].comp, present[0].cfg.tag, { withSign: false })}`];
+      return [`±${termText(present[0].comp, present[0].cfg.tag, { withSign: false })}`];
     }
     const inner = present
       .map((p) => termText(p.comp, p.cfg.tag, { withSign: false }))
@@ -6090,12 +6099,12 @@ export const getCollapsedSpecRows = (tolerance = {}, referencePoint, range = tol
       const number = Number(value);
       if (resolution > 0) {
         const formatted = formatPointLimit(number, resolution);
-        if (number === 0 || Number(formatted) !== 0) return formatted;
+        if (number === 0 || /[1-9]/.test(formatted)) return formatted;
       }
-      return String(Number(number.toPrecision(4)));
+      return groupDigits(Number(number.toPrecision(4)));
     };
     const resolved = resolveDynamicComponent({ dynamicOutputId: definition.columns?.[0]?.id }, definition, referencePoint, referencePoint, formatValue);
-    if (resolved.dynamicSummary) return [`${resolved.dynamicSummary.replace(/^±\s+/, "±")} (${definition.kind === "table" ? "Table" : "Eq."})`];
+    if (resolved.dynamicSummary) return [`${resolved.dynamicSummary} (${definition.kind === "table" ? "Table" : "Eq."})`];
     return [definition.kind === "table" && /^No table entry/.test(resolved.pendingReason || "") ? "Tabular – No matching points" : "Not Set"];
   }
   return getSpecRows(spec, range?.unit || spec.unit || "");
@@ -6110,7 +6119,7 @@ const formatResolutionLabel = (range = {}) => {
   const unit =
     range?.resolutionUnit || range?.measuringResolutionUnit || range?.unit || "";
   const unitLabel = getUnitDisplayLabel(unit);
-  return `${toPlainNumber(resolution)}${unitLabel ? ` ${unitLabel}` : ""}`;
+  return `${groupDigits(toPlainNumber(resolution))}${unitLabel ? ` ${unitLabel}` : ""}`;
 };
 
 // The measuring-resolution detail for a point's UUT tolerance, used to offer
@@ -6810,7 +6819,7 @@ const calculateToleranceMetrics = (activeTolerance, nominalObj) => {
     if (
       utilResult &&
       utilResult !== "Not Calculated" &&
-      utilResult !== "± -" &&
+      !/^±\s*-/.test(utilResult) &&
       !utilResult.includes("NaN")
     ) {
       const match = utilResult.match(/±\s*([\d.]+)/);
@@ -6827,7 +6836,7 @@ const calculateToleranceMetrics = (activeTolerance, nominalObj) => {
     return {
       numericTolerance,
       limits: { low: low.toPrecision(6), high: high.toPrecision(6) },
-      display: `± ${Number(numericTolerance.toPrecision(4))} ${nominalObj?.unit || ""}`,
+      display: `±${groupDigits(Number(numericTolerance.toPrecision(4)))} ${nominalObj?.unit || ""}`,
     };
   }
 
@@ -16800,12 +16809,12 @@ function DetailedView({
                       <span>
                         Calculated:{" "}
                         <strong>
-                          {calculatedNominal?.toPrecision(6)} {nominalPreview.unitsMatch ? getUnitDisplayLabel(uutNominal?.unit || "") : ""}
+                          {groupDigits(formatNominal(calculatedNominal))} {nominalPreview.unitsMatch ? getUnitDisplayLabel(uutNominal?.unit || "") : ""}
                         </strong>
                       </span>
                     </div>
                     <div className="measurement-equation-status-target">
-                      Target {Number.isFinite(targetNominal) ? targetNominal.toPrecision(6) : "Not Set"} {getUnitDisplayLabel(uutNominal?.unit || "")}
+                      Target {Number.isFinite(targetNominal) ? groupDigits(formatNominal(targetNominal)) : "Not Set"} {getUnitDisplayLabel(uutNominal?.unit || "")}
                     </div>
                   </div>
                 )}

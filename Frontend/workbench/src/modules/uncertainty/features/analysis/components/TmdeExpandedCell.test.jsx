@@ -188,9 +188,9 @@ it("shows a manual secondary's own tolerance in the overview and at a point, mer
   const toleranceCell = () => container.querySelector(".cell-tolerance");
   expect(rangeCell().colSpan).toBe(3);
   expect(rangeCell().nextElementSibling).toBe(toleranceCell());
-  expect(toleranceCell()).toHaveTextContent("± 2 lb");
+  expect(toleranceCell()).toHaveTextContent("±2 lb");
   rerender(view({ value: 5, unit: "lb" }, "qualifier2"));
-  expect(toleranceCell()).toHaveTextContent("± 2 lb");
+  expect(toleranceCell()).toHaveTextContent("±2 lb");
   expect(rangeCell().colSpan).toBe(3);
   expect(rangeCell().nextElementSibling).toHaveTextContent("Custom");
   rerender(view(undefined, "qualifier"));
@@ -208,7 +208,7 @@ it("shows and saves the range unit on the first floor edit and on pre-existing t
       onCommit={(type, value) => setTolerance(current => applyToleranceCaseChange(current, type, value))} />;
   }
   const { container } = render(<Harness />);
-  fireEvent.click(screen.getByRole("button", { name: "± 3 lbf·ft" }));
+  fireEvent.click(screen.getByRole("button", { name: "±3 lbf·ft" }));
   const floor = container.querySelector('input[value="3"]');
   fireEvent.change(floor, { target: { value: "4" } });
   fireEvent.blur(floor);

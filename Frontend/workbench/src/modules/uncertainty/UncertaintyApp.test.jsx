@@ -2313,9 +2313,9 @@ test('offers named TMDE columns only for session instruments and restores their 
   const definitions = getTmdePointColumns(masters);
   const cell = key => document.querySelector(`[data-point-id="column-point"] [data-sidebar-column="${key}"]`);
   expect(cell(definitions[0].key)).toHaveTextContent('4.990 to 5.010 V');
-  expect(cell(definitions[1].key)).toHaveTextContent('± 0.01 V');
+  expect(cell(definitions[1].key)).toHaveTextContent('±0.01 V');
   expect(cell(definitions[2].key)).toHaveTextContent('4.980 to 5.020 V');
-  expect(cell(definitions[3].key)).toHaveTextContent('± 0.02 V');
+  expect(cell(definitions[3].key)).toHaveTextContent('±0.02 V');
   expect(cell(definitions[0].key)).not.toHaveTextContent('Meter A');
   expect(document.querySelector('.sidebar-column-headers')).toHaveTextContent('Meter A Limits');
   await waitFor(()=>expect(JSON.parse(localStorage.getItem('uncertalytics.uiPreferences.v1:907')).sidebarColumns[definitions[0].key]).toBe(true));

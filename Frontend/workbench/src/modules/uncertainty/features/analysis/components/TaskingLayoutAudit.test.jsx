@@ -28,7 +28,7 @@ it('keeps one-range instruments as one named, unindented point-range tile', () =
     calcResults={{ combined_uncertainty: 0, expanded_uncertainty: 0, k_value: 2, effective_dof: Infinity }} />);
   fireEvent.click(screen.getByRole('button', { name: 'Add component to budget' }));
   const tile = within(document.querySelector('.budget-tmde-picker-menu')).getByRole('button', { name: /^\(W2\) MD1217 Diagnostic Equipment/ });
-  expect(tile).toHaveTextContent('1 V | ± 0.1 V | Rectangular');
+  expect(tile).toHaveTextContent('1 V | ±0.1 V | Rectangular');
   expect(tile).not.toHaveTextContent('1 to 1');
   expect(tile.querySelector('.budget-tmde-picker-range-mark')).toBeNull();
   expect(document.querySelector('.budget-tmde-picker-instrument-name')).toBeNull();

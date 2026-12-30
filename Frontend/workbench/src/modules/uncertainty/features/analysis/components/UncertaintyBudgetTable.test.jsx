@@ -337,7 +337,7 @@ describe("UncertaintyBudgetTable direct budget actions", () => {
       referencePoint: { name: "Voltage", unit: "V" },
     });
 
-    expect(screen.getByText("± 1.235 V")).toBeInTheDocument();
+    expect(screen.getByText("±1.235 V")).toBeInTheDocument();
     expect(screen.queryByText("Nominal 12.34567")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("columnheader", { name: "Source / Nominal" }),
@@ -452,8 +452,8 @@ describe("UncertaintyBudgetTable direct budget actions", () => {
       },
     });
 
-    expect(screen.getAllByText("± 1.235 V")).toHaveLength(1);
-    expect(screen.getAllByText("± 7.654 A")).toHaveLength(1);
+    expect(screen.getAllByText("±1.235 V")).toHaveLength(1);
+    expect(screen.getAllByText("±7.654 A")).toHaveLength(1);
     expect(screen.getByText("1.234567 V")).toBeInTheDocument();
     expect(screen.getByText("7.654321 A")).toBeInTheDocument();
 
@@ -512,7 +512,7 @@ describe("UncertaintyBudgetTable direct budget actions", () => {
     // k=1 means the approximation's tolerance limit and standard uncertainty
     // are intentionally identical. Results cards retain calculation precision
     // separately from the table's fixed four-significant-digit formatting.
-    expect(screen.getAllByText("± 1.500 V")).toHaveLength(2);
+    expect(screen.getAllByText("±1.500 V")).toHaveLength(2);
     expect(screen.getByText("1.5 V")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Monte Carlo trials"), {
       target: { value: "50000" },
@@ -1089,7 +1089,7 @@ describe("UncertaintyBudgetTable direct budget actions", () => {
       originalInput: { toleranceLimit: .2, unit: "V", errorDistributionDivisor: "2" },
     }] });
     const row = container.querySelector('.uncertainty-budget-table tbody tr');
-    expect(row.cells[1].textContent).toMatch(/± 0\.2000+ V/);
+    expect(row.cells[1].textContent).toMatch(/±0\.2000+ V/);
     expect(row.cells[2].textContent).toBe("Normal");
     expect(row.cells[1].querySelector('button,input')).toBeNull();
     expect(screen.queryByTitle('Edit Component')).toBeNull();
@@ -1460,7 +1460,7 @@ describe("UncertaintyBudgetTable direct budget actions", () => {
     const reason = "Unit mismatch: V cannot be combined in a in uncertainty budget.";
     const ToleranceEditorComponent = ({ editable, activeRange, onCommit }) => editable
       ? <button onClick={() => onCommit("floor", { ...floor, unit: "in" })}>FS in {activeRange.unit}</button>
-      : <span>± 1 V</span>;
+      : <span>±1 V</span>;
     renderDirectBudget({
       components: [{ id: "manual-mismatch", name: "Manual floor", type: "B", isInlineManual: true,
         pendingReason: reason, originalInput: { unit: "V", inputMode: "tolerance", tolerance: { floor } } }],
@@ -1515,7 +1515,7 @@ describe("UncertaintyBudgetTable direct budget actions", () => {
     renderDirectBudget({
       onComponentUpdate: vi.fn(),
       formatToleranceSummary: (tolerance) =>
-        tolerance.reading ? ["± 0.5% IV"] : ["Not Set"],
+        tolerance.reading ? ["±0.5% IV"] : ["Not Set"],
       components: [
         {
           id: "manual-shaped-saved",
@@ -1549,7 +1549,7 @@ describe("UncertaintyBudgetTable direct budget actions", () => {
       referencePoint: { name: "Voltage", value: 10, unit: "V" },
     });
 
-    expect(screen.getByText("± 0.5% IV")).toBeInTheDocument();
+    expect(screen.getByText("±0.5% IV")).toBeInTheDocument();
     expect(screen.queryByLabelText("Error source name")).not.toBeInTheDocument();
   });
 });

@@ -68,7 +68,7 @@ it('allows mixed budget source types to move in the displayed order', () => {
   expect(names()[0]).toContain('Manual');
   fireEvent.click(within(container.querySelectorAll('.component-group-tbody > tr')[2]).getByRole('button',{name:'Move component up'}));
   expect(names()[1]).toContain('Repeatability');
-  expect(screen.getByRole('button',{name:'Edit repeatability measurements'})).toHaveTextContent('± 1.000 V');
+  expect(screen.getByRole('button',{name:'Edit repeatability measurements'})).toHaveTextContent('±1.000 V');
 });
 
 it('inserts tabular rows in place and retains unit prefix selection', () => {

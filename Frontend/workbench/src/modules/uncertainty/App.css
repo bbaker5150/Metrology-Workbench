@@ -4621,8 +4621,8 @@ body.dark-mode .symbol-popout .symbol-button:hover {
 
 .budget-section-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(124px, 144px);
+  gap: 10px;
   align-items: start;
 }
 
@@ -4871,7 +4871,7 @@ body.dark-mode .symbol-popout .symbol-button:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 3px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid color-mix(in srgb, var(--border-color) 72%, transparent);
 }
 
@@ -4886,9 +4886,10 @@ body.dark-mode .symbol-popout .symbol-button:hover {
 .budget-results-row strong {
   color: var(--text-color);
   font-family: var(--readout-font);
-  font-size: 0.95rem;
+  font-size: 0.86rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 /* Effective DOF row: inline toggle ahead of the label text. */
@@ -13297,8 +13298,9 @@ input.inline-function-input:focus {
   top: 50%;
   z-index: 2;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 1px;
+  gap: 0;
   transform: translateY(-50%);
   opacity: 0;
   pointer-events: none;
@@ -13307,12 +13309,13 @@ input.inline-function-input:focus {
 
 .uncertainty-budget-table .budget-source-cell {
   position: relative;
-  padding-left: 58px;
+  padding-left: 32px;
 }
 
 .budget-order-controls button {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 14px;
+  font-size: 0.62rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;

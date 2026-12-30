@@ -116,7 +116,7 @@ it("builds equation variables while typing with one measurement binding",()=>{
   expect(screen.getByLabelText('Use measurement point for A')).toHaveAttribute('aria-pressed','true');
   fireEvent.change(screen.getByLabelText('B nominal'),{target:{value:'10'}});
   fireEvent.change(screen.getByLabelText('C nominal'),{target:{value:'2.2'}});
-  expect(screen.getByRole('status')).toHaveTextContent('1002.2 V');
+  expect(screen.getByRole('status')).toHaveTextContent('1,002.2 V');
   fireEvent.keyDown(screen.getByLabelText('C nominal'),{key:'Enter'});
   expect(onCommit.mock.calls.at(-1)[0].pointVariable).toBe('A');
 });
@@ -244,7 +244,7 @@ it.each(["Enter", "collapse"])("saves a symmetric table limit and distribution o
   else fireEvent.click(screen.getByRole('button', { name: 'Outside' }));
   await waitFor(() => expect(onCommit).toHaveBeenCalledOnce());
   expect(onCommit.mock.calls[0][0]).toMatchObject({ mode: 'tolerance', distribution: '1.732' });
-  expect(document.querySelector('.dynamic-tolerance-cell button')).toHaveTextContent('± 0.2 °F');
+  expect(document.querySelector('.dynamic-tolerance-cell button')).toHaveTextContent('±0.2 °F');
   expect(document.querySelector('.budget-standard-uncertainty')).toHaveTextContent('0.115473 °F');
 });
 
@@ -256,12 +256,12 @@ it("keeps the saved error limit visible when distribution is selected after Ente
   expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('0');
   fireEvent.change(screen.getByLabelText('Uncertainty row 1'), { target: { value: '.2' } });
   fireEvent.keyDown(screen.getByLabelText('Uncertainty row 1'), { key: 'Enter' });
-  expect(document.querySelector('.dynamic-tolerance-cell button')).toHaveTextContent('± 0.2 V');
+  expect(document.querySelector('.dynamic-tolerance-cell button')).toHaveTextContent('±0.2 V');
   expect(document.querySelector('.dynamic-tolerance-cell button')).toHaveAttribute('title', 'Choose an error-limit distribution.');
   expect(document.querySelector('.budget-standard-uncertainty')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Edit error limit distribution' }));
   fireEvent.click(screen.getByRole('option', {name:'Normal (95.45%, k=2)', exact:true}));
-  expect(document.querySelector('.dynamic-tolerance-cell button')).toHaveTextContent('± 0.2 V');
+  expect(document.querySelector('.dynamic-tolerance-cell button')).toHaveTextContent('±0.2 V');
   expect(document.querySelector('.budget-standard-uncertainty')).toHaveTextContent('0.1 V');
   expect(commit.mock.calls.at(-1)[0].rows[0]).toMatchObject({ point: 0, values: { [definition.columns[0].id]: { value: '.2' } } });
 });

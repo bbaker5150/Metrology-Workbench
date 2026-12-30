@@ -71,9 +71,9 @@ describe('direct budget display selection', () => {
     const before = JSON.stringify(sourceRows);
     render(<Budget initialMode="ppm" components={sourceRows} />);
     const manualRow = screen.getByText('AC/DC repeatability').closest('tr');
-    expect(within(manualRow).getByText('± 2.000 ppm')).toBeInTheDocument();
+    expect(within(manualRow).getByText('±2.000 ppm')).toBeInTheDocument();
     const equationRow = screen.getByText('Equation source').closest('tr');
-    expect(within(equationRow).getByText('± 2 ppm')).toBeInTheDocument();
+    expect(within(equationRow).getByText('±2 ppm')).toBeInTheDocument();
     expect(JSON.stringify(sourceRows)).toBe(before);
   });
   it('switches standard uncertainties and results to ppm without changing source data', () => {
@@ -86,7 +86,7 @@ describe('direct budget display selection', () => {
     expect(onChange).toHaveBeenCalledWith('ppm');
     expect(within(results).getByText('2 ppm')).toBeInTheDocument();
     expect(within(results).getByText('4 ppm')).toBeInTheDocument();
-    expect(within(screen.getByText('Reader uncertainty').closest('tr')).getByText('± 2.000 ppm')).toBeInTheDocument();
+    expect(within(screen.getByText('Reader uncertainty').closest('tr')).getByText('±2.000 ppm')).toBeInTheDocument();
     expect(JSON.stringify({ components, calcResults })).toBe(before);
     fireEvent.change(screen.getByLabelText('Uncertainty display'), { target: { value: 'absolute' } });
     expect(within(results).getByText('0.00004 A')).toBeInTheDocument();

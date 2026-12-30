@@ -1,7 +1,8 @@
 import React from "react";
+import { groupDigits } from "../../../../utils/digitGrouping";
 import { getUnitDisplayLabel, unitSystem } from "../../../../utils/uncertaintyMath";
 import { resolveMeasurementBias } from "../../../../utils/measurementBias";
-const value = number => number !== null && number !== undefined && Number.isFinite(Number(number)) ? Number(number).toPrecision(7) : "Not available";
+const value = number => number !== null && number !== undefined && Number.isFinite(Number(number)) ? groupDigits(Number(number).toPrecision(7)) : "Not available";
 const standard = (component, unit) => component.value_native ?? (component.isBaseUnitValue
   ? component.value / (unitSystem.units[component.unit_native || component.unit || unit]?.to_si || 1) : component.value);
 const errorLimit = (component, group) => {
@@ -13,7 +14,7 @@ const errorLimit = (component, group) => {
   if (component.isPropagationSummary) return "Combined equation inputs";
   const divisor = Number(component.distributionDivisor || component.originalInput?.errorDistributionDivisor);
   const limit = component.toleranceLimit_native ?? (divisor > 0 ? Number(standard(component, group.unit)) * divisor : null);
-  return limit != null ? `± ${value(limit)} ${getUnitDisplayLabel(component.unit_native || group.unit || "")}` : "See source specification";
+  return limit != null ? `±${value(limit)} ${getUnitDisplayLabel(component.unit_native || group.unit || "")}` : "See source specification";
 };
 const meanings = {
   inputs: "These are the values used to calculate the risk of the measurement decision.",

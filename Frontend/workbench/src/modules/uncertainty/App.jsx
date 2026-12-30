@@ -1,3 +1,4 @@
+import { groupDigits } from "./utils/digitGrouping";
 import { userStorageKey } from "./utils/deviceKey";
 import SymbolButton from "./components/common/SymbolButton";
 import PointRangeSelect from "./components/common/PointRangeSelect";
@@ -1313,7 +1314,7 @@ export const SidebarPointItem = ({
     }
     const shortLow = limits.low.split(" ")[0];
     const shortHigh = limits.high.split(" ")[0];
-    return { low: shortLow, high: shortHigh, entries: [] };
+    return { low: groupDigits(shortLow), high: groupDigits(shortHigh), entries: [] };
   }, [
     liveTmdeLimits,
     limitResolution,
@@ -1325,7 +1326,7 @@ export const SidebarPointItem = ({
   const formatSourceBias = spec => {
     if (spec?.value == null || String(spec.value).trim() === "") return "—";
     const unit = spec.kind === "percent" ? "%" : getUnitDisplayLabel(spec.unit || displayUnit);
-    return `${spec.value}${unit ? ` ${unit}` : ""}${spec.corrected ? " (corrected)" : ""}`;
+    return `${groupDigits(spec.value)}${unit ? ` ${unit}` : ""}${spec.corrected ? " (corrected)" : ""}`;
   };
   const uutBiasSpec = getUutBiasDefault(point, requirementSession);
   const tmdeBiasSources = React.useMemo(() => visibleColumns.tmdeBias
@@ -1621,7 +1622,7 @@ export const SidebarPointItem = ({
         ) : (
           <span
             className="point-value point-value-with-unit point-value-with-info sidebar-value-sticky"
-            title={`${displayValue || "Value"}${
+            title={`${groupDigits(displayValue) || "Value"}${
               displayUnit ? ` ${getUnitDisplayLabel(displayUnit)}` : ""
             }`}
           >
@@ -1629,7 +1630,7 @@ export const SidebarPointItem = ({
               data-point-editor-trigger
               onMouseDown={event => { if (isPointEditorPress(event)) handleSingleClickEdit(event, "value", displayValue); }}
               onClick={event => handleSingleClickEdit(event, "value", displayValue)}>
-              <span className="point-value-number">{displayValue !== "" && displayValue != null ? displayValue : <span className="point-placeholder">Value</span>}</span>
+              <span className="point-value-number">{displayValue !== "" && displayValue != null ? groupDigits(displayValue) : <span className="point-placeholder">Value</span>}</span>
               {" "}<span>{getUnitDisplayLabel(displayUnit) || "Units"}</span>
             </button>
             {pointInformation}
@@ -1923,7 +1924,7 @@ export const SidebarPointItem = ({
           title={fullMetricTitle("Guardband Low Limit", risk.gbLow, { action: true })}
           onClick={boundaryOnly ? undefined : (e) => handleMetricClick(e, "gblow")}
         ><span className="point-metric-content">
-          {risk.gbLow !== undefined ? Number(risk.gbLow).toPrecision(4) : unavailableMetric}
+          {risk.gbLow !== undefined ? groupDigits(Number(risk.gbLow).toPrecision(4)) : unavailableMetric}
         </span></span>
       )}
       {visibleColumns.gbHigh && (
@@ -1932,7 +1933,7 @@ export const SidebarPointItem = ({
           title={fullMetricTitle("Guardband High Limit", risk.gbHigh, { action: true })}
           onClick={boundaryOnly ? undefined : (e) => handleMetricClick(e, "gbhigh")}
         ><span className="point-metric-content">
-          {risk.gbHigh !== undefined ? Number(risk.gbHigh).toPrecision(4) : unavailableMetric}
+          {risk.gbHigh !== undefined ? groupDigits(Number(risk.gbHigh).toPrecision(4)) : unavailableMetric}
         </span></span>
       )}
       {visibleColumns.gbPfa && (

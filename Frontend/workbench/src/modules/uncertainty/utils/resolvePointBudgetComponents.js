@@ -183,6 +183,8 @@ export function resolvePointBudgetComponents(point, sessionData, instruments = [
           tmdeUncertaintyComponentKind: replacement.tmdeUncertaintyComponentKind || component.tmdeUncertaintyComponentKind,
           tmdeUncertaintySourceName: replacement.tmdeUncertaintySourceName,
           isResolution: Boolean(replacement.isResolution),
+          resolution: replacement.resolution,
+          resolutionUnit: replacement.resolutionUnit,
           name,
           sourceDisplayName: name,
           pendingReason: replacement.pendingReason || null,
