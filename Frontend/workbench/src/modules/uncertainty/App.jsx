@@ -10,6 +10,7 @@ import { instrumentForRole } from './utils/acShuntInstrumentRole';
 import InstrumentLibraryModal from "./features/instruments/components/InstrumentLibraryModal";
 import { buildSidebarCellGroups } from "./utils/sidebarCellGroups";
 import { updatePointRowHover } from "./utils/pointRowHover";
+import memoizedPointRow from "./components/common/memoizedPointRow";
 import { newMeasurementAreaColor } from "./utils/measurementAreaGrouping";
 import { measurementAreaAccent } from "./utils/measurementAreaColors";
 import MeasurementAreaEmptyHint from "./components/common/MeasurementAreaEmptyHint";
@@ -17,6 +18,7 @@ import { UnitSelect, getCollapsedSpecRows, formatRangeToleranceDetail } from "./
 import { getTmdePointColumns, isTmdePointColumn, availableTmdePointColumns, getPointTmdeSpecifications } from "./utils/pointTmdeColumns";
 import { getUutBiasDefault, getPointBiasSources } from "./utils/measurementBias";
 import useSidebarAutoWidths from "./hooks/useSidebarAutoWidths";
+import { useSessionDefinitions, useStableChoices } from "./hooks/useStableRowInputs";
 import usePageExitRecovery from "./hooks/usePageExitRecovery";
 import useWorkspaceScrollRecovery from "./hooks/useWorkspaceScrollRecovery";
 import { scrollPointViewport } from "./utils/pointViewportScroll";
@@ -771,8 +773,12 @@ export const getUutReassignmentPointIds = ({
 };
 
 // --- HELPER COMPONENT: Sidebar Point Item (Supports Inline Editing) ---
+const getPointRowGridTemplate = ({ visibleColumns, valueColumnWidth, columnWidths, columnOrder, fillWidth, authoredColumnWidths }) =>
+  getSidebarGridTemplate(normalizeSidebarColumns(visibleColumns), valueColumnWidth, columnWidths, columnOrder, fillWidth, authoredColumnWidths);
+
 export const SidebarPointItem = ({
   point,
+  rowRef,
   uutName = "Unassigned",
   currentUutId = "",
   currentUut,
@@ -850,7 +856,8 @@ export const SidebarPointItem = ({
     autoEditValue ? point.testPointInfo?.parameter?.value ?? "" : "",
   );
   const groupedCellRefs = useRef({});
-  const pointRowRef = useRef(null);
+  const localRowRef = useRef(null);
+  const pointRowRef = rowRef || localRowRef;
   const valueEditorRef = useRef(null);
   const sharedFieldPressRef = useRef(null);
   const [groupedCellGeometry, setGroupedCellGeometry] = useState({});
@@ -1429,14 +1436,9 @@ export const SidebarPointItem = ({
       onMouseMove={(e) => setRunHover(e.currentTarget, e.target, e.clientX, e.clientY)}
       onMouseLeave={(e) => setRunHover(e.currentTarget, e.relatedTarget, e.clientX, e.clientY)}
       style={{
-        gridTemplateColumns: getSidebarGridTemplate(
-          visibleColumns,
-          valueColumnWidth,
-          columnWidths,
-          columnOrder,
-          fillWidth,
-          authoredColumnWidths,
-        ),
+        gridTemplateColumns: getPointRowGridTemplate({
+          visibleColumns, valueColumnWidth, columnWidths, columnOrder, fillWidth, authoredColumnWidths,
+        }),
         gridTemplateAreas: `"${orderedVisibleColumns.join(" ")}"`,
       }}
       onClick={(e) => {
@@ -2055,6 +2057,7 @@ export const SidebarPointItem = ({
     </div>
   );
 };
+const SidebarPointRow = memoizedPointRow(SidebarPointItem, getPointRowGridTemplate);
 
 // --- HELPER: Extract All Ranges from UUT ---
 const getAllUutRanges = (uut) => {
@@ -2609,12 +2612,12 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
   const sidebarRenderedColumnWidths = useMemo(
     () => ({
       ...sidebarAutoWidths,
-      ...getSidebarRiskColumnWidths(sidebarColumnWidths, pointRiskMap),
+      ...getSidebarRiskColumnWidths(sidebarColumnWidths),
       // A pinned width must still accommodate an open value editor. Auto sizing
       // is transient, so closing it restores the saved or collapsed width.
       value: Math.max(sidebarAutoWidths.value || 0, sidebarColumnWidths.value || 0),
     }),
-    [sidebarAutoWidths, sidebarColumnWidths, pointRiskMap],
+    [sidebarAutoWidths, sidebarColumnWidths],
   );
 
   // Measurement-point chronology is authored by the user. Never reorder it as
@@ -3019,7 +3022,11 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     };
 
     applyZoomLevels();
-    const observer = new MutationObserver(applyZoomLevels);
+    // The instrument table repaints its action strip and selection outline
+    // while scrolling and hovering. Neither can contain a zoomed table.
+    const observer = new MutationObserver(records => {
+      if (records.some(({ target }) => !target.closest?.(".instrument-action-surfaces, .instrument-selection-outline, .point-selection-outline"))) applyZoomLevels();
+    });
     observer.observe(root, { childList: true, subtree: true });
     return () => { releaseTextSelection(); observer.disconnect(); };
   }, [scopedZoomLevels]);
@@ -5293,10 +5300,11 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     const points = group.isUnassigned ? group.uutGroups[0]?.points || [] : group.points || [];
     return [group.id, buildSidebarCellGroups(points, pendingSharedFieldEdit, formatPointQualifier)];
   })), [sidebarData, pendingSharedFieldEdit]);
-  const sidebarInstrumentChoices = useMemo(() => new Map(sidebarData.map(group => [group.id, {
+  const sidebarInstrumentChoices = useStableChoices(useMemo(() => new Map(sidebarData.map(group => [group.id, {
     units: getMeasurementAreaUnits(currentSessionData, group.name),
     uuts: (group.uutGroups || []).filter(uut => !uut.isUnassigned).map(uut => ({ id: uut.id, label: formatInstrumentIdentity(uut) })),
-  }])), [sidebarData, currentSessionData]);
+  }])), [sidebarData, currentSessionData]));
+  const sidebarSessionDefinitions = useSessionDefinitions(currentSessionData);
   const sidebarUutsById = useMemo(() => new Map((currentSessionData?.uuts || []).map(uut => [String(uut.id), uut])),
     [currentSessionData?.uuts]);
   const sidebarHighlightedPointIds = useMemo(() => new Set([
@@ -5309,7 +5317,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     const currentUut = sidebarUutsById.get(String(contextUutId));
     const cellGroups = sidebarCellGroups.get(fnGroup.id)?.[index] || {};
     return (
-    <SidebarPointItem
+    <SidebarPointRow
       key={tp.id}
       point={tp}
       currentUutId={contextUutId || ""}
@@ -5383,7 +5391,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       limitResolution={sidebarPointData.get(tp.id)?.resolution}
       diagnostics={pointDiagnosticsMap[tp.id]}
       riskRequirements={sidebarPointData.get(tp.id)?.requirements}
-      requirementSession={currentSessionData}
+      requirementSession={sidebarSessionDefinitions}
       isLiveRiskTarget={true}
       onSelect={(e) => handleSelectTestPoint(e, tp.id, contextUutId)}
       onShowRiskBreakdown={(key) => setPendingRiskBreakdown(key)}

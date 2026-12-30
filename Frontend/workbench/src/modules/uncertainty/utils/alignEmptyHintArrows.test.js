@@ -19,3 +19,17 @@ it.each([0.8, 1, 1.25])('reserves text space before the measured add-button arro
   expect(hint.style.getPropertyValue('--hint-arrow-left')).toBe('145px');
   expect(hint.style.getPropertyValue('--hint-content-right')).toBe('55px');
 });
+
+it('settles when layout snapping answers a slightly different width after each write', () => {
+  document.body.innerHTML = '<table><tbody><tr><td><button class="function-point-add-button"></button><div class="instrument-first-hint"><span>text</span><span>↑</span></div></td></tr></tbody></table>';
+  const hint = document.querySelector('.instrument-first-hint'), button = document.querySelector('button');
+  let reads = 0;
+  Object.defineProperty(hint, 'offsetWidth', { get: () => 900 });
+  Object.defineProperty(hint.lastElementChild, 'offsetWidth', { value: 24 });
+  hint.getBoundingClientRect = () => ({ left: 0, width: 900 });
+  button.getBoundingClientRect = () => ({ left: 894 + (reads++ % 2) * 0.077, width: 24 });
+  alignEmptyHintArrows(document.body);
+  const first = hint.style.width;
+  for (let pass = 0; pass < 4; pass++) alignEmptyHintArrows(document.body);
+  expect(hint.style.width).toBe(first);
+});

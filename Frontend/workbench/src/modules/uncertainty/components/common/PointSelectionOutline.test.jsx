@@ -128,10 +128,18 @@ it('remeasures only selection-changed rows and preserves exact outlines and colu
     });
     expect(bounds).toHaveBeenCalledTimes(1 + count * (columns.length + 1));
     bounds.mockClear();
-    await act(async () => {
-      view.container.querySelector('.measurement-point-list').dispatchEvent(new Event('scroll'));
+    const scrollList = left => act(async () => {
+      const list = view.container.querySelector('.measurement-point-list');
+      if (left === undefined) list.scrollTop = 90; else list.scrollLeft = left;
+      list.dispatchEvent(new Event('scroll'));
       await new Promise(resolve => requestAnimationFrame(resolve));
     });
+    // Rows and outline scroll together; only sideways does sticky Value move.
+    const beforeScroll = overlay.innerHTML;
+    await scrollList();
+    expect(bounds).not.toHaveBeenCalled();
+    expect(overlay.innerHTML).toBe(beforeScroll);
+    await scrollList(40);
     expect(bounds).toHaveBeenCalledTimes(1 + count * (columns.length + 1));
   } finally {
     unmount?.(); document.body.className = originalTheme;
