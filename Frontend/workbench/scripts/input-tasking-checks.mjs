@@ -34,7 +34,7 @@ export async function checkInputTasking({ frame, page, check, until, saved }) {
   await frame.getByRole('button', { name: 'Remove Net Bias', exact: true }).click();
   check('removing net bias preserves the always-visible column', await until(async () => await inputs.locator('thead th').count() === 4));
 
-  const pointUnit = first.getByRole('combobox', { name: 'Measurement point unit', exact: true });
+  const pointUnit = first.getByRole('combobox', { name: 'Test point unit', exact: true });
   await pointUnit.selectOption('A');
   check('incompatible UUT units suppress point limits and risk', await until(async () => await first.evaluate(row => {
     const cells = ['lowLimit', 'highLimit', 'pfa', 'pfr'];
@@ -71,8 +71,8 @@ export async function checkInputTasking({ frame, page, check, until, saved }) {
   await freshInstrument.getByRole('button', { name: 'Range unit base unit', exact: true }).click();
   await frame.locator('.inline-unit-search').fill('volt');
   await frame.getByRole('option', { name: /^V\s+Voltage$/ }).click();
-  check('assigning the first UUT unit fills the existing point automatically', await until(async () => await fresh.getByRole('combobox', { name: 'Measurement point unit', exact: true }).inputValue() === 'V'));
-  const freshUnit = fresh.getByRole('combobox', { name: 'Measurement point unit', exact: true });
+  check('assigning the first UUT unit fills the existing point automatically', await until(async () => await fresh.getByRole('combobox', { name: 'Test point unit', exact: true }).inputValue() === 'V'));
+  const freshUnit = fresh.getByRole('combobox', { name: 'Test point unit', exact: true });
   await freshUnit.selectOption('');
   check('Units remains a selectable explicit choice', await until(() => saved().testPoints.some(p => p.testPointInfo?.measurementArea === 'Fresh Area' && p.testPointInfo.parameter.unit === '' && p.testPointInfo.parameter.unitSelectionExplicit)));
 

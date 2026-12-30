@@ -108,7 +108,7 @@ app.whenReady().then(async () => {
     assert.ok(afterOpen[1]>initialWidths[1]+200,'The active editor needs temporary column space');
     console.log('WIDTHS',JSON.stringify({initialWidths,afterOpen,table:await table.evaluate(t=>({width:t.style.width,layout:getComputedStyle(t).tableLayout,cols:[...t.querySelectorAll(':scope > colgroup > col')].map(c=>c.style.width)}))}));
     initialWidths.slice(2).forEach((w,i)=>assert.ok(Math.abs(w-afterOpen[i+2])<2,'Editor changed an unrelated column '+i+': '+w+' to '+afterOpen[i+2]));
-    await tabular.getByRole('textbox',{name:'Measurement point row 1',exact:true}).fill('50');
+    await tabular.getByRole('textbox',{name:'Test point row 1',exact:true}).fill('50');
     await tabular.getByRole('textbox',{name:'Uncertainty row 1',exact:true}).fill('0.012');
     const unit=tabular.getByRole('button',{name:'Uncertainty unit base unit',exact:true});
     await unit.click();
@@ -132,11 +132,11 @@ app.whenReady().then(async () => {
     await equation.waitFor();
     await page.getByRole('textbox',{name:'Error source name',exact:true}).fill('Transfer equation');
     await equation.getByRole('textbox',{name:'Uncertainty equation',exact:true}).fill('x * a + b');
-    const binding=equation.getByRole('button',{name:'Use measurement point for x',exact:true});
+    const binding=equation.getByRole('button',{name:'Use test point for x',exact:true});
     await binding.waitFor();
     if(await binding.getAttribute('aria-pressed')!=='true') await binding.click();
     await equation.getByRole('textbox',{name:'a nominal',exact:true}).waitFor();
-    assert.equal(await equation.getByRole('button',{name:'Use measurement point for x',exact:true}).getAttribute('aria-pressed'),'true');
+    assert.equal(await equation.getByRole('button',{name:'Use test point for x',exact:true}).getAttribute('aria-pressed'),'true');
     await equation.getByRole('textbox',{name:'a name',exact:true}).fill('Scale factor');
     await equation.getByRole('textbox',{name:'a nominal',exact:true}).fill('0.001');
     await equation.getByRole('textbox',{name:'b nominal',exact:true}).fill('0.002');

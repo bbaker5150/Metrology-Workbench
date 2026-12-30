@@ -100,7 +100,7 @@ export default function SidebarColumnPopover({ anchorRef, savedPosition, onMove,
   useLayoutEffect(() => { reposition.current?.(savedPosition); }, [savedPosition]);
   return createPortal(
     <div role="dialog" popover="manual" ref={dialogRef} className="sidebar-filter-dropdown point-columns-dialog"
-      aria-label="Visible measurement point columns"
+      aria-label="Visible test point columns"
       onCancel={event => { event.preventDefault(); onClose(); }}
       onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }

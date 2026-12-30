@@ -1064,7 +1064,7 @@ export const SidebarPointItem = ({
   };
   const pointUnitControl = (editing = false) => <span className="point-unit-control" onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()}
     onBlur={event => { if (editing && !valueEditorRef.current?.contains(event.relatedTarget) && !event.relatedTarget?.closest('.inline-unit-menu, .inline-menu-popover')) commitEdit(); }}>
-    <UnitSelect value={displayUnit} onChange={unit => savePointUnit(unit, editing)} ariaLabel="Measurement point unit" compact />
+    <UnitSelect value={displayUnit} onChange={unit => savePointUnit(unit, editing)} ariaLabel="Test point unit" compact />
   </span>;
 
   useEffect(() => {
@@ -1626,7 +1626,7 @@ export const SidebarPointItem = ({
               displayUnit ? ` ${getUnitDisplayLabel(displayUnit)}` : ""
             }`}
           >
-            <button type="button" className="point-value-summary" aria-label="Edit measurement point value"
+            <button type="button" className="point-value-summary" aria-label="Edit test point value"
               data-point-editor-trigger
               onMouseDown={event => { if (isPointEditorPress(event)) handleSingleClickEdit(event, "value", displayValue); }}
               onClick={event => handleSingleClickEdit(event, "value", displayValue)}>
@@ -1691,7 +1691,7 @@ export const SidebarPointItem = ({
                       data-point-editor-trigger
                       role={hasInstrumentQualifiers ? "button" : undefined}
                       tabIndex={hasInstrumentQualifiers ? 0 : undefined}
-                      aria-label={hasInstrumentQualifiers ? "Choose measurement point qualifier" : undefined}
+                      aria-label={hasInstrumentQualifiers ? "Choose test point qualifier" : undefined}
                       aria-haspopup={hasInstrumentQualifiers ? "tree" : undefined}
                       onKeyDown={event => {
                         if (hasInstrumentQualifiers && ["Enter", " ", "ArrowDown"].includes(event.key)) {
@@ -3120,12 +3120,12 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
 
       const message =
         idsToDelete.length > 1
-          ? `Are you sure you want to delete these ${idsToDelete.length} measurement points?`
-          : "Are you sure you want to delete this measurement point?";
+          ? `Are you sure you want to delete these ${idsToDelete.length} test points?`
+          : "Are you sure you want to delete this test point?";
 
       setAppNotification({
         title:
-          idsToDelete.length > 1 ? "Batch Delete" : "Delete Measurement Point",
+          idsToDelete.length > 1 ? "Batch Delete" : "Delete Test Point",
         message: message,
         confirmText: "Delete",
         isIconConfirm: true,
@@ -3152,7 +3152,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     claimWorkspaceClipboard("point");
     setClipboardKind("point");
     showToast(
-      `${points.length} Measurement point${points.length > 1 ? "s" : ""} copied to clipboard`,
+      `${points.length} Test point${points.length > 1 ? "s" : ""} copied to clipboard`,
     );
     setContextMenu(null);
   }, []);
@@ -3169,7 +3169,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     setClipboardKind("point");
     handleDeleteTestPoint(points.map((point) => point.id), true);
     showToast(
-      `${points.length} measurement point${points.length > 1 ? "s" : ""} cut and copied. Select a destination UUT or range to paste.`,
+      `${points.length} test point${points.length > 1 ? "s" : ""} cut and copied. Select a destination UUT or range to paste.`,
     );
     setContextMenu(null);
   }, [handleDeleteTestPoint]);
@@ -3282,11 +3282,11 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         saveTestPoint(newPoints.map(point => recalculatePointUncertaintyFields(point, currentSessionData)), null);
         const action = clipboardPointMode === "cut" ? "Moved" : "Pasted";
         showToast(
-          `${action} ${newPoints.length} measurement point${newPoints.length > 1 ? "s" : ""}.`,
+          `${action} ${newPoints.length} test point${newPoints.length > 1 ? "s" : ""}.`,
         );
         if (mismatchedDerivedPointCount > 0) {
           showToast(
-            `${mismatchedDerivedPointCount} pasted derived measurement point${mismatchedDerivedPointCount === 1 ? " has" : "s have"} equation inputs that do not match the nominal value. Update the nominal or inputs to display risk metrics.`,
+            `${mismatchedDerivedPointCount} pasted derived test point${mismatchedDerivedPointCount === 1 ? " has" : "s have"} equation inputs that do not match the nominal value. Update the nominal or inputs to display risk metrics.`,
             "warning",
           );
         }
@@ -3358,7 +3358,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     setClipboardBudget(copyPointBudget(point));
     claimWorkspaceClipboard("budget");
     setClipboardKind("budget");
-    showToast("Measurement point budget copied");
+    showToast("Test point budget copied");
     setContextMenu(null);
   }, [showToast]);
 
@@ -3389,7 +3389,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       );
       updateSession({ ...currentSessionData, testPoints: nextPoints });
       showToast(
-        `Budget pasted into ${ids.size} measurement point${ids.size === 1 ? "" : "s"}`,
+        `Budget pasted into ${ids.size} test point${ids.size === 1 ? "" : "s"}`,
       );
       setContextMenu(null);
     },
@@ -3553,7 +3553,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
             handlePasteBudget(targetIds);
           } else {
             showToast(
-              "Select one or more measurement points before pasting a budget.",
+              "Select one or more test points before pasting a budget.",
               "error",
             );
           }
@@ -3919,7 +3919,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       } else {
         setAppNotification({
           title: "Select a UUT",
-          message: "Choose a UUT before adding measurement points.",
+          message: "Choose a UUT before adding test points.",
         });
         return;
       }
@@ -3945,7 +3945,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     setConfirmationModal({
       title: "Delete Session",
       message:
-        "Are you sure you want to delete this session and all its measurement points?",
+        "Are you sure you want to delete this session and all its test points?",
       onConfirm: () => {
         void remove();
         setConfirmationModal(null);
@@ -5780,7 +5780,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                 className="budget-settings-menu point-unit-picker function-point-unit-picker"
                 data-tour="measurement-point-menu"
                 role="menu"
-                aria-label="Choose measurement point unit"
+                aria-label="Choose test point unit"
                 onClick={(event) => event.stopPropagation()}
               >
                 <h5 className="point-unit-picker-title">Choose unit</h5>
@@ -6210,7 +6210,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                 <div className="sidebar-global-actions">
                   <div className="sidebar-section-toggle sidebar-measurement-title-toggle">
                     <span className="sidebar-section-title">
-                      Measurement Points
+                      Test Points
                     </span>
                   </div>
 
@@ -6343,7 +6343,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                   <MeasurementAreaEmptyHint />
                 )}
 
-                <div className="sidebar-points-scroll-wrapper measurement-points-table" role="region" aria-label="Measurement points"
+                <div className="sidebar-points-scroll-wrapper measurement-points-table" role="region" aria-label="Test points"
                   style={{ "--point-value-number-width": `${Math.max(3, ...currentTestPoints.map(point => String(point.testPointInfo?.parameter?.value ?? "").length)) * 8 + 14}px`, "--point-diagnostics-width": `${Math.max(1, ...Object.values(pointDiagnosticsMap).map(entries => new Set(entries.map(entry => entry.category)).size)) * 17 - 1}px` }}>
                   <div className="measurement-points-table-content">
                     <PointSelectionOutline />
@@ -6456,7 +6456,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
 
                         {points.length === 0 && sidebarData.find(area => !area.isUnassigned && !(area.points || []).length)?.id === fnGroup.id && (
                           <div className="measurement-point-empty-hint">
-                            <div className="empty-hint-label">Click + to add a measurement point</div><span aria-hidden="true">↑</span>
+                            <div className="empty-hint-label">Click + to add a test point</div><span aria-hidden="true">↑</span>
                           </div>
                         )}
                         {isFnExpanded && points.length > 0 && (
@@ -6478,7 +6478,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
               </div>
             </aside>
             <div className="sidebar-resizer" role="separator" aria-orientation="vertical" tabIndex={0}
-              aria-label="Resize measurement point list" aria-valuetext={instrumentAutoFit ? "Auto-fit instrument tables" : sidebarAutoFit ? "Auto-fit measurement points" : workspacePane === "points" ? "Measurement points only" : "Free-hand split view"}
+              aria-label="Resize measurement point list" aria-valuetext={instrumentAutoFit ? "Auto-fit instrument tables" : sidebarAutoFit ? "Auto-fit test points" : workspacePane === "points" ? "Test points only" : "Free-hand split view"}
               onPointerDown={startResizing}
               onDoubleClick={() => {
                 cycleWorkspaceFit();
@@ -6507,7 +6507,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                     sidebarWidth: width => Math.max(300, Math.min(1800, available, width + (event.key === "ArrowLeft" ? -40 : 40))) });
                 }
               }}
-              title={`Drag to resize. Double-click to ${sidebarAutoFit ? "expand measurement points" : workspacePane === "points" ? "auto-fit instrument tables" : "auto-fit measurement-point columns"}.`} />
+              title={`Drag to resize. Double-click to ${sidebarAutoFit ? "expand test points" : workspacePane === "points" ? "auto-fit instrument tables" : "auto-fit test point columns"}.`} />
             <main className="results-content">
               {displayData ? (
                 <TestPointDetailView

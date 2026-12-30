@@ -89,12 +89,12 @@ it.each(['table', 'equation'])("keeps %s source-name editing single-line and com
 });
 it("starts with two columns and one row, grows with Tab, and commits on Enter",async()=>{
   const {onCommit}=setup('table');
-  fireEvent.change(screen.getByLabelText('Measurement point row 1'),{target:{value:'100'}});
+  fireEvent.change(screen.getByLabelText('Test point row 1'),{target:{value:'100'}});
   const value=screen.getByLabelText('Uncertainty row 1');
   fireEvent.change(value,{target:{value:'.012'}});
   fireEvent.keyDown(value,{key:'Tab'});
-  await waitFor(()=>expect(screen.getByLabelText('Measurement point row 2')).toHaveFocus());
-  fireEvent.change(screen.getByLabelText('Measurement point row 2'),{target:{value:'200'}});
+  await waitFor(()=>expect(screen.getByLabelText('Test point row 2')).toHaveFocus());
+  fireEvent.change(screen.getByLabelText('Test point row 2'),{target:{value:'200'}});
   fireEvent.change(screen.getByLabelText('Uncertainty row 2'),{target:{value:'.023'}});
   fireEvent.keyDown(screen.getByLabelText('Uncertainty row 2'),{key:'Enter'});
   expect(onCommit.mock.calls.at(-1)[0].rows).toHaveLength(2);
@@ -102,18 +102,18 @@ it("starts with two columns and one row, grows with Tab, and commits on Enter",a
 });
 it("pastes measurement and uncertainty columns while keeping one uncertainty per definition",()=>{
   const {onCommit}=setup('table');
-  fireEvent.paste(screen.getByLabelText('Measurement point row 1'),{clipboardData:{getData:()=> '100\t.012\n200\t.023'}});
+  fireEvent.paste(screen.getByLabelText('Test point row 1'),{clipboardData:{getData:()=> '100\t.012\n200\t.023'}});
   expect(screen.getByLabelText('Uncertainty row 2')).toHaveValue('.023');
   expect(screen.queryByRole('button',{name:'Uncertainty column'})).not.toBeInTheDocument();
-  fireEvent.keyDown(screen.getByLabelText('Measurement point row 1'),{key:'Enter'});
+  fireEvent.keyDown(screen.getByLabelText('Test point row 1'),{key:'Enter'});
   expect(onCommit.mock.calls.at(-1)[0].columns).toHaveLength(1);
 });
 it("builds equation variables while typing with one measurement binding",()=>{
   const {onCommit}=setup('equation');
   fireEvent.change(screen.getByLabelText('Uncertainty equation'),{target:{value:'A*B+C'}});
-  expect(screen.getByLabelText('Use measurement point for A')).toHaveAttribute('aria-pressed','false');
-  fireEvent.click(screen.getByLabelText('Use measurement point for A'));
-  expect(screen.getByLabelText('Use measurement point for A')).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByLabelText('Use test point for A')).toHaveAttribute('aria-pressed','false');
+  fireEvent.click(screen.getByLabelText('Use test point for A'));
+  expect(screen.getByLabelText('Use test point for A')).toHaveAttribute('aria-pressed','true');
   fireEvent.change(screen.getByLabelText('B nominal'),{target:{value:'10'}});
   fireEvent.change(screen.getByLabelText('C nominal'),{target:{value:'2.2'}});
   expect(screen.getByRole('status')).toHaveTextContent('1,002.2 V');
@@ -132,7 +132,7 @@ it("opens a new definition with a quiet centered source name", () => {
 });
 it("keeps portaled selectors inside the editing session and Escape discards the draft", () => {
   const { onCommit } = setup('table');
-  fireEvent.change(screen.getByLabelText('Measurement point row 1'), { target: { value: '100' } });
+  fireEvent.change(screen.getByLabelText('Test point row 1'), { target: { value: '100' } });
   if (screen.queryByRole('button', { name: 'Edit uncertainty unit' })) fireEvent.click(screen.getByRole('button', { name: 'Edit uncertainty unit' }));
   fireEvent.click(screen.getByRole('button', { name: 'Uncertainty unit' }));
   // The full unit catalog has hundreds of options. Find the visible label
@@ -144,13 +144,13 @@ it("keeps portaled selectors inside the editing session and Escape discards the 
   fireEvent.click(option);
   expect(screen.getByRole('group', { name: 'Tabular uncertainty editor' })).toBeInTheDocument();
   expect(onCommit).not.toHaveBeenCalled();
-  fireEvent.keyDown(screen.getByLabelText('Measurement point row 1'), { key: 'Escape' });
+  fireEvent.keyDown(screen.getByLabelText('Test point row 1'), { key: 'Escape' });
   expect(screen.queryByRole('group', { name: 'Tabular uncertainty editor' })).not.toBeInTheDocument();
   expect(onCommit).not.toHaveBeenCalled();
 });
 it("applies the complete latest draft on outside click", async () => {
   const { onCommit } = setup('table');
-  fireEvent.paste(screen.getByLabelText('Measurement point row 1'), { clipboardData: { getData: () => '100\t.012\n200\t.024' } });
+  fireEvent.paste(screen.getByLabelText('Test point row 1'), { clipboardData: { getData: () => '100\t.012\n200\t.024' } });
   fireEvent.click(screen.getByRole('button', { name: 'Edit error source name' }));
   fireEvent.change(screen.getByLabelText('Error source name'), { target: { value: 'Calibration' } });
   fireEvent.click(screen.getByRole('button', { name: 'Outside' }));
@@ -163,7 +163,7 @@ it("preserves variable edits while an equation is incomplete and supports fixed 
   const { onCommit } = setup('equation');
   const equation = screen.getByLabelText('Uncertainty equation');
   fireEvent.change(equation, { target: { value: 'A*B' } });
-  fireEvent.click(screen.getByLabelText('Use measurement point for A'));
+  fireEvent.click(screen.getByLabelText('Use test point for A'));
   fireEvent.change(screen.getByLabelText('B nominal'), { target: { value: '0.02' } });
   fireEvent.change(screen.getByLabelText('B name'), { target: { value: 'Scale factor' } });
   fireEvent.change(equation, { target: { value: 'A*' } });
@@ -171,11 +171,11 @@ it("preserves variable edits while an equation is incomplete and supports fixed 
   fireEvent.change(equation, { target: { value: 'A*B+C' } });
   expect(screen.getByLabelText('B nominal')).toHaveValue('0.02');
   expect(screen.getByLabelText('B name')).toHaveValue('Scale factor');
-  fireEvent.click(screen.getByLabelText('Use measurement point for A'));
+  fireEvent.click(screen.getByLabelText('Use test point for A'));
   fireEvent.change(screen.getByLabelText('A nominal'), { target: { value: '50' } });
   fireEvent.change(screen.getByLabelText('C nominal'), { target: { value: '1.000' } });
   fireEvent.change(equation, { target: { value: 'A*B+C+1' } });
-  expect(screen.getByLabelText('Use measurement point for A')).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByLabelText('Use test point for A')).toHaveAttribute('aria-pressed', 'false');
   expect(screen.getByRole('status')).toHaveTextContent('3 V');
   fireEvent.keyDown(screen.getByLabelText('C nominal'), { key: 'Enter' });
   expect(onCommit.mock.calls.at(-1)[0].pointVariable).toBe('');
@@ -187,7 +187,7 @@ it("uses the point unit in the header and supports symmetric and asymmetric tabl
   expect(screen.queryByRole('button', { name: 'Values represent' })).not.toBeInTheDocument();
   expect(screen.getByRole('columnheader', { name: 'Point V' })).toBeInTheDocument();
   expect(screen.getByRole('columnheader', { name: 'Uncertainty V' })).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('Measurement point row 1'), { target: { value: '100' } });
+  fireEvent.change(screen.getByLabelText('Test point row 1'), { target: { value: '100' } });
   fireEvent.change(screen.getByLabelText('Uncertainty row 1'), { target: { value: '.2' } });
   fireEvent.click(screen.getByTitle('Asymmetric tolerance'));
   expect(screen.getByLabelText('Low row 1')).toHaveValue('-0.2');
@@ -203,7 +203,7 @@ it("displays shared table points in the current point unit without changing thei
   const commit = vi.fn();
   render(<table><tbody><DynamicBudgetComponentRow component={createDynamicComponent(definition)} referencePoint={{ value: 1000, unit: 'mV' }} onCommit={commit} autoEdit /></tbody></table>);
   expect(screen.getByRole('columnheader', { name: 'Point mV' })).toBeInTheDocument();
-  const input = screen.getByLabelText('Measurement point row 1');
+  const input = screen.getByLabelText('Test point row 1');
   expect(input).toHaveValue('1000');
   fireEvent.change(input, { target: { value: '2000' } });
   fireEvent.keyDown(input, { key: 'Enter' });
@@ -213,7 +213,7 @@ it("displays shared table points in the current point unit without changing thei
 it("supports low and high equations and warns about incompatible output units", () => {
   setup('equation');
   fireEvent.change(screen.getByLabelText('Uncertainty equation'), { target: { value: 'x/100' } });
-  fireEvent.click(screen.getByLabelText('Use measurement point for x'));
+  fireEvent.click(screen.getByLabelText('Use test point for x'));
   fireEvent.click(screen.getByTitle('Asymmetric tolerance'));
     fireEvent.click(screen.getByRole('button', { name: 'Edit high error limit equation' }));
   fireEvent.change(screen.getByLabelText('High error limit equation'), { target: { value: 'x/50' } });
@@ -234,7 +234,7 @@ it.each(["Enter", "collapse"])("saves a symmetric table limit and distribution o
   const component = createDynamicComponent(definition);
   render(<><button>Outside</button><table><tbody><DynamicBudgetComponentRow component={component}
     referencePoint={{ value: 1, unit: "degF" }} onCommit={onCommit} autoEdit /></tbody></table></>);
-  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('1');
+  expect(screen.getByLabelText('Test point row 1')).toHaveValue('1');
   fireEvent.change(screen.getByLabelText('Uncertainty row 1'), { target: { value: '.2' } });
   fireEvent.click(screen.getByTitle('Asymmetric tolerance'));
   fireEvent.click(screen.getByTitle('Symmetric tolerance'));
@@ -253,7 +253,7 @@ it("keeps the saved error limit visible when distribution is selected after Ente
   const definition = createDynamicDefinition("table", { value: 0, unit: "V" });
   const component = createDynamicComponent(definition), commit = vi.fn();
   render(<table><tbody><DynamicBudgetComponentRow component={component} referencePoint={{ value: 0, unit: "V" }} onCommit={commit} autoEdit /></tbody></table>);
-  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('0');
+  expect(screen.getByLabelText('Test point row 1')).toHaveValue('0');
   fireEvent.change(screen.getByLabelText('Uncertainty row 1'), { target: { value: '.2' } });
   fireEvent.keyDown(screen.getByLabelText('Uncertainty row 1'), { key: 'Enter' });
   expect(document.querySelector('.dynamic-tolerance-cell button')).toHaveTextContent('±0.2 V');

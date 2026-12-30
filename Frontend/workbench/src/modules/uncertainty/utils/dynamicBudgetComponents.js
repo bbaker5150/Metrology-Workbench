@@ -49,7 +49,7 @@ export const componentReferencePoint = (component, point) => {
   return point.testPointInfo?.parameter || {};
 };
 export const dynamicMeasurementValue = (nominal, unit) => {
-  if (!filled(nominal?.value)) throw Error("Enter a measurement point value.");
+  if (!filled(nominal?.value)) throw Error("Enter a test point value.");
   if ((unit && !unitSystem.units[unit]) || (nominal.unit && !unitSystem.units[nominal.unit])) throw Error("Choose valid measurement and output units.");
   if (unit && nominal.unit && unitSystem.units[unit].quantity !== unitSystem.units[nominal.unit].quantity) throw Error("The component's measurement unit is incompatible with this point.");
   if (!unit || !nominal.unit || nominal.unit === unit) return Number(nominal.value);
@@ -65,7 +65,7 @@ const tableInterval = new RegExp(`^(${tableNumber})\\s*to\\s*(${tableNumber})$`,
 export function parseDynamicTablePoint(value) {
   const text = String(value ?? "").trim().replace(/−/g, "-");
   if (!text) return { kind: "empty" };
-  if (typeof value !== "number" && typeof value !== "string") return { kind: "invalid", error: "Enter a measurement point or a range such as 50 to 100." };
+  if (typeof value !== "number" && typeof value !== "string") return { kind: "invalid", error: "Enter a test point or a range such as 50 to 100." };
   const range = text.match(tableInterval);
   if (range) {
     const min = Number(range[1]), max = Number(range[2]);
@@ -75,7 +75,7 @@ export function parseDynamicTablePoint(value) {
   }
   const point = Number(text);
   if (Number.isFinite(point)) return { kind: "point", min: point, max: point };
-  return { kind: "invalid", error: "Enter a measurement point or a range such as 50 to 100." };
+  return { kind: "invalid", error: "Enter a test point or a range such as 50 to 100." };
 }
 const pointInTableBounds = (value, bounds) => (bounds.kind === "point" || bounds.kind === "range") &&
   (value >= bounds.min || sameTablePoint(value, bounds.min)) && (value <= bounds.max || sameTablePoint(value, bounds.max));
@@ -153,12 +153,12 @@ export const resolveDynamicComponent = (component, definition, nominal, measurem
       const row = findDynamicTableRow(definition, nominal);
       const values = row.values?.[column.id] || {};
       if (definition.mode === "limits") {
-        if (!filled(values.low) || !filled(values.high)) throw Error("Enter both error limits for this measurement point.");
+        if (!filled(values.low) || !filled(values.high)) throw Error("Enter both error limits for this test point.");
         if (Number(values.high) < Number(values.low)) throw Error("The upper error limit must be at least the lower limit.");
         magnitude = (Number(values.high) - Number(values.low)) / 2;
         summary = [values.low, values.high].map(formatSummaryValue || String).join(" to ");
       } else {
-        if (!filled(values.value)) throw Error("Enter an uncertainty value for this measurement point.");
+        if (!filled(values.value)) throw Error("Enter an uncertainty value for this test point.");
         magnitude = Number(values.value);
         summary = (formatSummaryValue || String)(magnitude);
       }

@@ -1601,8 +1601,8 @@ test("commits the edited value when tabbing through both unit controls and leavi
     visibleColumns={{ value: true }} onSave={onSave} onSelect={vi.fn()} />);
   fireEvent.click(container.querySelector('.point-value-number'));
   const input = screen.getByPlaceholderText("Value");
-  const base = screen.getByRole("button", { name: "Measurement point unit base unit", exact: true });
-  const prefix = screen.getByRole("button", { name: "Measurement point unit prefix", exact: true });
+  const base = screen.getByRole("button", { name: "Test point unit base unit", exact: true });
+  const prefix = screen.getByRole("button", { name: "Test point unit prefix", exact: true });
   fireEvent.change(input, { target: { value: "6" } });
   fireEvent.blur(input, { relatedTarget: base });
   fireEvent.blur(base, { relatedTarget: prefix });
@@ -1612,11 +1612,11 @@ test("commits the edited value when tabbing through both unit controls and leavi
 });
 
 
-test("measurement point units use the searchable instrument picker", () => {
+test("test point units use the searchable instrument picker", () => {
   const onSave = vi.fn();
   const { container } = render(<SidebarPointItem point={{id:"p",testPointInfo:{parameter:{value:5,unit:"V"}}}} visibleColumns={{value:true}} onSave={onSave} onSelect={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", {name:"Edit measurement point value",exact:true}));
-  fireEvent.click(screen.getByRole("button", {name:"Measurement point unit base unit",exact:true}));
+  fireEvent.click(screen.getByRole("button", {name:"Edit test point value",exact:true}));
+  fireEvent.click(screen.getByRole("button", {name:"Test point unit base unit",exact:true}));
   const search = document.querySelector(".inline-unit-search");
   expect(search).toBeInTheDocument();
   fireEvent.change(search,{target:{value:"ampere"}});
@@ -1637,7 +1637,7 @@ test("lets the user choose an overlapping range directly from the visible UUT li
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ uutTolerance: expect.objectContaining({ rangeId: "wide", rangeSelection: "explicit" }) }));
 });
 
-test("keeps prior measurement point widths for the returning SharePoint user and scopes later edits by account", () => {
+test("keeps prior test point widths for the returning SharePoint user and scopes later edits by account", () => {
   const key = "uncertalytics.uiSizing.v1";
   const legacy = { sidebarColumnWidths: { value: 72 } };
   localStorage.setItem(key, JSON.stringify(legacy));

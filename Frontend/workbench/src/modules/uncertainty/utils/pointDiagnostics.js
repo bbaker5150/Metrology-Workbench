@@ -106,7 +106,7 @@ export function getBudgetRangeWarnings({
     const subject =
       measurementType === "derived"
         ? `Equation input ${key}`
-        : "Measurement Point";
+        : "Test Point";
     (warnings[key] ||= []).push({
       componentId: component.id || component.componentId,
       name: component.name || "TMDE component",
@@ -129,13 +129,13 @@ export function getPointDiagnosticEntries(
   const add = (message, category = "input") => {
     if (!warnings.some(entry => entry.message === message)) warnings.push({ message, category });
   };
-  if (tolerance.rangeSelection === "required") add("Several UUT ranges cover this point. Choose a range in Measurement Points or the uncertainty budget.");
+  if (tolerance.rangeSelection === "required") add("Several UUT ranges cover this point. Choose a range in Test Points or the uncertainty budget.");
   if (tolerance.qualifier) {
     const match = assessRangeCompatibility(tolerance, { ...nominal, qualifier: point.testPointInfo?.qualifier }, "UUT range");
     if (!match.compatible) add(`UUT: ${match.reason}`, "warning");
   }
   const unitError = toleranceUnitMismatch(tolerance, nominal.unit, unitSystem);
-  if (unitError) add(`UUT tolerance ${unitError} Choose compatible measurement-point and UUT units to calculate limits, uncertainty, and risk.`);
+  if (unitError) add(`UUT tolerance ${unitError} Choose compatible test point and UUT units to calculate limits, uncertainty, and risk.`);
   const specification = { ...tolerance, ...(tolerance.tolerances || tolerance.tolerance || {}) };
   const resolutionUnit = specification.resolutionUnit || specification.measuringResolutionUnit || specification.unit;
   if (filled(specification.resolution ?? specification.measuringResolution)) {
@@ -148,9 +148,9 @@ export function getPointDiagnosticEntries(
   const validNominal =
     filled(nominal.value) && Boolean(unitSystem.units[nominal.unit]);
   if (nominal.unavailableUnit) add(`The previously selected unit ${getUnitDisplayLabel(nominal.unavailableUnit)} is no longer defined in this Measurement Area. Choose a unit or keep Unassigned.`);
-  if (!filled(nominal.value)) add("Enter a numeric measurement point value.");
+  if (!filled(nominal.value)) add("Enter a numeric test point value.");
   if (!unitSystem.units[nominal.unit])
-    add("Choose a valid measurement point unit.");
+    add("Choose a valid test point unit.");
   if (
     Array.isArray(point.associatedUutIds) &&
     point.associatedUutIds.length === 0
@@ -196,7 +196,7 @@ export function getPointDiagnosticEntries(
           Math.max(Math.abs(Number(nominal.value) * 0.0001), 1e-9)
       ) {
         add(
-          `Equation result ${groupDigits(Number(result.nominalResult.toPrecision(10)))} ${getUnitDisplayLabel(nominal.unit)} does not equal Measurement Point ${label(nominal)}. Review the input nominals or measurement point value.`, "warning",
+          `Equation result ${groupDigits(Number(result.nominalResult.toPrecision(10)))} ${getUnitDisplayLabel(nominal.unit)} does not equal Test Point ${label(nominal)}. Review the input nominals or test point value.`, "warning",
         );
       }
     }
@@ -275,7 +275,7 @@ export function getPointDiagnosticEntries(
     if (isKnownMeasurementTolerance(tolerance)) {
       if (!validateKnownSingleSidedGeometry(tolerance, nominal.value).ok)
         add(
-          "Set the UUT single-sided limit below the measurement point for a lower limit, or above it for an upper limit.",
+          "Set the UUT single-sided limit below the test point for a lower limit, or above it for an upper limit.",
         );
     } else if (isUnknownMeasurementTolerance(tolerance)) {
       if (!filled(getSingleSidedTolerance(tolerance)?.limit))

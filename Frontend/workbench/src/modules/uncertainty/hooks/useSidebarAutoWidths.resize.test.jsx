@@ -36,7 +36,7 @@ it.each([0.8, 1, 1.25])('keeps empty hints aligned during split-pane resizing at
       <div className="instrument-panel-table-container"><MeasurementAreaEmptyHint /></div>
       <div className="measurement-group-container">
         <button className="function-point-add-button">Add point</button>
-        <div className="measurement-point-empty-hint"><div>Click + to add a measurement point</div><span>↑</span></div>
+        <div className="measurement-point-empty-hint"><div>Click + to add a test point</div><span>↑</span></div>
         <div className="point-grid-item"><span data-sidebar-column="value">2.00 V</span></div>
       </div>
       <output>{widths.value}</output>

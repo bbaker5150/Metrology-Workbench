@@ -16,7 +16,7 @@ export const assessRangeCompatibility = (
   if (!Number.isFinite(pointValue) || !pointUnit) {
     return {
       compatible: false,
-      reason: "Define the measurement point value and unit first.",
+      reason: "Define the test point value and unit first.",
     };
   }
 
@@ -84,7 +84,7 @@ export const assessQualifierCompatibility = (qualifier, nominal, { requirePointQ
     ? assessQualifierCompatibility(qualifier.qualifier, nominal?.qualifier, { requirePointQualifier })
     : { compatible: true, reason: "" };
   if (!hasValue(nominal?.value)) return requirePointQualifier
-    ? { compatible: false, reason: `Define the measurement point qualifier (${qualifier.name || "Qualifier"}).` }
+    ? { compatible: false, reason: `Define the test point qualifier (${qualifier.name || "Qualifier"}).` }
     : assessChild();
   if (qualifier.text != null) {
     if (String(nominal.value) !== String(qualifier.text)) return { compatible: false, reason: "The point does not match this qualifier." };

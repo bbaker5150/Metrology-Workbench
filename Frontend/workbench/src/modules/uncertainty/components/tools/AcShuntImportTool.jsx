@@ -90,7 +90,7 @@ export default function AcShuntImportTool({ onImport, instruments = EMPTY_INSTRU
       </div>
       {selected && !snapshot && !error && <p role="status">Reading measurement results…</p>}
       {preview?.session && <section className="ac-shunt-import-preview" aria-label="Import preview">
-        <strong>{preview.session.testPoints.length} measurement points</strong>
+        <strong>{preview.session.testPoints.length} test points</strong>
         <p>TI limits and reference uncertainties use your library definitions.</p>
         <table><thead><tr><th>Current</th><th>Frequency</th><th>AC–DC difference</th><th>Type A standard (k = 1)</th></tr></thead>
           <tbody>{preview.session.testPoints.map(point=><tr key={point.id}>

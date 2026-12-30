@@ -216,7 +216,7 @@ app.whenReady().then(async () => {
     console.log('PASS: area accents, hover-only point unit controls, area placeholders, and compact empty equation entry');
     const columnsButton=page.getByRole('button',{name:'Columns',exact:true});
     await columnsButton.click();
-    const columnsMenu=page.getByRole('dialog',{name:'Visible measurement point columns',exact:true});
+    const columnsMenu=page.getByRole('dialog',{name:'Visible test point columns',exact:true});
     await columnsMenu.waitFor();
     assert.equal(await columnsMenu.locator('header').count(),0);
     assert.equal(await columnsMenu.getByRole('button',{name:'Reset',exact:true}).count(),1);

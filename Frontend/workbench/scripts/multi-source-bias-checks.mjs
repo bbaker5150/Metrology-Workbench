@@ -56,7 +56,7 @@ export async function checkMultiSourceBias({ frame, page, saved, until, check })
   await frame.getByRole('button', { name: 'Add PFA Required column', exact: true }).click();
   await frame.getByRole('button', { name: 'Close column settings', exact: true }).click();
   await frame.getByRole('button', { name: 'Columns', exact: true }).click();
-  check('column menu trigger remains clickable after adding many columns', await frame.getByRole('dialog', { name: 'Visible measurement point columns' }).count() === 1);
+  check('column menu trigger remains clickable after adding many columns', await frame.getByRole('dialog', { name: 'Visible test point columns' }).count() === 1);
   await frame.getByRole('button', { name: 'Close column settings', exact: true }).click();
   await first.getByRole('button', { name: 'Edit Confidence Level', exact: true }).click();
   const confidence = first.getByRole('textbox', { name: 'Confidence Level', exact: true });

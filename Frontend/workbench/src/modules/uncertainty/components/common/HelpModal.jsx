@@ -58,11 +58,11 @@ const WORKFLOW_STEPS = [
   },
   {
     id: 'points',
-    title: '2. Measurement Points',
+    title: '2. Test Points',
     icon: faList,
     content: (
       <div>
-        <h4>Adding Measurement Points</h4>
+        <h4>Adding Test Points</h4>
         <p>This is the core of the analysis. You have two types of measurements:</p>
         <h5>Option A: Direct Measurement</h5>
         <p>Use this when the instrument measures the dimension or characteristic of the target directly without calculation (e.g., Using a caliper to measure the length of a UUT; Using a voltmeter to read the voltage of a UUT).</p>
@@ -74,7 +74,7 @@ const WORKFLOW_STEPS = [
           <li><strong>Mapping:</strong> You must map variables (e.g., "V", "I") to specific TMDEs in the next step.</li>
         </ul>
         <div className="help-note">
-          <FontAwesomeIcon icon={faInfoCircle} /> Note:  We add a measurement point before defining the UUT, to ensure if adding UUT from instrument library, tolerances for this given measurement point are automatically populated.
+          <FontAwesomeIcon icon={faInfoCircle} /> Note:  We add a test point before defining the UUT, to ensure if adding UUT from instrument library, tolerances for this given test point are automatically populated.
         </div>
       </div>
     )
@@ -91,7 +91,7 @@ const WORKFLOW_STEPS = [
           <li><strong>Manual Entry:</strong> Type a description and add tolerance components manually (Indicated Value, Floor Value, etc.).</li>
           <li><strong>Library Import:</strong> Click the <FontAwesomeIcon icon={faBookOpen} /> icon to search the database. Selecting an instrument automatically populates the description and tolerance specs.</li>
         </ul>
-        <p>If utilizing an instrument from the library import, ensure the imported range tolerance covers your intended measurement points.</p>
+        <p>If utilizing an instrument from the library import, ensure the imported range tolerance covers your intended test points.</p>
         <div className="help-tip">
           <FontAwesomeIcon icon={faCheck} /> Tip: While importing an instrument from the library, you are able to see the tolerance ranges by clicking on the dropdown menu within the function column.
         </div>
@@ -115,7 +115,7 @@ const WORKFLOW_STEPS = [
         <p>Like the UUT, you can import TMDE specs from the Library <FontAwesomeIcon icon={faBookOpen} /> or enter them manually.</p>
         <ul>
           <div className="help-tip">
-            <FontAwesomeIcon icon={faCheck} /> Tip: Utilize the "Use TMDEs from previous measurement point" toggle button when adding subsequent measurement points from the initial to automatically set TMDE information. This includes updated tolerances if new measurement point falls within a new tolerance range.
+            <FontAwesomeIcon icon={faCheck} /> Tip: Utilize the "Use TMDEs from previous test point" toggle button when adding subsequent test points from the initial to automatically set TMDE information. This includes updated tolerances if new test point falls within a new tolerance range.
           </div>
         </ul>
       </div>
@@ -131,7 +131,7 @@ const WORKFLOW_STEPS = [
         <p>The budget table lists every factor contributing to measurement uncertainty.</p>
         <ul>
           <li><strong>Uncertainty Component:</strong> Individual error sources (e.g., TMDE specs, resolution).</li>
-          <li><strong>Source / Nominal:</strong> Referenced measurement point.</li>
+          <li><strong>Source / Nominal:</strong> Referenced test point.</li>
           <li><strong>Type:</strong> The distribution type, or statistical shape of the error (e.g., Normal, Rectangular).</li>
           <li><strong>Sensitivity Coefficient:</strong> For derived measurements, this shows how much a specific parameter affects the final result.
             <ul><div className="help-tip">
@@ -188,7 +188,7 @@ const TOOLS_INFO = [
   {
     icon: faList,
     title: "Instrument Overview",
-    desc: "Menu displaying full analysis session overview. Includes UUT/TMDE information for all measurement points, including all risk metrics calculated. "
+    desc: "Menu displaying full analysis session overview. Includes UUT/TMDE information for all test points, including all risk metrics calculated. "
   },
   {
     icon: faExchangeAlt,

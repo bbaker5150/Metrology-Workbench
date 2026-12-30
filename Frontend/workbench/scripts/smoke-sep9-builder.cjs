@@ -80,10 +80,10 @@ app.whenReady().then(async () => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.getByRole("combobox", { name: "Analysis Session" }).waitFor();
-    await page.getByText("Add your first Measurement Point",{exact:true}).waitFor();
+    await page.getByText("Add your first Test Point",{exact:true}).waitFor();
     assert.equal(await page.getByText("Add a Measurement Area to get started.",{exact:true}).count(),2);
     await page.locator('[data-tour="tab-budget"]').click();
-    await page.getByText("Select a Measurement Point.",{exact:true}).waitFor();
+    await page.getByText("Select a Test Point.",{exact:true}).waitFor();
     await page.locator('[data-tour="tab-overview"]').click();
     const addArea=async(kind,name)=>{
       await page.locator(`[data-tour="${kind}-add-function"]`).click();

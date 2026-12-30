@@ -29,7 +29,7 @@ it('loads only when opened, previews missing data, and saves a new budget',async
   expect(axios.get).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Import AC/DC shunt session'}));
   fireEvent.click(await screen.findByRole('button',{name:/A40B calibration/}));
-  await screen.findByText(/1 measurement points/);
+  await screen.findByText(/1 test points/);
   expect(screen.getByText(/items to review/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Create budget'}));
   await waitFor(()=>expect(onImport).toHaveBeenCalledTimes(1));
@@ -45,7 +45,7 @@ it('automatically matches both instruments without selectors while showing the m
   render(<AcShuntImportTool onImport={onImport} instruments={[{...ti,id:'reference',type:'tmde',model:'A40B · REF',description:'NIST reference'}]}/>);
   fireEvent.click(screen.getByRole('button',{name:'Import AC/DC shunt session'}));
   fireEvent.click(await screen.findByRole('button',{name:/Saved run/}));
-  await screen.findByText('1 measurement points');
+  await screen.findByText('1 test points');
   expect(screen.getByText('10 A')).toBeInTheDocument();
   expect(screen.getByText('1000 Hz')).toBeInTheDocument();
   expect(screen.getByText('-3 ppm')).toBeInTheDocument();
@@ -80,7 +80,7 @@ it('keeps the dialog open when saving fails',async()=>{
   render(<AcShuntImportTool onImport={vi.fn().mockRejectedValue(new Error('Save failed'))}/>);
   fireEvent.click(screen.getByRole('button',{name:'Import AC/DC shunt session'}));
   fireEvent.click(await screen.findByRole('button',{name:/A40B calibration/}));
-  await screen.findByText(/1 measurement points/);
+  await screen.findByText(/1 test points/);
   fireEvent.click(screen.getByRole('button',{name:'Create budget'}));
   expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
 });
@@ -97,7 +97,7 @@ it('imports Y5020 with its generic reader even when the loaded library has no ma
   render(<ImportTool onImport={onImport} instruments={[{...ti,model:'Y5020 · UUT'}]}/>);
   fireEvent.click(screen.getByRole('button',{name:'Import AC/DC shunt session'}));
   fireEvent.click(await screen.findByRole('button',{name:/Y5020 run/}));
-  await screen.findByText('1 measurement points');
+  await screen.findByText('1 test points');
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   const create = screen.getByRole('button',{name:'Create budget'});

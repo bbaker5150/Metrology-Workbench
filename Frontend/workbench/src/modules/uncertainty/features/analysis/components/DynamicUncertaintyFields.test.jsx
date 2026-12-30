@@ -20,7 +20,7 @@ const rangeDefinition = (point='10 to 13', unit='V') => {
 it('edits an interval using the text keyboard and preserves every intermediate space in a converted unit', () => {
   const initial=rangeDefinition('0.01 to 0.013'), save=vi.fn();
   render(<RangeTable initial={initial} referencePoint={{value:60,unit:'mV'}} onSave={save}/>);
-  const input=screen.getByLabelText('Measurement point row 1');
+  const input=screen.getByLabelText('Test point row 1');
   expect(input).toHaveAttribute('inputmode','text');
   expect(input).toHaveValue('10 to 13');
   fireEvent.focus(input);
@@ -39,11 +39,11 @@ it('edits an interval using the text keyboard and preserves every intermediate s
 it('pastes mixed intervals and exact rows, persisting their values and evaluated uncertainty', () => {
   const initial=rangeDefinition(''), save=vi.fn();
   render(<RangeTable initial={initial} onSave={save}/>);
-  const input=screen.getByLabelText('Measurement point row 1');
+  const input=screen.getByLabelText('Test point row 1');
   fireEvent.focus(input);
   fireEvent.paste(input,{clipboardData:{getData:()=> '10 to 13\t.2\n14\t.3\n15\t.4'}});
   expect(input).toHaveValue('10 to 13');
-  expect(screen.getByLabelText('Measurement point row 2')).toHaveValue('14');
+  expect(screen.getByLabelText('Test point row 2')).toHaveValue('14');
   expect(screen.getByLabelText('Uncertainty row 3')).toHaveValue('.4');
   const restored=JSON.parse(JSON.stringify(save.mock.calls.at(-1)[0]));
   for(const [value,expected] of [[10,.2],[11.5,.2],[13,.2],[14,.3],[15,.4]]) {
@@ -54,11 +54,11 @@ it('pastes mixed intervals and exact rows, persisting their values and evaluated
 it('converts pasted range bounds and exact points back to the stored measurement scale', () => {
   const initial=rangeDefinition(''), save=vi.fn();
   render(<RangeTable initial={initial} referencePoint={{value:12000,unit:'mV'}} onSave={save}/>);
-  fireEvent.paste(screen.getByLabelText('Measurement point row 1'),{clipboardData:{getData:()=> '10000 to 13000\t.2\n14000\t.3'}});
+  fireEvent.paste(screen.getByLabelText('Test point row 1'),{clipboardData:{getData:()=> '10000 to 13000\t.2\n14000\t.3'}});
   const saved=save.mock.calls.at(-1)[0];
   expect(saved.rows.map(row=>row.point)).toEqual(['10 to 13',14]);
-  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('10000 to 13000');
-  expect(screen.getByLabelText('Measurement point row 2')).toHaveValue('14000');
+  expect(screen.getByLabelText('Test point row 1')).toHaveValue('10000 to 13000');
+  expect(screen.getByLabelText('Test point row 2')).toHaveValue('14000');
 });
 
 it('converts both bounds when changing the table unit and restores them after reopening', () => {
@@ -71,24 +71,24 @@ it('converts both bounds when changing the table unit and restores them after re
   expect(saved.measurementUnitExplicit).toBe(true);
   expect(saved.outputUnit).toBe('V');
   expect(saved.rows[0].point).toBe('10000 to 13000');
-  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('10000 to 13000');
+  expect(screen.getByLabelText('Test point row 1')).toHaveValue('10000 to 13000');
   view.unmount();
   render(<RangeTable initial={JSON.parse(JSON.stringify(saved))}/>);
-  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('10000 to 13000');
+  expect(screen.getByLabelText('Test point row 1')).toHaveValue('10000 to 13000');
   expect(screen.getByRole('status')).toHaveTextContent('±0.2 V');
 });
 
 it('shows invalid and overlapping entries on the affected cells and in the editor status', () => {
   render(<RangeTable initial={rangeDefinition()}/>);
-  const input=screen.getByLabelText('Measurement point row 1');
+  const input=screen.getByLabelText('Test point row 1');
   fireEvent.change(input,{target:{value:'13 to 10'}});
   expect(input).toHaveAttribute('aria-invalid','true');
   expect(screen.getByRole('status')).toHaveTextContent('upper range bound');
   fireEvent.paste(input,{clipboardData:{getData:()=> '10 to 13\t.2\n13 to 15\t.3'}});
   expect(input).toHaveAttribute('aria-invalid','true');
-  expect(screen.getByLabelText('Measurement point row 2')).toHaveAttribute('aria-invalid','true');
+  expect(screen.getByLabelText('Test point row 2')).toHaveAttribute('aria-invalid','true');
   expect(screen.getByRole('status')).toHaveTextContent('Overlapping');
-  fireEvent.change(screen.getByLabelText('Measurement point row 2'),{target:{value:'14 to 15'}});
+  fireEvent.change(screen.getByLabelText('Test point row 2'),{target:{value:'14 to 15'}});
   expect(input).toHaveAttribute('aria-invalid','false');
   expect(screen.getByRole('status')).toHaveTextContent('±0.2 V');
 });
@@ -102,8 +102,8 @@ it('retains every authored row and the original unit if any bound cannot be conv
   fireEvent.change(screen.getByRole('combobox',{name:'Point unit'}),{target:{value:'dBm'}});
   expect(screen.getByRole('status')).toHaveTextContent('Power must be greater than zero');
   expect(screen.getByRole('columnheader',{name:'Point W'})).toBeInTheDocument();
-  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('1 to 2');
-  expect(screen.getByLabelText('Measurement point row 2')).toHaveValue('0 to 0.5');
+  expect(screen.getByLabelText('Test point row 1')).toHaveValue('1 to 2');
+  expect(screen.getByLabelText('Test point row 2')).toHaveValue('0 to 0.5');
   expect(screen.getByRole('combobox',{name:'Point unit'})).toHaveValue('W');
   expect(save).not.toHaveBeenCalled();
   expect(JSON.stringify(initial)).toBe(snapshot);
@@ -114,9 +114,9 @@ it('does not reinterpret an incomplete range when the table unit is changed', ()
   render(<RangeTable initial={initial} onSave={save}/>);
   fireEvent.click(screen.getByRole('button',{name:'Edit point unit'}));
   fireEvent.change(screen.getByRole('combobox',{name:'Point unit'}),{target:{value:'mV'}});
-  expect(screen.getByRole('status')).toHaveTextContent('Row 1: Enter a measurement point or a range');
+  expect(screen.getByRole('status')).toHaveTextContent('Row 1: Enter a test point or a range');
   expect(screen.getByRole('columnheader',{name:'Point V'})).toBeInTheDocument();
-  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('10 to ');
+  expect(screen.getByLabelText('Test point row 1')).toHaveValue('10 to ');
   expect(save).not.toHaveBeenCalled();
 });
 
@@ -149,7 +149,7 @@ it('leaves incomplete equations editable on blur and Enter',()=>{
 it('shows every link until the user chooses one and restores fixed values on unlink', () => {
   render(<Harness/>);
   fireEvent.change(screen.getByRole('textbox', {name:'Uncertainty equation'}), {target:{value:'x * a'}});
-  const links = () => screen.getAllByRole('button', {name:/Use measurement point for/});
+  const links = () => screen.getAllByRole('button', {name:/Use test point for/});
   expect(links()).toHaveLength(2);
   expect(links().every(button => button.getAttribute('aria-pressed') === 'false')).toBe(true);
   const name = screen.getByRole('textbox', {name:'x name'}), value = screen.getByRole('textbox', {name:'x nominal'});
@@ -161,23 +161,23 @@ it('shows every link until the user chooses one and restores fixed values on unl
   fireEvent.change(value,{target:{value:'0'}});
   expect(name).toHaveAttribute('data-has-value','true');
   expect(value).toHaveAttribute('data-has-value','true');
-  fireEvent.click(screen.getByRole('button',{name:'Use measurement point for x'}));
+  fireEvent.click(screen.getByRole('button',{name:'Use test point for x'}));
   expect(links()).toHaveLength(1);
   expect(links()[0]).toHaveAttribute('aria-pressed','true');
-  expect(screen.queryByRole('button',{name:'Use measurement point for a',hidden:true})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Use test point for a',hidden:true})).toBeNull();
   fireEvent.click(links()[0]);
   expect(links()).toHaveLength(2);
   expect(screen.getByRole('textbox',{name:'x nominal'})).toHaveValue('0');
   expect(name).toHaveValue('Fixed offset');
-  fireEvent.click(screen.getByRole('button',{name:'Use measurement point for a'}));
-  expect(links().map(button=>button.getAttribute('aria-label'))).toEqual(['Use measurement point for a']);
+  fireEvent.click(screen.getByRole('button',{name:'Use test point for a'}));
+  expect(links().map(button=>button.getAttribute('aria-label'))).toEqual(['Use test point for a']);
 });
 
 it.each(['missing','stale'])('shows all link controls for a saved %s binding', binding => {
   const definition={...createDynamicDefinition('equation',{unit:'V'}), equation:'a+b',
     pointVariable:binding==='stale'?'removed':undefined,variables:{a:{name:'A',value:0},b:{name:'B',value:2}}};
   render(<DynamicUncertaintyFields definition={definition} referencePoint={{value:20,unit:'V'}} onChange={vi.fn()} UnitSelectComponent={()=>null}/>);
-  expect(screen.getAllByRole('button',{name:/Use measurement point for/})).toHaveLength(2);
+  expect(screen.getAllByRole('button',{name:/Use test point for/})).toHaveLength(2);
   expect(screen.getByRole('textbox',{name:'a nominal'})).toHaveValue('0');
   expect(screen.getByRole('textbox',{name:'a nominal'})).toHaveAttribute('data-has-value','true');
 });
@@ -191,14 +191,14 @@ it.each(['tolerance','limits'])('clears a removed linked variable without retarg
       onChange={patch=>save(previous=>({...previous,...patch}))}/>;
   }
   render(<Equation/>);
-  expect(screen.getAllByRole('button',{name:/Use measurement point for/})).toHaveLength(1);
+  expect(screen.getAllByRole('button',{name:/Use test point for/})).toHaveLength(1);
   fireEvent.click(screen.getByRole('button',{name:mode==='limits'?'Edit low error limit equation':'Edit uncertainty equation'}));
   const equation=screen.getByRole('textbox',{name:mode==='limits'?'Low error limit equation':'Uncertainty equation'});
   fireEvent.change(equation,{target:{value:'a'}});
-  expect(screen.queryByRole('button',{name:'Use measurement point for x'})).toBeNull();
-  expect(screen.getAllByRole('button',{name:/Use measurement point for/})).toHaveLength(mode==='limits'?2:1);
+  expect(screen.queryByRole('button',{name:'Use test point for x'})).toBeNull();
+  expect(screen.getAllByRole('button',{name:/Use test point for/})).toHaveLength(mode==='limits'?2:1);
   fireEvent.change(equation,{target:{value:'x+a'}});
-  expect(screen.getByRole('button',{name:'Use measurement point for x'})).toHaveAttribute('aria-pressed','false');
+  expect(screen.getByRole('button',{name:'Use test point for x'})).toHaveAttribute('aria-pressed','false');
   expect(screen.getByRole('textbox',{name:'x nominal'})).toHaveValue('7');
   expect(screen.getByRole('textbox',{name:'x name'})).toHaveValue('Original input');
 });
@@ -218,9 +218,9 @@ it('shows the evaluated scale only on the linked variable and keeps result units
       UnitSelectComponent={UnitPicker} onChange={patch => save(previous => ({ ...previous, ...patch }))} />;
   }
   render(<Equation />);
-  const linked = screen.getByRole('button', { name: 'Use measurement point for x' }).closest('tr');
+  const linked = screen.getByRole('button', { name: 'Use test point for x' }).closest('tr');
   const fixed = screen.getByRole('textbox', { name: 'a nominal' }).closest('tr');
-  expect(within(fixed).queryByRole('button', { name: 'Use measurement point for a' })).toBeNull();
+  expect(within(fixed).queryByRole('button', { name: 'Use test point for a' })).toBeNull();
   expect(within(screen.getByRole('columnheader', { name: 'Value' })).queryByRole('button')).toBeNull();
   expect(within(linked).getByText('0.5')).toBeInTheDocument();
   expect(within(fixed).queryByRole('button', { name: 'Edit linked point unit' })).toBeNull();
@@ -230,8 +230,8 @@ it('shows the evaluated scale only on the linked variable and keeps result units
   expect(within(linked).getByText('500')).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('1,000 V');
   expect(screen.getByRole('button', { name: 'Edit uncertainty unit' })).toHaveTextContent('V');
-  fireEvent.click(within(linked).getByRole('button', { name: 'Use measurement point for x' }));
-  fireEvent.click(within(fixed).getByRole('button', { name: 'Use measurement point for a' }));
+  fireEvent.click(within(linked).getByRole('button', { name: 'Use test point for x' }));
+  fireEvent.click(within(fixed).getByRole('button', { name: 'Use test point for a' }));
   expect(within(fixed).getByRole('button', { name: 'Edit linked point unit' })).toHaveTextContent('mV');
   expect(within(linked).queryByRole('combobox')).toBeNull();
 });

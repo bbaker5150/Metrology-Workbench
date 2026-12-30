@@ -13,7 +13,7 @@ const qualifier = value => ({ name: 'Frequency', min: value, max: value, value, 
 // Only observations come from the session. Reference uncertainties come from
 // the existing library, independently of the one-time reference setup.
 export function buildAcShuntBudget(snapshot, { instruments = [] } = {}) {
-  if (!snapshot.points?.length) throw new Error('This session has no measurement points.');
+  if (!snapshot.points?.length) throw new Error('This session has no test points.');
   const meta = snapshot.instruments || {};
   const shared = sharedAcShuntInstruments(instruments);
   const definition = matchAcShuntInstrument({ kind: 'shunt', model: meta.standard_instrument_model, serial: meta.standard_instrument_serial, shuntRange: meta.shuntRange, reportIds: meta.referenceReportIds }, shared);

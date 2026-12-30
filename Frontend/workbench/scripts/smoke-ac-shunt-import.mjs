@@ -49,7 +49,7 @@ try {
   assert.equal(await button.evaluate(b=>b.previousElementSibling?.getAttribute('aria-label')),'Unit converter');
   await button.click();
   await page.getByRole('button',{name:/Y5020 import smoke/}).click();
-  await page.getByText('3 measurement points',{exact:true}).waitFor();
+  await page.getByText('3 test points',{exact:true}).waitFor();
   assert.equal(await page.locator('dialog.ac-shunt-import select').count(),0);
   mkdirSync('tmp/ac-shunt-import',{recursive:true});
   await page.screenshot({path:'tmp/ac-shunt-import/preview.png'});

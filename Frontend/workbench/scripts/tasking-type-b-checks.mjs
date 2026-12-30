@@ -82,12 +82,12 @@ export async function checkTaskingTypeB({ frame, page, saved, until, check }) {
   await tableEditor.locator('[data-dynamic-cell="0:0"]').fill('5');
   await tableEditor.locator('[data-dynamic-cell="0:1"]').fill('.01');
   check('budget table inputs share the themed inline styling', await tableEditor.locator('[data-dynamic-cell="0:1"]').evaluate(node => getComputedStyle(node).borderRadius === '4px' && getComputedStyle(node).backgroundColor !== 'rgb(255, 255, 255)'));
-  await tableEditor.getByLabel('Measurement point row 1', {exact:true}).fill('98');
+  await tableEditor.getByLabel('Test point row 1', {exact:true}).fill('98');
   await tableEditor.getByRole('button', {name:'Add table row after row 1',exact:true}).click();
-  await tableEditor.getByLabel('Measurement point row 2', {exact:true}).fill('100');
+  await tableEditor.getByLabel('Test point row 2', {exact:true}).fill('100');
   await tableEditor.getByRole('button', {name:'Add table row after row 1',exact:true}).click();
-  await tableEditor.getByLabel('Measurement point row 2', {exact:true}).fill('99');
-  check('tabular add inserts between existing rows', await tableEditor.getByLabel('Measurement point row 3', {exact:true}).inputValue() === '100');
+  await tableEditor.getByLabel('Test point row 2', {exact:true}).fill('99');
+  check('tabular add inserts between existing rows', await tableEditor.getByLabel('Test point row 3', {exact:true}).inputValue() === '100');
   check('tabular column fields fit their longest value with equal compact widths', await tableEditor.locator('[data-dynamic-cell$=":0"]').evaluateAll(inputs => {
     const widths=inputs.map(input=>input.getBoundingClientRect().width);
     return Math.max(...widths)-Math.min(...widths)<1 && widths.every(width=>width<70);
@@ -215,7 +215,7 @@ export async function checkTaskingTypeB({ frame, page, saved, until, check }) {
   const pointUnitSummary=instrumentCell.getByRole('button',{name:'Edit point unit',exact:true});
   await pointUnitSummary.click();
   check('Point header opens its own unit and prefix controls',await instrumentCell.getByRole('button',{name:'Point unit base unit',exact:true}).isVisible() && await instrumentCell.getByRole('button',{name:'Point unit prefix',exact:true}).isVisible());
-  await instrumentCell.getByLabel('Measurement point row 1',{exact:true}).click();
+  await instrumentCell.getByLabel('Test point row 1',{exact:true}).click();
   const unitSummary=instrumentCell.getByRole('button',{name:'Edit uncertainty unit',exact:true});
   check('tabular units start as a collapsed summary',await unitSummary.isVisible());
   await unitSummary.click();
@@ -230,11 +230,11 @@ export async function checkTaskingTypeB({ frame, page, saved, until, check }) {
     })));
   }
   await instrumentCell.evaluate(cell => { cell.closest('table').style.removeProperty('zoom'); window.dispatchEvent(new Event('resize')); });
-  await instrumentCell.getByLabel('Measurement point row 1',{exact:true}).fill('0');
+  await instrumentCell.getByLabel('Test point row 1',{exact:true}).fill('0');
   check('tabular unit selectors collapse when editing a value',await unitSummary.isVisible());
   await instrumentCell.getByLabel('Uncertainty row 1',{exact:true}).fill('1');
   await instrumentCell.getByRole('button',{name:'Add table row after row 1',exact:true}).click();
-  await instrumentCell.getByLabel('Measurement point row 2',{exact:true}).fill('1');
+  await instrumentCell.getByLabel('Test point row 2',{exact:true}).fill('1');
   await instrumentCell.getByLabel('Uncertainty row 2',{exact:true}).fill('2');
   await instrumentCell.getByRole('button',{name:'Change uncertainty type',exact:true}).click();
   await instrumentCell.getByRole('button',{name:'Change uncertainty type',exact:true}).click();

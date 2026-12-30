@@ -103,13 +103,13 @@ describe("point diagnostics", () => {
     });
     expect(warnings.final).toHaveLength(2);
     expect(warnings.final[0].reason).toContain(
-      "Measurement Point 5 V does not fall within error source range: 10 to 20 V.",
+      "Test Point 5 V does not fall within error source range: 10 to 20 V.",
     );
     expect(
       getPointDiagnostics({ ...point, components: [source] }, session).join(
         " ",
       ),
-    ).toContain("DMM accuracy: Measurement Point 5 V");
+    ).toContain("DMM accuracy: Test Point 5 V");
   });
   it("converts unit prefixes and accepts zero and inclusive range boundaries", () => {
     for (const value of [0, 1000])
@@ -166,7 +166,7 @@ describe("point diagnostics", () => {
       testPointInfo: { parameter: { value: 12, unit: "W" } },
     };
     expect(getPointDiagnostics(derived, session).join(" ")).toContain(
-      "Equation result 10 W does not equal Measurement Point 12 W",
+      "Equation result 10 W does not equal Test Point 12 W",
     );
     expect(
       getPointDiagnostics(
@@ -215,7 +215,7 @@ describe("point diagnostics", () => {
 
 it("distinguishes refresh notices and missing inputs from warnings", () => {
   const entries = getPointDiagnosticEntries({}, {}, { riskMetrics: { mcStale: true } });
-  expect(entries).toContainEqual(expect.objectContaining({ category: "input", message: "Enter a numeric measurement point value." }));
+  expect(entries).toContainEqual(expect.objectContaining({ category: "input", message: "Enter a numeric test point value." }));
   expect(entries).toContainEqual(expect.objectContaining({ category: "refresh" }));
 });
 it("marks unsupported single-sided mitigation fields as information", () => {
@@ -298,7 +298,7 @@ describe("explicitly selected qualified budget sources", () => {
       testPointInfo: { parameter: budget.directNominal },
       components: [component],
     }, session);
-    expect(diagnostics.some(message => message.includes("Define the measurement point qualifier"))).toBe(false);
+    expect(diagnostics.some(message => message.includes("Define the test point qualifier"))).toBe(false);
   });
 });
 
@@ -314,7 +314,7 @@ it("refreshes equation mismatch diagnostics after temperature input units change
       value: .01, nominal: 0, unit: "degC", unit_native: "degC", distributionDivisor: "1",
     })),
   };
-  expect(getPointDiagnostics(derived, session).join(" ")).toContain("does not equal Measurement Point");
+  expect(getPointDiagnostics(derived, session).join(" ")).toContain("does not equal Test Point");
   derived.variableNominals = { a: { value: 1, unit: "degF" }, b: { value: 1, unit: "degF" } };
-  expect(getPointDiagnostics(derived, session).join(" ")).not.toContain("does not equal Measurement Point");
+  expect(getPointDiagnostics(derived, session).join(" ")).not.toContain("does not equal Test Point");
 });

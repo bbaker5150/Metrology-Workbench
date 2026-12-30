@@ -128,7 +128,7 @@ export default function DynamicUncertaintyFields({
   const unitChangeError = tableUnitError?.definitionId === draft.id && draft.kind === "table" ? tableUnitError.message : null;
   const previewError = unitChangeError || (firstPointError >= 0 ? `Row ${firstPointError + 1}: ${pointErrors[firstPointError]}` : preview.pendingReason);
   const displayColumns = draft.columns.filter(column => column.id === (component.dynamicOutputId || draft.columns[0]?.id));
-  const cells = [{ label: "Measurement point", key: "point" }, ...displayColumns.flatMap(column =>
+  const cells = [{ label: "Test point", key: "point" }, ...displayColumns.flatMap(column =>
     (draft.mode === "limits" ? ["low", "high"] : ["value"]).map(key => ({ column: column.id, key, label: key === "low" ? "Low" : key === "high" ? "High" : "Uncertainty" })))];
   const columnWidths = cells.map(cell => `calc(${Math.max(1, ...(draft.rows || []).map(row => String(cell.key === "point" ? pointValue(row) : row.values?.[cell.column]?.[cell.key] ?? "").length))}ch + 8px)`);
   const setCell = (rows, index, cell, value) => {
@@ -298,7 +298,7 @@ export default function DynamicUncertaintyFields({
                         data-has-value={String(variable.value ?? "").trim() !== ""}
                         onChange={event => change({ variables: { ...draft.variables, [symbol]: { ...variable, value: event.target.value } } })} />}
                     {(!linkedVariable || linkedVariable === symbol) && <button type="button" disabled={readOnly} className="dynamic-inline-action dynamic-variable-binding" data-ui-toggle aria-pressed={linkedVariable === symbol}
-                      aria-label={`Use measurement point for ${symbol}`} title={linkedVariable === symbol ? "Linked to this measurement point · click to enter a fixed value" : "Use this measurement point"}
+                      aria-label={`Use test point for ${symbol}`} title={linkedVariable === symbol ? "Linked to this test point · click to enter a fixed value" : "Use this test point"}
                       onClick={() => change({ pointVariable: linkedVariable === symbol ? "" : symbol })}><FontAwesomeIcon icon={faLink} /></button>}
                   </div></td>
                 </tr>)}</tbody>

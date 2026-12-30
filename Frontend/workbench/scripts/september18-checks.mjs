@@ -23,7 +23,7 @@ export async function checkSeptember18({ frame, page, saved, until, check }) {
     return node.scrollHeight > node.clientHeight + 100 && r.bottom <= innerHeight && getComputedStyle(node).overflowY === 'auto';
   }));
   await points.evaluate(node => { node.scrollTop = 250; }); await settle();
-  check('measurement point header stays at the top of its scroll viewport', await points.evaluate(node =>
+  check('test point header stays at the top of its scroll viewport', await points.evaluate(node =>
     Math.abs(node.querySelector('.sidebar-column-headers').getBoundingClientRect().top - node.getBoundingClientRect().top) < 2));
   await points.evaluate(node => { node.scrollTop = 0; });
   const area = frame.locator('.area-header-sticky[aria-label="Voltage measurement area"]');

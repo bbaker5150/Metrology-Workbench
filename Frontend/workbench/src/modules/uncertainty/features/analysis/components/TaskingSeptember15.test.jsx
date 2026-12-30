@@ -56,7 +56,7 @@ it("keeps the entered table on collapse while the parent save is still pending",
     referencePoint={{ value: 3000, unit: "V" }} onCommit={commit} /></tbody></table></>;
   const { rerender } = render(ui(component));
   fireEvent.click(document.querySelector(".dynamic-tolerance-cell button"));
-  fireEvent.paste(screen.getByLabelText("Measurement point row 1"), { clipboardData: { getData: () => "3000\t3\n4000\t4" } });
+  fireEvent.paste(screen.getByLabelText("Test point row 1"), { clipboardData: { getData: () => "3000\t3\n4000\t4" } });
   fireEvent.click(screen.getByRole("button", { name: "Outside" }));
   await waitFor(() => expect(commit).toHaveBeenCalledOnce());
   expect(screen.getByRole("button", { name: "±3 V" })).toBeInTheDocument();

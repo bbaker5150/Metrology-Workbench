@@ -214,8 +214,8 @@ export const useRiskCalculation = (
         setNotification({
           title: "Invalid Single-Sided Tolerance",
           message: isLower
-            ? "Single Sided Low is a lower limit (≥), so it must be below the measurement point."
-            : "Single Sided High is an upper limit (≤), so it must be above the measurement point.",
+            ? "Single Sided Low is a lower limit (≥), so it must be below the test point."
+            : "Single Sided High is an upper limit (≤), so it must be above the test point.",
         });
         publishRiskMetrics(null);
         return;

@@ -5,7 +5,7 @@ export async function checkColumnDialog({ frame, page, until, check }) {
   await page.setViewportSize({ width: 1600, height: 600 });
   await page.locator('#app').evaluate(node => { node.style.height = '600px'; });
   const trigger = frame.getByRole('button', { name: 'Columns', exact: true });
-  const menu = frame.getByRole('dialog', { name: 'Visible measurement point columns', exact: true });
+  const menu = frame.getByRole('dialog', { name: 'Visible test point columns', exact: true });
   const pageSize = () => frame.evaluate(() => ({
     html: document.documentElement.scrollHeight, body: document.body.scrollHeight,
     workspace: document.querySelector('.results-workflow-container').getBoundingClientRect().height,

@@ -306,7 +306,7 @@ describe("UncertaintyBudgetTable direct budget actions", () => {
     renderDirectBudget({
       onAddTmdeToBudget: vi.fn(),
       rangeWarningsByGroup: {
-        final: [{ componentId: "outside-range", name: "Voltage accuracy", reason: "Measurement Point 5 V does not fall within error source range: 10 to 20 V." }],
+        final: [{ componentId: "outside-range", name: "Voltage accuracy", reason: "Test Point 5 V does not fall within error source range: 10 to 20 V." }],
       },
     });
 
@@ -314,9 +314,9 @@ describe("UncertaintyBudgetTable direct budget actions", () => {
       name: "Add component to budget",
     });
     const warning = screen.getByLabelText(
-      "Voltage accuracy: Measurement Point 5 V does not fall within error source range: 10 to 20 V.",
+      "Voltage accuracy: Test Point 5 V does not fall within error source range: 10 to 20 V.",
     );
-    expect(warning).toHaveAttribute("title", "Voltage accuracy: Measurement Point 5 V does not fall within error source range: 10 to 20 V.");
+    expect(warning).toHaveAttribute("title", "Voltage accuracy: Test Point 5 V does not fall within error source range: 10 to 20 V.");
     expect(warning.parentElement).toBe(addButton.parentElement);
   });
 
@@ -1211,7 +1211,7 @@ describe("UncertaintyBudgetTable direct budget actions", () => {
     });
   });
 
-  it("edits a derived final-budget manual tolerance against the measurement point", async () => {
+  it("edits a derived final-budget manual tolerance against the test point", async () => {
     const onComponentUpdate = vi.fn();
     const ToleranceEditorComponent = ({ onCommit }) => (
       <button
@@ -1597,7 +1597,7 @@ it("shows only the evaluated greatest tolerance in a manual budget row", () => {
 
 it("uses the current point for an equation row even when a copied result contains its old reference", () => {
   const definition = { ...createDynamicDefinition("equation", { unit: "degF" }),
-    mode: "standard", distribution: "1", equation: "x/10", pointVariable: "x", variables: { x: { name: "Measurement point", value: 1 } } };
+    mode: "standard", distribution: "1", equation: "x/10", pointVariable: "x", variables: { x: { name: "Test point", value: 1 } } };
   const component = resolveDynamicComponent(createDynamicComponent(definition), definition, { value: 1, unit: "degF" });
   const props = { components: [component], referencePoint: { value: 4, unit: "degF" }, measurementType: "direct", calcResults: {} };
   const { rerender } = render(<UncertaintyBudgetTable {...props} />);

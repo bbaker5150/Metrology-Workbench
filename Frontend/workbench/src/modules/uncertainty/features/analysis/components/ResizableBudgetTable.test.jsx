@@ -109,7 +109,7 @@ describe("budget column resizing", () => {
     localStorage.setItem('uncertalytics:budget-column-widths:v1:final:length', JSON.stringify({ source: 400, limit: 120 }));
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () { return this.dataset.budgetEditor ? 320 : 520; });
     const view = render(<ResizableBudgetTable scope="final:length" columns={columns}><tbody><tr><td>Source</td><td>
-      <div data-budget-editor="limit"><table><thead><tr><th>Nested measurement point</th><th>Nested uncertainty</th></tr></thead></table></div>
+      <div data-budget-editor="limit"><table><thead><tr><th>Nested test point</th><th>Nested uncertainty</th></tr></thead></table></div>
     </td></tr></tbody></ResizableBudgetTable>);
     await waitFor(() => expect(widths()).toEqual(['400px', '322px']));
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {

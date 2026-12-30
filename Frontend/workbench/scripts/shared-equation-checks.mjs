@@ -28,7 +28,7 @@ export async function checkSharedEquations({ frame, page, saved, until, check })
   await picker();
   await frame.getByRole('button', { name: 'Add equation component', exact: true }).click();
   await frame.getByLabel('Uncertainty equation', { exact: true }).fill('x/10');
-  await frame.getByRole('button', { name: 'Use measurement point for x', exact: true }).click();
+  await frame.getByRole('button', { name: 'Use test point for x', exact: true }).click();
   await frame.getByRole('button', { name: 'Edit error limit distribution', exact: true }).click();
   await frame.getByLabel('Error limit distribution', { exact: true }).selectOption('1.000');
   check('input-budget equation binds its 1 F input nominal', await bound() === '1 °F');
@@ -71,7 +71,7 @@ export async function checkSharedEquations({ frame, page, saved, until, check })
   await picker(false);
   check('shared table is available even without the current measurement row', await frame.getByRole('button', { name: 'Tabular component 1', exact: true }).count() === 1);
   await frame.getByRole('button', { name: 'Tabular component 1', exact: true }).click();
-  check('reuse adds and focuses the missing 20 F entry', await frame.getByLabel('Measurement point row 2', { exact: true }).inputValue() === '20' && await frame.getByLabel('Uncertainty row 2', { exact: true }).evaluate(el => el === el.ownerDocument.activeElement));
+  check('reuse adds and focuses the missing 20 F entry', await frame.getByLabel('Test point row 2', { exact: true }).inputValue() === '20' && await frame.getByLabel('Uncertainty row 2', { exact: true }).evaluate(el => el === el.ownerDocument.activeElement));
   await frame.getByLabel('Uncertainty row 2', { exact: true }).fill('2');
   await outside();
   check('one shared table retains both point entries', await until(() => {

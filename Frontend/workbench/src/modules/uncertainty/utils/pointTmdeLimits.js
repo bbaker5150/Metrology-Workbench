@@ -75,7 +75,7 @@ export function computePointTmdeLimits(point, session = {}) {
       const master=(session.tmdes || []).find(t=>String(t.id)===String(c.tmdeBudgetSourceId)||String(t.sourceId)===String(c.tmdeBudgetSourceId));
       if (!master) throw Error("A linked TMDE is missing; reassign its budget source.");
       if (c.tmdeTransferSources) {
-        if (derived) throw Error('Transfer sensitivities require their original direct measurement point.');
+        if (derived) throw Error('Transfer sensitivities require their original direct test point.');
         const resolved=resolveTmdeTransferComponent(c,session,nominal);
         if (resolved.pendingReason) throw Error(resolved.pendingReason);
         const limit=resolved.toleranceLimit_native;
@@ -129,7 +129,7 @@ export function computePointTmdeLimits(point, session = {}) {
       }
     }
     if (derived && entries.some(entry => unitSystem.units[entry.unit]?.quantity !== unitSystem.units[nominal.unit]?.quantity)) {
-      return { low:null, high:null, span:null, entries, reason:"TAR is unavailable: TMDE limits are in different physical units from the measurement point.", method:"Individual TMDE specification limits" };
+      return { low:null, high:null, span:null, entries, reason:"TAR is unavailable: TMDE limits are in different physical units from the test point.", method:"Individual TMDE specification limits" };
     }
     let low,high;
     if (derived) {

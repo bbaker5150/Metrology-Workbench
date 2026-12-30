@@ -32,8 +32,8 @@ export async function checkDynamicEquationCopies({ frame, page, saved, until, ch
   await frame.getByRole('button', { name: 'Add component to budget', exact: true }).last().click();
   await frame.getByRole('button', { name: 'Add equation component', exact: true }).click();
   await frame.getByLabel('Uncertainty equation', { exact: true }).fill('x/10');
-  check('new equation waits for an explicit measurement-point link', await frame.getByRole('button', { name: 'Use measurement point for x', exact: true }).getAttribute('aria-pressed') === 'false');
-  await frame.getByRole('button', { name: 'Use measurement point for x', exact: true }).click();
+  check('new equation waits for an explicit measurement-point link', await frame.getByRole('button', { name: 'Use test point for x', exact: true }).getAttribute('aria-pressed') === 'false');
+  await frame.getByRole('button', { name: 'Use test point for x', exact: true }).click();
   await frame.getByRole('button', { name: 'Edit error limit distribution', exact: true }).click();
   await frame.getByLabel('Error limit distribution', { exact: true }).selectOption('1.000');
   check('equation editor omits the shared-component footer', await frame.locator('.dynamic-shared-note').count() === 0);
@@ -66,7 +66,7 @@ export async function checkDynamicEquationCopies({ frame, page, saved, until, ch
   await frame.getByRole('button', { name: 'Add component to budget', exact: true }).last().click();
   await frame.getByRole('button', { name: 'Add tabular component', exact: true }).click();
   const tableRow = frame.locator('.budget-dynamic-row').last();
-  check('new tabular entry starts at the current measurement point', await frame.getByLabel('Measurement point row 1', { exact: true }).inputValue() === '7');
+  check('new tabular entry starts at the current test point', await frame.getByLabel('Test point row 1', { exact: true }).inputValue() === '7');
   await frame.getByLabel('Uncertainty row 1', { exact: true }).fill('.2');
   await frame.getByTitle('Asymmetric tolerance', { exact: true }).last().click();
   await frame.getByTitle('Symmetric tolerance', { exact: true }).last().click();

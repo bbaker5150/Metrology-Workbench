@@ -94,10 +94,10 @@ app.whenReady().then(async () => {
     const dynamic=page.locator('.budget-dynamic-row');
     await dynamic.getByLabel('Error source name',{exact:true}).fill('Head correction');
     await dynamic.getByRole('button',{name:'Not Set',exact:true}).click();
-    await page.getByLabel('Measurement point row 1',{exact:true}).fill('100');
+    await page.getByLabel('Test point row 1',{exact:true}).fill('100');
     await page.getByLabel('Uncertainty row 1',{exact:true}).fill('.012');
     await page.getByLabel('Uncertainty row 1',{exact:true}).press('Tab');
-    await page.getByLabel('Measurement point row 2',{exact:true}).fill('200');
+    await page.getByLabel('Test point row 2',{exact:true}).fill('200');
     await page.getByLabel('Uncertainty row 2',{exact:true}).fill('.023');
     await page.getByLabel('Uncertainty row 2',{exact:true}).press('Enter');
     await dynamic.getByRole('button',{name:'0.012 V',exact:true}).waitFor();

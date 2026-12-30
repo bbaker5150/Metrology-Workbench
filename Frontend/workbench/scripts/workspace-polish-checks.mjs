@@ -47,7 +47,7 @@ export async function checkWorkspacePolish({ frame, page, saved, until, check })
   const fullExpand = frame.getByRole('button', { name: 'Expand measurement area', exact: true });
   if (await fullExpand.count()) await fullExpand.first().click();
   await frame.getByRole('button', { name: 'Columns', exact: true }).click();
-  const fullViewColumns = frame.getByRole('dialog', { name: 'Visible measurement point columns', exact: true });
+  const fullViewColumns = frame.getByRole('dialog', { name: 'Visible test point columns', exact: true });
   const hideLabels = await fullViewColumns.locator('.point-column-order-row').evaluateAll(rows => rows.filter(row => !['value', 'pfa', 'pfr'].includes(row.dataset.columnKey)).map(row => row.querySelector('button').getAttribute('aria-label')));
   for (const name of hideLabels) await fullViewColumns.getByRole('button', { name, exact: true }).click();
   await fullViewColumns.getByRole('button', { name: 'Close column settings' }).click();
@@ -89,7 +89,7 @@ export async function checkWorkspacePolish({ frame, page, saved, until, check })
   })));
   const valueCell = frame.locator('[data-point-id="point"] [data-sidebar-column="value"]');
   const collapsedWidth = await valueCell.evaluate(node => node.getBoundingClientRect().width);
-  await frame.locator('[data-point-id="point"]').getByRole("button", {name:"Edit measurement point value",exact:true}).click();
+  await frame.locator('[data-point-id="point"]').getByRole("button", {name:"Edit test point value",exact:true}).click();
   const expandedUnit = frame.locator('[data-point-id="point"] .point-unit-control .inline-unit-base-button');
   await expandedUnit.click();
   await frame.getByPlaceholder('Search units...', { exact: true }).fill('psig');
@@ -162,7 +162,7 @@ export async function checkWorkspacePolish({ frame, page, saved, until, check })
   for (const theme of ['light', 'dark']) {
     if (theme === 'dark') await frame.getByRole('button', { name: 'Switch to dark mode', exact: true }).click();
     await frame.locator('.analysis-tabs').hover();
-    await point.getByRole('button', {name:'Edit measurement point value',exact:true}).click();
+    await point.getByRole('button', {name:'Edit test point value',exact:true}).click();
     check(`instrument headers do not animate scrolling in ${theme} mode`, await frame.locator('.instrument-equipment-table > thead > tr > th').evaluateAll(headers => headers.length > 0 && headers.every(header => getComputedStyle(header).transitionDuration === '0s')));
     const valueMenus = point.locator('.point-unit-control .inline-unit-combobox');
     check(`Value dropdown borders are hidden at rest in ${theme} mode`, await until(async () => valueMenus.evaluateAll(buttons => buttons.every(button => getComputedStyle(button).borderTopColor === 'rgba(0, 0, 0, 0)'))));
@@ -212,7 +212,7 @@ export async function checkWorkspacePolish({ frame, page, saved, until, check })
   await resize.dblclick();
   check('double-click restores content-fitted column width', await until(async () => Math.abs(await point.locator('[data-sidebar-column="uut"]').evaluate(node => node.clientWidth) - defaultWidth) < 2));
   await frame.getByRole('button', { name: 'Columns', exact: true }).click();
-  const columns = frame.getByRole('dialog', { name: 'Visible measurement point columns', exact: true });
+  const columns = frame.getByRole('dialog', { name: 'Visible test point columns', exact: true });
   for (const label of ['Cal Int with GB', 'Cal Int w/o GB']) await columns.getByRole('button', { name: `Hide ${label}`, exact: true }).click();
   for (const label of ['Qualifier', 'Cal Int with GB', 'Cal Int w/o GB']) await columns.getByRole('button', { name: `Add ${label} column`, exact: true }).click();
   await columns.getByRole('button', { name: 'Close column settings', exact: true }).click();
@@ -247,10 +247,10 @@ export async function checkWorkspacePolish({ frame, page, saved, until, check })
   }
   await frame.evaluate(() => { document.documentElement.style.zoom = ''; window.dispatchEvent(new Event('resize')); });
   await point.locator('[data-sidebar-column="pfa"]').click();
-  await point.getByRole('button', {name:'Edit measurement point value',exact:true}).click();
-  const unit = point.getByRole('button', { name: 'Measurement point unit base unit', exact: true });
+  await point.getByRole('button', {name:'Edit test point value',exact:true}).click();
+  const unit = point.getByRole('button', { name: 'Test point unit base unit', exact: true });
   await unit.click();
-  check('measurement point units use the styled picker too', await frame.locator('.inline-unit-search').isVisible() && await frame.getByRole('listbox', {name:'Measurement point unit',exact:true}).isVisible());
+  check('test point units use the styled picker too', await frame.locator('.inline-unit-search').isVisible() && await frame.getByRole('listbox', {name:'Test point unit',exact:true}).isVisible());
   await capture('polish-point-unit-menu'); await frame.locator('.inline-unit-search').press('Escape');
   const output = frame.locator('.measurement-equation-status');
   check('calculated nominal and target use the original status below the input table', await output.innerText().then(text => text.includes('Calculated: 5.00000 V') && text.includes('Target 5.00000 V')));

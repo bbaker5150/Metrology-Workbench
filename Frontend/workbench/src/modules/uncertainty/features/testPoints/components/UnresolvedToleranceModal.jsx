@@ -25,7 +25,7 @@ const UnresolvedToleranceModal = ({ isOpen, matches, onSelect, onClose, instrume
             }}>
                 <FontAwesomeIcon icon={faInfoCircle} />
                 <p style={{ margin: 0 }}>
-                    The instrument <strong>{instrumentName}</strong> has multiple specifications that fit this measurement point. Please select the correct one:
+                    The instrument <strong>{instrumentName}</strong> has multiple specifications that fit this test point. Please select the correct one:
                 </p>
             </div>
 

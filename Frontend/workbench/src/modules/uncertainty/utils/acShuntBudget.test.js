@@ -285,7 +285,7 @@ describe('simple AC-shunt measurement import', () => {
     expect(buildAcShuntBudget(snapshot(),{instruments:[reference,duplicate]}).warnings.join(' ')).toContain('Add your reference instrument');
   });
   it('rejects missing points and invalid point coordinates', () => {
-    expect(()=>buildAcShuntBudget(snapshot([]))).toThrow(/no measurement points/);
+    expect(()=>buildAcShuntBudget(snapshot([]))).toThrow(/no test points/);
     expect(()=>buildAcShuntBudget(snapshot([{current:10,frequency:null}]))).toThrow(/positive current and frequency/);
   });
 });

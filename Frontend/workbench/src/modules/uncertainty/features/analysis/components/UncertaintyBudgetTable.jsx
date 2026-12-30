@@ -1679,7 +1679,7 @@ const UncertaintyBudgetTable = ({
                   : budgetGroupLabel(group)}</h4>
                 <div className="budget-section-title-actions">
                   {isDirect && group.kind === 'final' && !singleFileSharePoint && (
-                    <label className="budget-uncertainty-display" title={relativeAvailable ? `Relative uncertainty is referenced to |${referencePoint.value} ${getUnitDisplayLabel(referencePoint.unit)}|. Error limits retain their entered units.` : 'Relative display requires a finite, nonzero measurement point with a known unit.'}>
+                    <label className="budget-uncertainty-display" title={relativeAvailable ? `Relative uncertainty is referenced to |${referencePoint.value} ${getUnitDisplayLabel(referencePoint.unit)}|. Error limits retain their entered units.` : 'Relative display requires a finite, nonzero test point with a known unit.'}>
                       <span>Display</span>
                       <select className="mini-select" aria-label="Uncertainty display" value={uncertaintyDisplayMode === 'ppm' && !relativeAvailable ? 'absolute' : uncertaintyDisplayMode}
                         onChange={event => onUncertaintyDisplayModeChange?.(event.target.value)}>
