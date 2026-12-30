@@ -787,7 +787,10 @@ passed as a prop only in the workbench, so the standalone build never bundles it
 - Tools: `UnitConverter`, `ReverseTraceabilityTool`, `AcShuntImportTool`.
 - `components/tutorial`: the in-app tutorial. `tutorialSteps.js` holds the copy and
   steps, `tutorialExample.js` the worked example behind "Do it for me", and
-  `GuidedTutorial.jsx` the card. `TutorialSpotlight.jsx` (highlights) and
+  `GuidedTutorial.jsx` the card. A step's `views` and `opens` name the app's own
+  controls for what it needs expanded; the card presses them on arrival and
+  whenever that part collapses before the step is done. `needs` says what is
+  missing from an earlier step. `TutorialSpotlight.jsx` (highlights) and
   `TutorialScale.jsx` (progress) are drawn with Motion (`motion`); every
   movement is set in `tutorialMotion.js`, which also switches them off for
   people who have "reduce motion" on.

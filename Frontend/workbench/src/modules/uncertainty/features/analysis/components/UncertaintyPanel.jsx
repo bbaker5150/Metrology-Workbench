@@ -2160,6 +2160,8 @@ const confirmViaNotification = (
 const INLINE_EDITOR_PORTAL_SELECTOR =
   // Moving the library is a layout gesture, not an editor handoff.
   "[data-theme-toggle], .instrument-library-header, " +
+  // The tutorial card explains the open editor, so using it is not leaving.
+  "[data-keeps-editors-open], " +
   ".inline-unit-menu, .custom-unit-dialog, .inline-tolerance-shape-menu, .inline-tolerance-shape-backdrop, .inline-desc-search";
 
 const isInstrumentScrollTarget = target => target?.matches?.(".instrument-panel-table-container, .instrument-floating-scrollbar, .budget-section-table-wrap, .dynamic-table-scroll");
@@ -11042,7 +11044,8 @@ function DetailedView({
       }
     };
     const closeOutside = event => {
-      if (!budgetTmdeMenuRef.current?.contains(event.target) && !budgetTmdePicker.anchor?.contains(event.target)) setBudgetTmdePicker(null);
+      if (!budgetTmdeMenuRef.current?.contains(event.target) && !budgetTmdePicker.anchor?.contains(event.target) &&
+        !event.target.closest?.("[data-keeps-editors-open]")) setBudgetTmdePicker(null);
     };
     const closeOnScroll = event => {
       if (budgetTmdeMenuRef.current?.contains(event.target)) return;

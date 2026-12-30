@@ -30,9 +30,12 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
   await frame.getByRole('button', { name: 'Open walkthrough', exact: true }).click();
   check('tutorial opens on its welcome card', await stepIs('welcome'));
   await button('Continue').click();
+  const needsExpanded = { resolution: '[data-tour="tmde-table"] .inline-resolution-editor', biases: '[data-tour="uut-table"] [title="Edit bias"]',
+    'additional-uncertainties': '[data-tour="uut-table"] [aria-label="Add a secondary uncertainty"]' };
   const played = [];
   for (let step = 0; step < 50 && await card.getAttribute('data-step') !== 'finish'; step += 1) {
     const id = await card.getAttribute('data-step');
+    if (needsExpanded[id]) check(`tutorial ${id}: shows its expanded cell`, await until(() => frame.locator(needsExpanded[id]).isVisible()));
     const action = button('Do it for me');
     if (await action.count()) {
       const waits = await button('Continue').isDisabled();
@@ -56,6 +59,7 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
     await until(async () => await card.getAttribute('data-step') !== id);
   }
   check('tutorial plays all 34 steps to the end', played.length === 34 && await stepIs('finish'));
+  check('the ruler ends green, with a check', await until(() => card.locator('.tutorial-scale.is-finished .tutorial-scale-badge').isVisible()));
   await button('Finish').click();
   check('tutorial closes when finished', await until(async () => await card.count() === 0));
   check('tutorial leaves the user\'s own session alone', JSON.stringify(saved()) === original);
@@ -70,6 +74,37 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
 
   check('a chapter 1 step opened without a tutorial session makes one', await jump('1.2 Session Info', 'session-info')
     && await until(() => button('Do it for me').isEnabled()) && await card.locator('.tutorial-notice').count() === 0);
+
+  await jump('2.9 Biases', 'biases');
+  const bias = frame.locator(needsExpanded.biases), area = frame.locator('[data-tour="uut-table"] .function-header-collapse-btn');
+  check('a step opened from the chapter list expands its cell', await until(() => bias.isVisible()));
+  await page.waitForTimeout(1600);
+  await card.locator('h3').click();
+  await page.waitForTimeout(100);
+  check('using the tutorial card keeps the cell expanded', await bias.isVisible());
+  // Expanding again draws a new, unmarked button.
+  const expandsAgain = async collapse => {
+    await bias.evaluate(node => { node.dataset.seen = 'true'; });
+    await collapse();
+    return until(async () => await frame.locator(`${needsExpanded.biases}:not([data-seen])`).count() === 1);
+  };
+  check('a cell that collapses midway expands again', await expandsAgain(() => page.keyboard.press('Escape')));
+  check('a measurement area that collapses midway expands again', await expandsAgain(() => area.click())
+    && await card.locator('.tutorial-notice').count() === 0);
+
+  await jump('5.3 New Test Point Shortcut', 'point-shortcut');
+  const points = frame.locator('.point-grid-item');
+  await until(async () => await points.count() === 2);
+  await points.first().locator('[data-sidebar-column="value"]').click();
+  for (const meters of ['6', '7']) {
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(300);
+    await page.keyboard.type(meters);
+  }
+  await page.keyboard.press('Enter');
+  check('typing over the copied test point does not finish step 5.3', await until(() => button('Put it back').isVisible()) && await button('Continue').isDisabled());
+  await button('Put it back').click();
+  check('the missing test point can be put back', await until(() => button('Continue').isEnabled()) && await points.count() === 4);
 
   await jump('3.3 Error Sources', 'error-sources');
   const menu = frame.locator('[data-tour="budget-component-menu"]');

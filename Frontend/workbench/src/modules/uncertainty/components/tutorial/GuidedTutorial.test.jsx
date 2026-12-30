@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import GuidedTutorial from "./GuidedTutorial";
+import { findString } from "./tutorialExample";
+import { buildExample, stepIndexOf } from "./tutorialSteps";
 
 const blank = { id: 2, name: "New Session", uuts: [], tmdes: [], testPoints: [] };
 const imported = { id: 3, name: "Bench 4 DMM", tmdes: [], testPoints: [], uuts: [{ id: "dmm", description: "Reference Multimeter",
@@ -125,4 +127,37 @@ test("a panel left collapsed earlier does not count as this step's work", async 
   expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+});
+
+test("a step expands the cell it works in, again when it collapses, until the step is done", async () => {
+  const tutorial = buildExample({ ...blank, name: "Tutorial Session", uncReq: {} }, stepIndexOf("biases"));
+  localStorage.setItem("uncertalytics.tutorial.v1", JSON.stringify({ stepId: "biases", sessionId: tutorial.id }));
+  const Workspace = ({ session }) => {
+    const [isExpanded, setExpanded] = useState(false);
+    return <>
+      <GuidedTutorial isOpen onClose={() => {}} app={makeApp([session])} />
+      <table data-tour="uut-table"><tbody><tr data-instrument-id={findString(session).id}><td className="cell-tolerance">
+        {isExpanded ? <div className="inline-tolerance-editor"><input aria-label="Floor" /><button type="button" title="Edit bias">Bias</button></div>
+          : <button type="button" className="inline-tolerance-summary" onClick={() => setExpanded(true)}>±50 mm</button>}
+      </td></tr></tbody></table>
+      <button type="button" onClick={() => setExpanded(false)}>Collapse</button>
+    </>;
+  };
+  const view = render(<Workspace session={tutorial} />);
+  expect(screen.queryByLabelText("Floor")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("Resume where you left off"));
+  expect(await screen.findByLabelText("Floor")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("dialog")).toHaveFocus());
+
+  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+  expect(screen.queryByLabelText("Floor")).not.toBeInTheDocument();
+  expect(await screen.findByLabelText("Floor")).toBeInTheDocument();
+
+  view.rerender(<Workspace session={buildExample(tutorial, stepIndexOf("biases") + 1)} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+  // Arriving at a finished step still expands it; after that it is the user's.
+  await act(() => new Promise(resolve => setTimeout(resolve, 1600)));
+  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+  await act(() => new Promise(resolve => setTimeout(resolve, 600)));
+  expect(screen.queryByLabelText("Floor")).not.toBeInTheDocument();
 });

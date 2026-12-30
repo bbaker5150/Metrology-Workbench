@@ -1,5 +1,5 @@
 import { TUTORIAL_CHAPTERS, TUTORIAL_STEPS, buildExample, stepIndexOf } from "./tutorialSteps";
-import { apply, check, examplePoint, findString, findStringSet, isTutorialName, pointsOf, rangesOf, repeatabilityOf, tutorialName } from "./tutorialExample";
+import { apply, check, examplePoint, findString, findStringSet, isTutorialName, pointsOf, rangesOf, repeatabilityOf, setPoints, tutorialName } from "./tutorialExample";
 import { joinRects, placeCard } from "./tutorialLayout";
 
 const empty = () => ({ id: 1, name: "Tutorial Session", uuts: [], tmdes: [], testPoints: [], uncReq: {} });
@@ -66,6 +66,28 @@ test("wrong readings are replaced, never added to the budget a second time", () 
   expect(repeatabilityOf(repaired)).toHaveLength(1);
   expect(examplePoint(repaired).components).toHaveLength(4);
   expect(check.repeatability(repaired)).toBe(true);
+});
+
+test("typing 6 over the copied 5 m point does not pass for adding one", () => {
+  const shortcut = TUTORIAL_STEPS[stepIndexOf("point-shortcut")], select = TUTORIAL_STEPS[stepIndexOf("select-points")];
+  const copied = built("point-shortcut");
+  expect(shortcut.needs({ session: copied })).toBeFalsy();
+  // Ctrl+Enter on the upper 5 m row edits the copy, and once more adds a point.
+  const [original, copy] = pointsOf(copied), valued = (point, id, value) => ({ ...structuredClone(point), id,
+    testPointInfo: { ...point.testPointInfo, parameter: { ...point.testPointInfo.parameter, value } } });
+  const short = { ...copied, testPoints: [original, valued(copy, copy.id, "6"), valued(copy, "added", "7")] };
+  expect(goalsMet(shortcut, short)).toEqual([false, true]);
+  expect(shortcut.needs({ session: short })).toMatch(/last row/);
+  expect(select.needs({ session: short })).toBeTruthy();
+
+  const repaired = buildExample(short, stepIndexOf("point-shortcut"));
+  expect(goalsMet(shortcut, repaired)).toEqual([true, true]);
+  expect(setPoints(repaired).map(point => point.testPointInfo.parameter.value)).toEqual(["5", "6", "7"]);
+  expect(setPoints(repaired)).not.toContain(examplePoint(repaired));
+  expect(select.needs({ session: repaired })).toBeFalsy();
+  const chosen = setPoints(repaired).map(point => point.id);
+  expect(select.goals[0].done({ session: repaired, selectedPointIds: chosen })).toBe(true);
+  expect(select.goals[0].done({ session: repaired, selectedPointIds: [original.id, ...chosen.slice(1)] })).toBe(false);
 });
 
 test("undo always has a deleted test point to bring back", () => {
