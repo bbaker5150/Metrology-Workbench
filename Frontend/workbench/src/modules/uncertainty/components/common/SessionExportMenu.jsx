@@ -65,12 +65,12 @@ export default function SessionExportMenu({ onPdf, onBackup }) {
         items[next]?.focus();
       }}>
       <button type="button" role="menuitem" className="inline-unit-option" onClick={() => choose(onPdf)}>
-        <FontAwesomeIcon icon={faFilePdf} /><span>PDF report<small>{hosted ? "For viewing and sharing" : "Report with an editable session"}</small></span>
+        <FontAwesomeIcon icon={faFilePdf} /><span>PDF report<small>Report with an editable session</small></span>
       </button>
       <button type="button" role="menuitem" className="inline-unit-option" onClick={() => choose(onBackup)}>
-        <FontAwesomeIcon icon={faSave} /><span>Session backup (.json)<small>Restores the editable session</small></span>
+        <FontAwesomeIcon icon={faSave} /><span>Session backup (.json)<small>{hosted ? "Full copy, with images and formatted notes" : "Restores the editable session"}</small></span>
       </button>
-      {hosted && <p>This host rebuilds PDF exports without session attachments. Also save the JSON backup to restore your work.</p>}
+      {hosted && <p>The PDF ends with readable session data pages, so you can import it later. Images and notes formatting are only in the backup.</p>}
     </div>, document.body)}
   </>;
 }

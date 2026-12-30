@@ -4777,11 +4777,17 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       // PDF generation is an explicit user action. Keep pdf-lib and the report
       // renderer out of the module's startup path.
       const { saveSessionToPdf } = await import("./utils/fileIo");
-      await saveSessionToPdf(currentSessionData, sessionCache, {
+      const { restorable } = await saveSessionToPdf(currentSessionData, sessionCache, {
         visibleColumns: visibleSidebarColumns,
         riskMetricsMap: pointRiskMap,
         includeGuardband: mitigationColumnsEnabled,
       });
+      if (!restorable) {
+        setAppNotification({
+          title: "Report Saved Without Session Data",
+          message: "This session is too large to include in the PDF, so the report cannot be imported. Export a session backup (.json) as well.",
+        });
+      }
     } catch (error) {
       console.error("PDF Save Error:", error);
       setAppNotification({
@@ -4817,13 +4823,18 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     if (!file) return;
     try {
       const { parseSessionFile } = await import("./utils/fileIo");
-      const { session, images } = await parseSessionFile(file);
+      const { session, images, omitted = [], linksChanged } = await parseSessionFile(file);
       const importedSession = await importSession(session, images);
       setSessionImageCache((prevCache) => {
         const newCache = new Map(prevCache);
         newCache.set(importedSession.id, images);
         return newCache;
       });
+      const notices = [
+        omitted.length ? `The PDF does not carry ${omitted.join(", ")}. Import the session backup (.json) if you need them.` : "",
+        linksChanged ? "Firepit changed the punctuation in web or email addresses, so check any in this session." : "",
+      ].filter(Boolean);
+      if (notices.length) setAppNotification({ title: "Session Imported", message: notices.join(" ") });
     } catch (error) {
       console.error("Session Load Error:", error);
       setAppNotification({ title: "Load Failed", message: error.message });

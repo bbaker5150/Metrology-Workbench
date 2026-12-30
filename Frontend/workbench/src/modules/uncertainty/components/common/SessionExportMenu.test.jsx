@@ -12,7 +12,7 @@ it("keeps original session PDFs available outside Firepit", () => {
   expect(screen.queryByRole("menu")).toBeNull();
   fireEvent.click(trigger);
   expect(screen.getByText("Report with an editable session")).toBeInTheDocument();
-  expect(screen.queryByText(/rebuilds PDF exports/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/session data pages/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("menuitem", { name: /PDF report/ }));
   expect(onPdf).toHaveBeenCalledOnce();
   expect(onBackup).not.toHaveBeenCalled();
@@ -23,13 +23,12 @@ it("keeps original session PDFs available outside Firepit", () => {
   expect(trigger).toHaveFocus();
 });
 
-it("explains the JSON fallback only when hosted in Firepit", () => {
+it("explains the session data pages only when hosted in Firepit", () => {
   vi.stubGlobal("firepit", { sharepoint: { siteUrl: "https://tenant.sharepoint.com/sites/lab" } });
   render(<SessionExportMenu onPdf={vi.fn()} onBackup={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Export session" }));
-  expect(screen.getByText(/This host rebuilds PDF exports without session attachments/)).toBeInTheDocument();
-  expect(screen.getByText("For viewing and sharing")).toBeInTheDocument();
-  expect(screen.queryByText("Report with an editable session")).not.toBeInTheDocument();
+  expect(screen.getByText(/ends with readable session data pages/)).toBeInTheDocument();
+  expect(screen.getByText("Report with an editable session")).toBeInTheDocument();
   expect(screen.getByRole("menuitem", { name: /Session backup/ })).toBeInTheDocument();
 });
 
