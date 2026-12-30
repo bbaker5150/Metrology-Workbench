@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import GuidedTutorial from "./GuidedTutorial";
@@ -44,4 +44,85 @@ test("the blank session made with the plus button is used, even after an import"
   const app = show([imported, blank]);
   await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
   expect(app.updateSession.mock.calls).toEqual([[{ ...blank, name: "Tutorial Session" }]]);
+});
+
+test("Back returns from chapter selection to the step it was opened from", () => {
+  openStepOne([]);
+  fireEvent.click(screen.getByRole("button", { name: "Chapter selection" }));
+  expect(screen.getByRole("button", { name: "1.1 Analysis Sessions" })).toHaveAttribute("aria-current", "step");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "analysis-sessions");
+});
+
+test("Start Over plays the tutorial again in a new session", async () => {
+  const tutorial = { ...blank, name: "Tutorial Session" };
+  localStorage.setItem("uncertalytics.tutorial.v1", JSON.stringify({ stepId: "undo-redo", sessionId: tutorial.id }));
+  const app = makeApp([tutorial]);
+  render(<GuidedTutorial isOpen onClose={() => {}} app={app} />);
+  expect(screen.getByText("Resume where you left off")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Start Over" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await act(async () => {});
+  expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "analysis-sessions");
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  expect(app.updateSession).not.toHaveBeenCalled();
+});
+
+test("a tutorial session the user has renamed is no longer offered or changed", async () => {
+  const kept = { ...blank, name: "Bench 4 string" };
+  localStorage.setItem("uncertalytics.tutorial.v1", JSON.stringify({ stepId: "range", sessionId: kept.id }));
+  const app = makeApp([kept]);
+  render(<GuidedTutorial isOpen onClose={() => {}} app={app} />);
+  await waitFor(() => expect(screen.queryByText("Resume where you left off")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "Chapter Selection" }));
+  fireEvent.click(screen.getByRole("button", { name: "2.4 Range" }));
+  expect(app.createSession).toHaveBeenCalledOnce();
+  expect(app.updateSession.mock.calls.map(([saved]) => saved.id)).toEqual([99]);
+});
+
+test("a chapter 1 step opened from the chapter list makes the session it needs", () => {
+  const app = makeApp([]);
+  render(<GuidedTutorial isOpen onClose={() => {}} app={app} />);
+  fireEvent.click(screen.getByRole("button", { name: "Chapter Selection" }));
+  fireEvent.click(screen.getByRole("button", { name: "1.2 Session Info" }));
+  expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "session-info");
+  expect(app.createSession).toHaveBeenCalledOnce();
+  expect(app.updateSession.mock.calls).toEqual([[expect.objectContaining({ id: 99, name: "Tutorial Session" })]]);
+});
+
+test("Rebuild it replaces a tutorial session deleted during chapter 1", async () => {
+  const show = openStepOne([]);
+  const tutorial = { ...blank, name: "Tutorial Session" };
+  show([blank]);
+  show([tutorial]);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "session-info");
+
+  const app = show([]);
+  fireEvent.click(screen.getByRole("button", { name: "Rebuild it" }));
+  expect(app.createSession).toHaveBeenCalledOnce();
+  show([{ ...tutorial, id: 99 }]);
+  expect(screen.queryByRole("button", { name: "Rebuild it" })).not.toBeInTheDocument();
+  expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "session-info");
+});
+
+test("a panel left collapsed earlier does not count as this step's work", async () => {
+  const tutorial = { ...blank, name: "Tutorial Session" };
+  localStorage.setItem("uncertalytics.tutorial.v1", JSON.stringify({ stepId: "session-info", sessionId: tutorial.id }));
+  const app = makeApp([tutorial]);
+  const Workspace = () => {
+    const [view, setView] = useState({ ...app.view, isSessionInfoOpen: false });
+    const editView = patch => setView(previous => ({ ...previous, ...patch }));
+    return <>
+      <GuidedTutorial isOpen onClose={() => {}} app={{ ...app, view, editView }} />
+      <button type="button" onClick={() => editView({ isSessionInfoOpen: false })}>Collapse</button>
+    </>;
+  };
+  render(<Workspace />);
+  fireEvent.click(screen.getByText("Resume where you left off"));
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
 });

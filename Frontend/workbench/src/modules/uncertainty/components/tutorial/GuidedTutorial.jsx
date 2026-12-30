@@ -1,18 +1,27 @@
 import React, { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowDown, faArrowLeft, faArrowRight, faArrowUp, faCheck, faListUl, faPlus, faWandMagicSparkles } from "@fortawesome/free-solid-svg-icons";
+import { faArrowDown, faArrowLeft, faArrowRight, faArrowUp, faCheck, faListUl, faPlus, faTools, faWandMagicSparkles } from "@fortawesome/free-solid-svg-icons";
+import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
+import * as m from "motion/react-m";
 import SymbolButton from "../common/SymbolButton";
+import TutorialScale from "./TutorialScale";
+import TutorialSpotlight from "./TutorialSpotlight";
+import { useMoves } from "./tutorialMotion";
 import { TUTORIAL_CHAPTERS, TUTORIAL_STEPS, buildExample, lengthAreaKey, stepIndexOf } from "./tutorialSteps";
-import { TUTORIAL_SESSION_NAME, examplePoint, findString, isBlankSession } from "./tutorialExample";
-import { clampCard, joinRects, placeCard, resolveTargets } from "./tutorialLayout";
+import { examplePoint, findString, isBlankSession, isTutorialName, tutorialName } from "./tutorialExample";
+import { clampCard, findHidden, joinRects, placeCard, resolveTargets, reveal, surroundingsOf } from "./tutorialLayout";
 
 const PROGRESS_KEY = "uncertalytics.tutorial.v1";
 const HELP_BUTTON = '[data-tour="help-walkthrough"]';
 // Whatever the user opens to do a step stays lit along with the step's target.
 const OPEN_EDITORS = [".inline-unit-menu", ".inline-tolerance-shape-menu", ".context-menu", '[data-tour="budget-component-menu"]',
   ".repeatability-modal", ".instrument-source-settings", '[role="alertdialog"]'].join(", ");
-const ICONS = { plus: faPlus, check: faCheck, up: faArrowUp, down: faArrowDown };
+const ICONS = { plus: [[faPlus], "the plus button"], add: [[faPlus, faTools], "the add instrument button"], check: [[faCheck], "the checkmark"],
+  up: [[faArrowUp], "the up arrow"], down: [[faArrowDown], "the down arrow"] };
+const CUES = { up: faArrowUp, down: faArrowDown, left: faArrowLeft, right: faArrowRight };
+// How long after a step begins its highlights and card still travel.
+const GLIDE_MS = 900;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const readProgress = () => {
@@ -25,12 +34,41 @@ const saveProgress = progress => {
 const RichText = ({ children }) => String(children).split(/(\*\*.+?\*\*|\[\[.+?\]\]|\{\w+\})/).map((part, index) => {
   if (part.startsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
   if (part.startsWith("[[")) return <kbd key={index}>{part.slice(2, -2)}</kbd>;
-  const icon = /^\{\w+\}$/.test(part) && part.slice(1, -1);
-  if (icon) return <span key={index} className="tutorial-inline-icon" role="img" aria-label={{ plus: "the plus button", check: "the checkmark", up: "the up arrow", down: "the down arrow" }[icon]}><FontAwesomeIcon icon={ICONS[icon]} /></span>;
+  const [icons, label] = /^\{\w+\}$/.test(part) ? ICONS[part.slice(1, -1)] : [];
+  if (icons) return <span key={index} className="tutorial-inline-icon" role="img" aria-label={label}>{icons.map(icon => <FontAwesomeIcon key={icon.iconName} icon={icon} />)}</span>;
   return <Fragment key={index}>{part}</Fragment>;
 });
 
-const EMPTY = { rects: [], editors: [], done: [], position: { left: 12, top: 12 }, missing: false, away: null };
+// Which of the readings to type in are already in the open calculator.
+const enteredReadings = (readings) => {
+  const entered = Array.from(document.querySelectorAll(".repeatability-modal .repeatability-reading > span"), node => Number(node.lastChild.textContent));
+  return readings.map(value => {
+    const match = entered.indexOf(Number(value));
+    return match >= 0 && Boolean(entered.splice(match, 1).length);
+  });
+};
+
+const Goal = ({ isDone, children }) => {
+  const moves = useMoves();
+  return <li className={isDone ? "is-done" : ""}>
+    <m.i aria-hidden="true" initial={false} animate={{ scale: isDone ? [0.6, 1] : 1 }} transition={moves.pop}>
+      <svg viewBox="0 0 16 16"><m.path d="M4.4 8.4l2.5 2.5l4.8 -5.4" initial={false} animate={{ pathLength: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }} transition={moves.fade} /></svg>
+    </m.i>
+    <span>{children}</span>
+  </li>;
+};
+
+// A chapter's number inside a ring that closes as its steps are completed.
+const ChapterRing = ({ number, share }) => {
+  const moves = useMoves();
+  return <span className={`tutorial-chapter-ring${share === 1 ? " is-complete" : ""}`} aria-hidden="true">
+    <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" />
+      {share > 0 && <m.circle cx="14" cy="14" r="12" initial={{ pathLength: 0 }} animate={{ pathLength: share }} transition={moves.draw} />}</svg>
+    {number}
+  </span>;
+};
+
+const EMPTY = { rects: [], editors: [], done: [], entered: [], hint: null, position: null, missing: false, away: null };
 
 /**
  * The Uncertalytics tutorial. `app` is the workspace as it is right now:
@@ -41,12 +79,17 @@ const EMPTY = { rects: [], editors: [], done: [], position: { left: 12, top: 12 
 const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const [screen, setScreen] = useState("welcome");
   const [index, setIndex] = useState(0);
+  // Each arrival at a step, and the last one whose workspace has been set up.
+  const [visit, setVisit] = useState(0);
+  const [enteredVisit, setEnteredVisit] = useState(null);
   const [sessionId, setSessionId] = useState(() => readProgress().sessionId ?? null);
   const [completed, setCompleted] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState(EMPTY);
-  const layerRef = useRef(null), cardRef = useRef(null);
+  const layerRef = useRef(null), cardRef = useRef(null), contentRef = useRef(null);
+  const moves = useMoves(), glide = useRef({ to: null, until: 0 });
   const memo = useRef({}), dragged = useRef(null), placed = useRef(null), scrolledTo = useRef(null), hiddenTarget = useRef(null);
+  const chaptersFrom = useRef("welcome"), direction = useRef(1);
   const latest = useRef(null);
 
   const step = TUTORIAL_STEPS[index];
@@ -58,7 +101,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const lostSession = needsSession && !session;
   const otherSession = needsSession && session && app.session?.id !== session.id;
 
-  latest.current = { app, session, screen, step, index, onStep, stepDone, completed, lostSession, otherSession, busy };
+  latest.current = { app, session, screen, step, index, onStep, stepDone, completed, lostSession, otherSession, busy, isEntered: step.createsSession || enteredVisit === visit };
   const context = useCallback(() => {
     const { app: api, session: current } = latest.current;
     return { api, session: current, view: api.view, selectedPointIds: api.selectedPointIds, memo: memo.current };
@@ -72,7 +115,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     if (!current) {
       const created = api.createSession();
       if (!created?.id) return null;
-      current = { ...created, name: TUTORIAL_SESSION_NAME };
+      current = { ...created, name: tutorialName(api.sessions) };
       setSessionId(created.id);
     }
     const built = buildExample(current, target);
@@ -86,26 +129,42 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     if (target.expandArea) api.expandArea(lengthAreaKey);
     const point = target.workspace === "budget" && examplePoint(current);
     if (point) api.selectPoint(point, findString(current)?.id);
-    if (target.workspace) api.setWorkspace(target.workspace);
+    // Lessons that work in the instrument tables need room for them.
+    if (target.workspace) api.setWorkspace(target.workspace, target.isRoomy ? Math.min(900, window.innerWidth * 0.6) : undefined);
   }, []);
 
   const goTo = useCallback((next) => {
     dragged.current = placed.current = scrolledTo.current = null;
-    setLayout(previous => ({ ...previous, done: [], missing: false, away: null }));
+    direction.current = latest.current.screen !== "finish" && next >= latest.current.index ? 1 : -1;
+    setLayout(previous => ({ ...previous, done: [], hint: null, entered: [], missing: false, away: null }));
     setIndex(next);
+    setVisit(count => count + 1);
     setScreen("step");
   }, []);
 
   const jumpTo = useCallback((target) => {
-    // Chapter 1 starts from an empty workspace; later chapters need the example.
-    if (target >= stepIndexOf("chapter-2") || (latest.current.session && target > stepIndexOf("analysis-sessions"))) prepare(target);
+    // Step 1.1 is where the user creates the session; every later step needs it.
+    if (target > stepIndexOf("analysis-sessions")) prepare(target);
     goTo(target);
   }, [goTo, prepare]);
 
+  const startOver = () => {
+    memo.current = {};
+    setSessionId(null);
+    setCompleted(new Set());
+    goTo(0);
+  };
+  const finish = () => { dragged.current = placed.current = null; direction.current = 1; setScreen("finish"); };
+  const showChapters = () => { chaptersFrom.current = screen; setScreen("chapters"); };
+
   // Opening always lands on the welcome card, which offers to resume.
   useLayoutEffect(() => {
-    if (isOpen) { setScreen("welcome"); setBusy(false); }
+    if (isOpen) { setScreen("welcome"); setBusy(false); setLayout(EMPTY); glide.current = { to: null, until: 0 }; }
   }, [isOpen]);
+  // A tutorial session the user has since renamed is theirs now: leave it alone.
+  useEffect(() => {
+    if (isOpen && screen === "welcome" && session && !isTutorialName(session.name)) setSessionId(null);
+  }, [isOpen, screen, session]);
 
   // Entering a step: bring its part of the workspace into view. A session that
   // was just opened first restores its own saved view, so wait for that.
@@ -117,30 +176,32 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     if (step.createsSession) memo.current.knownSessions = new Set(api.sessions.map(item => item.id));
     if (current && index > stepIndexOf("analysis-sessions") && api.session?.id !== current.id) api.selectSession(current.id);
     entering.current = true;
-  }, [onStep, step, index]);
+  }, [onStep, step, index, visit]);
   useEffect(() => {
     if (!onStep || !ready || !entering.current) return;
     entering.current = false;
     showWorkspace(step, latest.current.session);
     step.enter?.({ ...context(), stepDone: latest.current.stepDone });
-  }, [onStep, step, ready, context, showWorkspace]);
+    setEnteredVisit(visit);
+  }, [onStep, step, visit, ready, context, showWorkspace]);
   useEffect(() => {
     if (onStep && !step.isIntro) saveProgress({ stepId: step.id, sessionId });
   }, [onStep, step, sessionId]);
 
   // Step 1.1: the blank session the user creates becomes the tutorial session.
-  // An imported or shared session can appear here too, and must stay untouched.
+  // An imported or shared session can appear here too, and must stay untouched;
+  // the one just created is also the one on screen.
   useEffect(() => {
     if (!onStep || !step.createsSession || session) return;
-    const created = app.sessions.find(item => !memo.current.knownSessions?.has(item.id) && isBlankSession(item));
+    const created = app.sessions.find(item => !memo.current.knownSessions?.has(item.id) && item.id === app.session?.id && isBlankSession(item));
     if (!created) return;
-    app.updateSession({ ...created, name: TUTORIAL_SESSION_NAME });
+    app.updateSession({ ...created, name: tutorialName(app.sessions) });
     setSessionId(created.id);
   }, [onStep, step, session, app]);
 
   const measure = useCallback(() => {
-    const layer = layerRef.current, card = cardRef.current;
-    if (!layer || !card) return;
+    const layer = layerRef.current, content = contentRef.current;
+    if (!layer || !content) return;
     // Rectangles already include the app's zoom; cancel only the inherited zoom
     // on this portal so the spotlight's coordinates stay exact.
     let zoom = 1;
@@ -152,30 +213,44 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
 
     const now = latest.current, ctx = context();
     const viewport = { width: window.innerWidth, height: window.innerHeight };
-    let targets = [], done = [];
+    let targets = [], done = [], hint = null;
     if (now.screen === "welcome" || now.screen === "finish") targets = resolveTargets(HELP_BUTTON);
     else if (now.onStep && !now.lostSession && !now.otherSession && !now.step.isIntro && (ctx.session || now.step.createsSession)) {
       targets = resolveTargets(now.step.targets(ctx));
-      done = (now.step.goals || []).map(goal => Boolean(goal.done(ctx)));
-      if (now.step.goals && !now.busy && done.every(Boolean)) complete(now.step.id);
+      // Until then the workspace is as the step before left it, which could
+      // look like this step's work already done.
+      if (now.isEntered) {
+        done = (now.step.goals || []).map(goal => Boolean(goal.done(ctx)));
+        if (now.step.goals && !now.busy && done.every(Boolean)) complete(now.step.id);
+        else hint = now.step.hint?.(ctx) || null;
+      }
     }
     const first = targets.find(target => target.element);
     if (first && scrolledTo.current !== first.element && now.onStep) {
       const isNew = !scrolledTo.current || !document.contains(scrolledTo.current) || !first.rect;
       scrolledTo.current = first.element;
-      if (isNew) reveal(first.element);
+      if (isNew && now.step.panel) reveal(document.querySelector(now.step.panel), "start");
+      else if (isNew) reveal(first.element);
     }
     const rects = joinRects(targets.map(target => target.rect).filter(Boolean));
     const editors = now.onStep ? resolveTargets(OPEN_EDITORS).map(target => target.rect).filter(Boolean) : [];
     // Point the way when a highlight, or part of one, is scrolled out of view.
-    const hidden = targets.find(target => target.element && (rects.length ? isBeyond(target, viewport) : !target.rect));
+    const isEnough = rects.length && (now.step.isAnyTarget || (done.length && done.every(Boolean)));
+    const hidden = now.onStep && !isEnough ? findHidden(targets, viewport) : null;
     hiddenTarget.current = hidden?.element || null;
-    const box = hidden?.element.getBoundingClientRect();
-    const away = box ? (box.top + box.height / 2 > viewport.height / 2 ? "down" : "up") : null;
-    const size = { width: card.offsetWidth, height: card.offsetHeight };
-    const position = dragged.current ? clampCard(dragged.current, size, viewport) : placeCard([...rects, ...editors], size, viewport, placed.current);
+    // The card's own height may still be on its way to that of its content.
+    const size = { width: content.offsetWidth + 2, height: content.offsetHeight + 2 };
+    const position = dragged.current ? clampCard(dragged.current, size, viewport) : placeCard([...rects, ...editors], size, viewport, placed.current, surroundingsOf(targets, now.onStep && now.step.panel));
+    const isFirst = !glide.current.to, stop = `${now.screen} ${now.step.id}`;
+    if (glide.current.to !== stop) glide.current = { to: stop, until: isFirst ? 0 : performance.now() + GLIDE_MS };
+    const isGliding = performance.now() < glide.current.until;
+    // The card always travels to a new spot, unless it is being dragged there.
+    const isCarried = isFirst || Boolean(dragged.current);
     placed.current = position;
-    const next = { rects, editors, done, position, away, viewport, missing: now.onStep && !now.step.isIntro && !targets.length };
+    const entered = now.onStep && now.step.readings ? enteredReadings(now.step.readings) : [];
+    const text = content.querySelector(".tutorial-body, .tutorial-chapters");
+    const hasMore = Boolean(text) && text.scrollHeight - text.clientHeight - text.scrollTop > 4;
+    const next = { hasMore, rects, editors, done, hint, entered, position, size, isGliding, isCarried, away: hidden?.away || null, viewport, missing: now.onStep && !now.step.isIntro && !targets.length };
     setLayout(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
   }, [complete, context]);
 
@@ -195,7 +270,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     const mutations = new MutationObserver(records => { if (records.some(record => !layer.contains(record.target))) queue(); });
     mutations.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden", "open"] });
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(queue);
-    if (cardRef.current) sizes?.observe(cardRef.current);
+    if (contentRef.current) sizes?.observe(contentRef.current);
     // Dragged dividers and animated panels settle without a mutation of their own.
     const settle = setInterval(queue, 400);
     window.addEventListener("resize", queue);
@@ -210,7 +285,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
       layer.hidePopover?.();
     };
   }, [isOpen, measure]);
-  useLayoutEffect(() => { if (isOpen) measure(); }, [isOpen, measure, screen, index, app, stepDone]);
+  useLayoutEffect(() => { if (isOpen) measure(); }, [isOpen, measure, screen, index, enteredVisit, app, stepDone]);
 
   // Using the card must not count as clicking away from the budget menu.
   useEffect(() => {
@@ -222,6 +297,8 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   }, [onStep, step]);
 
   useEffect(() => { if (isOpen) cardRef.current?.focus({ preventScroll: true }); }, [isOpen, screen, index]);
+  // In a short window the chapter list opens at the step it was opened from.
+  useEffect(() => { if (screen === "chapters") reveal(contentRef.current?.querySelector('[aria-current="step"]')); }, [screen]);
 
   if (!isOpen) return null;
 
@@ -262,44 +339,39 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
 
   const progress = readProgress();
   const resumeIndex = stepIndexOf(progress.stepId);
-  const canResume = resumeIndex > 0 && app.sessions.some(item => item.id === progress.sessionId);
+  const canResume = resumeIndex > 0 && Boolean(session);
   const chapterSteps = TUTORIAL_STEPS.filter(item => item.chapter === step.chapter && !item.isIntro);
   const isLast = index === TUTORIAL_STEPS.length - 1;
   const blocked = lostSession || otherSession;
-  const { rects, editors, done, position, away, missing, viewport = { width: window.innerWidth, height: window.innerHeight } } = layout;
-  const holes = [...rects.map(rect => ({ ...rect, pad: 5 })), ...editors.map(rect => ({ ...rect, pad: 3 }))];
+  const { rects, editors, done, hint, entered, position, size, isGliding, isCarried, away, missing, viewport = { width: window.innerWidth, height: window.innerHeight } } = layout;
+  const isMilestone = screen !== "step" || step.isIntro;
+  const isUnlocked = onStep && Boolean(step.goals) && stepDone;
+  const travel = isCarried === false ? moves.glide : moves.still;
+  // Each screen slides in from the side it was turned to.
+  const turning = { className: "tutorial-page", initial: { opacity: 0, x: 18 * direction.current }, animate: { opacity: 1, x: 0 }, transition: { ...moves.glide, opacity: moves.fade } };
   const heading = { welcome: "Tutorial", chapters: "Chapter selection", finish: "Tutorial complete" }[screen]
     || `Chapter ${step.chapter}${step.isIntro ? "" : ` · ${TUTORIAL_CHAPTERS[step.chapter - 1].title}`}`;
 
   return createPortal(
-    <div ref={layerRef} popover="manual" className="tutorial-layer">
-      <svg className="tutorial-dim" aria-hidden="true" width={viewport.width} height={viewport.height}>
-        <mask id="tutorial-spotlight">
-          <rect width="100%" height="100%" fill="#fff" />
-          {holes.map((rect, key) => <rect key={key} x={rect.left - rect.pad} y={rect.top - rect.pad} rx="7" fill="#000"
-            width={rect.right - rect.left + rect.pad * 2} height={rect.bottom - rect.top + rect.pad * 2} />)}
-        </mask>
-        <mask id="tutorial-editors">
-          <rect width="100%" height="100%" fill="#fff" />
-          {editors.map((rect, key) => <rect key={key} x={rect.left} y={rect.top} width={rect.right - rect.left} height={rect.bottom - rect.top} fill="#000" />)}
-        </mask>
-        <rect width="100%" height="100%" mask="url(#tutorial-spotlight)" />
-        <g mask="url(#tutorial-editors)">
-          {rects.map((rect, key) => <rect key={key} className={`tutorial-highlight${onStep && step.goals && stepDone ? " is-complete" : ""}`}
-            x={rect.left - 5} y={rect.top - 5} width={rect.right - rect.left + 10} height={rect.bottom - rect.top + 10} rx="8" />)}
-        </g>
-      </svg>
+    <LazyMotion features={domAnimation} strict><MotionConfig reducedMotion="user"><div ref={layerRef} popover="manual" className="tutorial-layer">
+      <TutorialSpotlight {...{ rects, editors, viewport, isGliding }} isComplete={isUnlocked} arrival={`${screen} ${index} ${isUnlocked}`} />
       {away && onStep && <button type="button" className={`tutorial-scroll-cue is-${away}`} onClick={() => reveal(hiddenTarget.current)}>
-        <FontAwesomeIcon icon={away === "down" ? faArrowDown : faArrowUp} /> Scroll {away} to {rects.length ? "see the rest" : "the highlighted area"}
+        <FontAwesomeIcon icon={CUES[away]} /> Scroll {away} to {rects.length ? "see the rest" : "the highlighted area"}
       </button>}
-      <section ref={cardRef} className="tutorial-card" role="dialog" tabIndex={-1} aria-modal="false" aria-label="Uncertalytics walkthrough"
-        data-step={screen === "step" ? step.id : screen} style={position} onKeyDown={keepKeysHere}>
+      <m.section ref={cardRef} className="tutorial-card" role="dialog" tabIndex={-1} aria-modal="false" aria-label="Uncertalytics walkthrough"
+        data-step={screen === "step" ? step.id : screen} onKeyDown={keepKeysHere} initial={{ opacity: 0, scale: 0.96, height: 0 }}
+        animate={{ opacity: 1, scale: 1, x: Math.round(position?.left ?? 12), y: Math.round(position?.top ?? 12), height: size?.height ?? 0 }}
+        transition={{ ...travel, opacity: moves.fade, scale: moves.glide }}>
+      <div ref={contentRef} className={`tutorial-card-content${layout.hasMore ? " has-more" : ""}`}>
         <div className="tutorial-header" onPointerDown={startDrag} title="Drag to move">
           <span>{heading}</span>
           <SymbolButton onClick={close} title="Close walkthrough" aria-label="Close walkthrough" />
         </div>
+        {screen !== "chapters" && <TutorialScale index={{ welcome: canResume ? resumeIndex : 0, finish: TUTORIAL_STEPS.length }[screen] ?? index}
+          chapter={screen === "step" ? step.chapter : null} isTall={isMilestone} isSweeping={screen === "welcome" && !canResume}
+          label={screen === "step" && !step.isIntro ? `Step ${chapterSteps.indexOf(step) + 1} of ${chapterSteps.length}` : "Tutorial progress"} />}
 
-        {screen === "welcome" && <>
+        {screen === "welcome" && <m.div key="welcome" {...turning}>
           <h3>Welcome to Uncertalytics!</h3>
           <div className="tutorial-body">
             <p>In this tutorial, you will be guided through an example analysis session to learn the basics of Uncertalytics.</p>
@@ -310,25 +382,30 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
           </button>}
           <div className="tutorial-actions">
             <button type="button" onClick={close}>Skip Tutorial</button>
-            <button type="button" onClick={() => setScreen("chapters")}>Chapter Selection</button>
-            <button type="button" className="is-primary" onClick={() => goTo(0)}>Continue <FontAwesomeIcon icon={faArrowRight} /></button>
+            <button type="button" onClick={showChapters}>Chapter Selection</button>
+            <button type="button" className="is-primary" onClick={startOver}>{session ? "Start Over" : "Continue"} <FontAwesomeIcon icon={faArrowRight} /></button>
           </div>
-        </>}
+        </m.div>}
 
-        {screen === "chapters" && <>
+        {screen === "chapters" && <m.div key="chapters" {...turning}>
           <h3>Where would you like to start?</h3>
           <ol className="tutorial-chapters">
-            {TUTORIAL_CHAPTERS.map(chapter => <li key={chapter.number}>
-              <button type="button" onClick={() => jumpTo(stepIndexOf(`chapter-${chapter.number}`))}><b>{chapter.number}</b> {chapter.title}</button>
-              <div>{TUTORIAL_STEPS.map((item, target) => item.chapter === chapter.number && !item.isIntro &&
-                <button type="button" key={item.id} className={completed.has(item.id) ? "is-complete" : ""} onClick={() => jumpTo(target)}>{item.number} {item.title}</button>)}</div>
-            </li>)}
+            {TUTORIAL_CHAPTERS.map(chapter => {
+              const lessons = TUTORIAL_STEPS.filter(item => item.chapter === chapter.number && !item.isIntro);
+              const count = lessons.filter(item => completed.has(item.id)).length, practice = lessons.filter(item => item.goals).length;
+              return <li key={chapter.number}>
+                <button type="button" onClick={() => jumpTo(stepIndexOf(`chapter-${chapter.number}`))}>
+                  <ChapterRing number={chapter.number} share={count / practice} /> {chapter.title}</button>
+                <div>{lessons.map(item => <button type="button" key={item.id} className={completed.has(item.id) ? "is-complete" : ""}
+                  aria-current={item === step && chaptersFrom.current === "step" ? "step" : undefined} onClick={() => jumpTo(stepIndexOf(item.id))}>{item.number} {item.title}</button>)}</div>
+              </li>;
+            })}
           </ol>
           <p className="tutorial-note">Starting partway through fills in the earlier parts of the example in a separate Tutorial Session.</p>
-          <div className="tutorial-actions"><button type="button" onClick={() => setScreen("welcome")}><FontAwesomeIcon icon={faArrowLeft} /> Back</button></div>
-        </>}
+          <div className="tutorial-actions"><button type="button" onClick={() => setScreen(chaptersFrom.current)}><FontAwesomeIcon icon={faArrowLeft} /> Back</button></div>
+        </m.div>}
 
-        {screen === "finish" && <>
+        {screen === "finish" && <m.div key="finish" {...turning}>
           <h3>You’ve finished the tutorial!</h3>
           <div className="tutorial-body">
             <p>You created instruments, built an uncertainty budget, and customized both tables.</p>
@@ -336,24 +413,24 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
           </div>
           <div className="tutorial-actions">
             <button type="button" onClick={() => goTo(TUTORIAL_STEPS.length - 1)}><FontAwesomeIcon icon={faArrowLeft} /> Previous</button>
-            <button type="button" onClick={() => setScreen("chapters")}>Chapter Selection</button>
+            <button type="button" onClick={showChapters}>Chapter Selection</button>
             <button type="button" className="is-primary" onClick={() => { saveProgress({ sessionId }); close(); }}><FontAwesomeIcon icon={faCheck} /> Finish</button>
           </div>
-        </>}
+        </m.div>}
 
         {screen === "step" && <>
+          <m.div key={step.id} {...turning}>
           <h3>{step.number && <span>{step.number}</span>} {step.title}</h3>
           <div className="tutorial-body">
             {step.body.map(text => <p key={text}><RichText>{text}</RichText></p>)}
             {step.list && <ul>{step.list.map(text => <li key={text}><RichText>{text}</RichText></li>)}</ul>}
             {step.after?.map(text => <p key={text}><RichText>{text}</RichText></p>)}
-            {step.readings && <p className="tutorial-readings">{step.readings.map((value, key) => <code key={key}>{value}</code>)}</p>}
+            {step.readings && <p className="tutorial-readings">{step.readings.map((value, key) => <code key={key} className={entered[key] ? "is-entered" : ""}>{value}</code>)}</p>}
             {step.goals && <div className={`tutorial-goals${stepDone ? " is-complete" : ""}`}>
               <strong>{stepDone ? "Done! Press Continue when you are ready." : "To continue:"}</strong>
               {step.lead && <p><RichText>{step.lead}</RichText></p>}
-              <ul>{step.goals.map((goal, key) => <li key={key} className={stepDone || done[key] ? "is-done" : ""}>
-                <i aria-hidden="true">{(stepDone || done[key]) && <FontAwesomeIcon icon={faCheck} />}</i>
-                <span><RichText>{goal.label}</RichText></span></li>)}</ul>
+              <ul>{step.goals.map((goal, key) => <Goal key={key} isDone={stepDone || Boolean(done[key])}><RichText>{goal.label}</RichText></Goal>)}</ul>
+              {hint && !stepDone && <p className="tutorial-hint" role="status"><RichText>{hint}</RichText></p>}
             </div>}
             {step.note && <p className="tutorial-note"><RichText>{step.note}</RichText></p>}
           </div>
@@ -366,43 +443,21 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
             <button type="button" onClick={() => { prepare(index); showWorkspace(step, latest.current.session); }}>Fill it in</button>
           </div>}
           <span className="tutorial-status" role="status">{step.goals && stepDone ? `${step.title} complete` : ""}</span>
-          {!step.isIntro && <div className="tutorial-progress" aria-label={`Step ${chapterSteps.indexOf(step) + 1} of ${chapterSteps.length}`} role="img">
-            {chapterSteps.map((item, key) => <span key={item.id} className={key <= chapterSteps.indexOf(step) ? "is-reached" : ""} />)}
-          </div>}
+          </m.div>
           <div className="tutorial-actions">
             <button type="button" onClick={() => index ? goTo(index - 1) : setScreen("welcome")}><FontAwesomeIcon icon={faArrowLeft} /> Previous</button>
-            <button type="button" className="tutorial-chapters-button" onClick={() => setScreen("chapters")} title="Chapter selection" aria-label="Chapter selection"><FontAwesomeIcon icon={faListUl} /></button>
+            <button type="button" className="tutorial-chapters-button" onClick={showChapters} title="Chapter selection" aria-label="Chapter selection"><FontAwesomeIcon icon={faListUl} /></button>
             {step.goals && !stepDone && <button type="button" onClick={doItForMe} disabled={busy || Boolean(blocked)}><FontAwesomeIcon icon={faWandMagicSparkles} /> Do it for me</button>}
-            <button type="button" className="is-primary" disabled={!stepDone || busy || Boolean(blocked)}
-              onClick={() => isLast ? setScreen("finish") : goTo(index + 1)}>Continue <FontAwesomeIcon icon={faArrowRight} /></button>
+            <m.button type="button" className="is-primary" disabled={!stepDone || busy || Boolean(blocked)} initial={false}
+              animate={{ scale: isUnlocked ? [1, 1.09, 1] : 1 }} transition={moves.settle}
+              onClick={() => isLast ? finish() : goTo(index + 1)}>Continue <FontAwesomeIcon icon={faArrowRight} /></m.button>
           </div>
         </>}
-      </section>
-    </div>,
+      </div>
+      </m.section>
+    </div></MotionConfig></LazyMotion>,
     document.body,
   );
 };
-
-function reveal(element) {
-  if (!element?.scrollIntoView) return;
-  const rect = element.getBoundingClientRect();
-  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const onScreen = rect.top >= 0 && rect.bottom <= window.innerHeight && isUnclipped(element, rect);
-  if (!onScreen) element.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: rect.height > window.innerHeight * 0.6 ? "start" : "center", inline: "nearest" });
-}
-// Mostly below or above the fold, though small enough to be seen whole.
-function isBeyond({ element, rect }, viewport) {
-  const full = element.getBoundingClientRect();
-  if (!full.height || full.height > viewport.height / 2) return false;
-  return rect ? rect.bottom - rect.top < full.height / 2 : full.top > viewport.height - 4 || full.bottom < 4;
-}
-function isUnclipped(element, rect) {
-  for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
-    if (!/(auto|scroll)/.test(getComputedStyle(node).overflowY)) continue;
-    const box = node.getBoundingClientRect();
-    if (rect.top < box.top - 1 || rect.bottom > box.bottom + 1) return false;
-  }
-  return true;
-}
 
 export default GuidedTutorial;

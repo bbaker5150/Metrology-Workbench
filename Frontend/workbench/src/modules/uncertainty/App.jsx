@@ -5556,9 +5556,16 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     } });
   };
 
+  // The tutorial arranges the workspace for a lesson without leaving undo steps:
+  // Ctrl+Z should take back only what the user did.
+  const arrangeView = patch => {
+    const { values, sessionId } = viewHistory.current;
+    restoreView(Object.fromEntries(Object.entries(patch).map(([key, update]) =>
+      [key, typeof update === "function" ? update(values[key]) : update])), sessionId);
+  };
   // What the tutorial can see and do, as of this render.
   const tutorialApp = {
-    sessions, session: currentSessionData, updateSession, editView,
+    sessions, session: currentSessionData, updateSession, editView: arrangeView,
     selectedPointIds: selectedSidebarPointIds,
     viewReady: loadedPreferencesSessionId === selectedSessionId,
     view: { isSessionInfoOpen, isRequirementsOpen, sidebarWidth, sidebarAutoFit, workspacePane },
@@ -5573,11 +5580,11 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       setSelectedUutId(null);
       setVirtualPoint(null);
     },
-    setWorkspace: workspace => {
+    setWorkspace: (workspace, paneWidth = 560) => {
       setAnalysisMode(workspace === "budget" ? "uncertaintyTool" : "overview");
       // The right pane must also be reachable from full-width test points.
-      editView({ workspacePane: "split", sidebarAutoFit: false,
-        sidebarWidth: width => Math.min(width, Math.max(300, window.innerWidth - 560)) });
+      arrangeView({ workspacePane: "split", sidebarAutoFit: false, instrumentAutoFit: false,
+        sidebarWidth: width => Math.min(width, Math.max(300, window.innerWidth - paneWidth)) });
     },
   };
 

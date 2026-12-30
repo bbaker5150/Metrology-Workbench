@@ -31,6 +31,13 @@ const inMeters = (value, unit) => METERS[unit] === undefined || String(value ?? 
 const sameLength = (value, unit, meters) => Math.abs(inMeters(value, unit) - meters) < 1e-9;
 const replace = (list, item) => list.map(entry => entry.id === item.id ? item : entry);
 
+// The tutorial's own sessions; one the user renames is no longer one of them.
+export const isTutorialName = name => /^tutorial session( \d+)?$/i.test(String(name || "").trim());
+export const tutorialName = (sessions) => {
+  let name = TUTORIAL_SESSION_NAME;
+  for (let count = 2; sessions.some(session => sameText(session.name, name)); count += 1) name = `${TUTORIAL_SESSION_NAME} ${count}`;
+  return name;
+};
 // What the "+" button makes, before anyone has worked in it.
 export const isBlankSession = session => /^new session/i.test(session?.name || "")
   && ["uuts", "tmdes", "testPoints", "measurementAreaGroups", "measurementAreas"].every(key => !session[key]?.length);
@@ -60,18 +67,24 @@ const isFixedRange = (range, meters) => {
   const values = [range?.min, range?.max, range?.value].filter(value => String(value ?? "").trim() !== "");
   return values.length > 0 && values.every(value => sameLength(value, range.unit, meters));
 };
+// Halves of a goal that is entered in two places, so each ticks off by itself.
+const holds = (range, expected) => [range?.min, range?.max, range?.value].some(value => isNumber(value, expected));
 const termIs = (term, unit, expected) => term?.unit === unit
   && isNumber(term.high ?? term.value, expected) && isNumber(term.low ?? -expected, -expected);
 
 // A value left in another row (IV instead of Floor, say) would change the example.
 const isOnlyTerm = (tolerances, key) => ["reading", "range", "floor", "db"].every(other => other === key
   || [tolerances?.[other]?.high, tolerances?.[other]?.low].every(value => !(Math.abs(Number(value)) > 0)));
+export const hasStrayTerm = (item, key) => rangesOf(item).some(range => !isOnlyTerm(range.tolerances, key));
 
 export const check = {
   area: session => (session?.measurementAreaGroups || []).some(area => sameText(area.name, AREA)),
   uut: session => uuts(session).length > 0,
   identity: (item, expected, field) => sameText(field === "description" ? nameOf(item) : item?.instrument?.[field], expected[field]),
+  rangeValue: (item, value) => rangesOf(item).some(range => holds(range, value)),
   fixedRange: (item, meters) => rangesOf(item).some(range => isFixedRange(range, meters)),
+  floorValue: session => rangesOf(findString(session)).some(range => isNumber(range.tolerances?.floor?.high, 50)
+    || sameLength(range.tolerances?.floor?.high, range.tolerances?.floor?.unit, 0.05)),
   stringTolerance: session => rangesOf(findString(session)).some(range => {
     const floor = range.tolerances?.floor;
     return isOnlyTerm(range.tolerances, "floor") && sameLength(floor?.high, floor?.unit, 0.05) && sameLength(floor?.low, floor?.unit, -0.05);
@@ -82,6 +95,7 @@ export const check = {
   tapeDistribution: session => rangesOf(findTape(session)).some(range => isNumber(range.tolerances?.reading?.distribution, 2)),
   tapeResolution: session => rangesOf(findTape(session)).some(range => sameLength(range.measuringResolution ?? range.resolution, range.measuringResolutionUnit || range.resolutionUnit || range.unit, 0.001)),
   tapeResolutionDistribution: session => rangesOf(findTape(session)).some(range => isNumber(range.measuringResolutionDistribution ?? range.resolutionDistribution, 4.899)),
+  biasValue: session => rangesOf(findString(session)).some(range => isNumber(range.tolerances?.bias?.value, -0.2)),
   bias: session => rangesOf(findString(session)).some(range => {
     const bias = range.tolerances?.bias;
     return isNumber(bias?.value, -0.2) && bias.kind === "percent";
@@ -96,11 +110,11 @@ export const check = {
   tapeInBudget: session => budgetHas(session, component => !component.isResolution && isTapeComponent(session, component)),
   resolutionInBudget: session => budgetHas(session, component => component.isResolution && isTapeComponent(session, component)),
   sourceInBudget: session => budgetHas(session, component => isStraightness(session, component)),
-  repeatability: session => budgetHas(session, component => {
-    const saved = component.savedInputs?.readings;
-    return component.type === "A" && saved?.length === READINGS.length
-      && [...saved].map(Number).sort().every((value, index) => Math.abs(value - [...READINGS].sort()[index]) < 1e-9);
-  }),
+  repeatability: session => {
+    const saved = repeatabilityOf(session);
+    return saved.length === 1 && saved[0].savedInputs.readings.length === READINGS.length
+      && [...saved[0].savedInputs.readings].map(Number).sort().every((value, index) => Math.abs(value - [...READINGS].sort()[index]) < 1e-9);
+  },
   secondUut: session => uuts(session).length > 1,
   setOnTop: session => uuts(session).length > 1 && uuts(session).indexOf(findStringSet(session)) < uuts(session).indexOf(findString(session)),
   threeRanges: session => rangesOf(findStringSet(session)).length >= 3,
@@ -115,6 +129,7 @@ export const check = {
   tag: session => sameText(findStringSet(session)?.nickname, SET_TAG),
 };
 const budgetHas = (session, test) => (examplePoint(session)?.components || []).some(test);
+export const repeatabilityOf = session => (examplePoint(session)?.components || []).filter(component => component.type === "A" && component.savedInputs?.readings);
 const isStraightness = (session, component) => sourcesOf(findString(session)).some(source => source.id === component.tmdeUncertaintySourceId);
 const isTapeComponent = (session, component) => component.tmdeBudgetSourceId === findTape(session)?.id && !isStraightness(session, component);
 
@@ -245,8 +260,13 @@ export const apply = {
     if (!check.sourceInBudget(next)) add(findString(next), isSource, { budgetSourceKind: "uut" });
     return next;
   },
-  repeatability: session => check.repeatability(session) ? session
-    : addComponents(session, [repeatabilityComponent(examplePoint(session).testPointInfo.parameter)]),
+  repeatability: session => {
+    if (check.repeatability(session)) return session;
+    // Readings saved with a typo are replaced, not added to.
+    const point = examplePoint(session), wrong = repeatabilityOf(session);
+    const cleared = setPoint(session, { ...point, components: (point.components || []).filter(component => !wrong.includes(component)) });
+    return addComponents(cleared, [repeatabilityComponent(point.testPointInfo.parameter)]);
+  },
   duplicateUut: session => {
     const string = findString(session), set = uuts(session).length > 1 && findStringSet(session);
     if (set && matches(set, STRING_SET)) return session;

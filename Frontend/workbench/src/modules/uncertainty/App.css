@@ -16799,15 +16799,19 @@ body.theme-cyberpunk .industry-table tr.selected-row {
   pointer-events: none;
 }
 .tutorial-layer::backdrop { background: transparent; pointer-events: none; }
-.tutorial-dim { position: absolute; inset: 0; fill: rgba(5, 11, 24, 0.55); }
+.tutorial-dim { position: absolute; inset: 0; }
+.tutorial-shade { fill: rgba(5, 11, 24, 0.58); }
 
 .tutorial-highlight {
   fill: none;
   stroke: var(--primary-color);
   stroke-width: 2.5;
   filter: drop-shadow(0 0 3px var(--primary-color));
+  transition: stroke 0.3s ease, filter 0.3s ease;
 }
 .tutorial-highlight.is-complete { stroke: #22c55e; filter: drop-shadow(0 0 3px #22c55e); }
+.tutorial-pulse { fill: none; stroke: var(--primary-color); }
+.tutorial-pulse.is-complete { stroke: #22c55e; }
 
 /* The reorder arrows normally wait for a hover; the step about them shows them. */
 body:has(.tutorial-card[data-step="reorder-instruments"]) .instrument-order-controls { opacity: 1; pointer-events: auto; }
@@ -16828,25 +16832,30 @@ body:has(.tutorial-card[data-step="reorder-instruments"]) .instrument-order-cont
 }
 .tutorial-scroll-cue.is-down { bottom: 18px; }
 .tutorial-scroll-cue.is-up { top: 18px; }
+.tutorial-scroll-cue.is-left, .tutorial-scroll-cue.is-right { top: 50%; transform: translateY(-50%); }
+.tutorial-scroll-cue.is-left { left: 18px; }
+.tutorial-scroll-cue.is-right { right: 18px; left: auto; }
 
 .tutorial-card {
   position: absolute;
-  display: flex;
+  top: 0;
+  left: 0;
   box-sizing: border-box;
   width: min(400px, calc(100vw - 24px));
-  max-height: calc(100vh - 24px);
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px 16px;
-  border: 1px solid color-mix(in srgb, var(--primary-color) 34%, var(--border-color));
-  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--text-color) 14%, var(--content-background));
+  border-radius: 14px;
   background: var(--content-background);
   color: var(--text-color);
-  box-shadow: 0 20px 55px rgba(5, 11, 24, 0.38);
+  box-shadow: 0 2px 6px rgba(5, 11, 24, 0.22), 0 24px 60px rgba(5, 11, 24, 0.4);
   pointer-events: auto;
 }
 .tutorial-card:focus { outline: none; }
-.tutorial-card > * { flex: none; }
+/* The card animates to the height of this, its content. */
+.tutorial-card-content, .tutorial-page { display: flex; min-height: 0; flex-direction: column; gap: 10px; }
+.tutorial-card-content { box-sizing: border-box; max-height: calc(100vh - 26px); padding: 14px 16px 16px; }
+.tutorial-card-content > *, .tutorial-page > * { flex: none; }
+.tutorial-card-content > .tutorial-page { flex: 0 1 auto; }
 .tutorial-header {
   display: flex;
   align-items: center;
@@ -16858,19 +16867,38 @@ body:has(.tutorial-card[data-step="reorder-instruments"]) .instrument-order-cont
   touch-action: none;
   user-select: none;
 }
-.tutorial-card h3 { margin: 0; color: var(--text-color); font-size: 1.05rem; }
-.tutorial-card h3 > span { color: var(--primary-color); }
+.tutorial-card h3 { margin: 0; color: var(--text-color); font-size: 1.15rem; letter-spacing: -0.01em; line-height: 1.3; text-wrap: balance; }
+.tutorial-card h3 > span { margin-right: 3px; color: var(--primary-color); font-variant-numeric: tabular-nums; }
+
+/* Progress drawn as an instrument scale; between chapters a normal curve
+   stands on it and fills in. */
+.tutorial-scale { position: relative; height: 29px; margin: 0 -5px; overflow: hidden; color: var(--primary-color); }
+.tutorial-scale.is-tall { height: 102px; }
+.tutorial-scale.is-finished { color: #16a34a; }
+.tutorial-scale svg { position: absolute; bottom: 0; left: 0; display: block; width: 100%; overflow: visible; }
+.tutorial-scale-ticks, .tutorial-scale-axis, .tutorial-scale-division { fill: none; stroke: color-mix(in srgb, var(--text-color) 26%, var(--content-background)); }
+.tutorial-scale-axis { stroke-width: 1.5; }
+.tutorial-scale-axis.is-reached { stroke: currentColor; stroke-width: 2.5; }
+.tutorial-scale-division { stroke-dasharray: 2 3; }
+.tutorial-scale-curve { fill: none; stroke: currentColor; stroke-width: 2; }
+.tutorial-scale-area { fill: currentColor; fill-opacity: 0.18; }
+.tutorial-scale-pointer { fill: currentColor; }
+.tutorial-scale text { fill: var(--text-color-muted); font-size: 10.5px; font-weight: 600; text-anchor: middle; }
+.tutorial-scale text.is-current { fill: var(--primary-color); font-weight: 800; }
 .tutorial-card .tutorial-body {
   display: flex;
   min-height: 0;
   flex: 0 1 auto;
   flex-direction: column;
   gap: 9px;
+  padding-bottom: 2px;
   overflow-y: auto;
   font-size: 0.82rem;
   line-height: 1.5;
 }
 .tutorial-body p, .tutorial-body ul { margin: 0; }
+/* In a short window the text scrolls; it fades out where there is more. */
+.has-more .tutorial-body, .has-more .tutorial-chapters { mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
 .tutorial-body > ul { padding-left: 18px; }
 .tutorial-card kbd {
   padding: 1px 5px;
@@ -16883,35 +16911,34 @@ body:has(.tutorial-card[data-step="reorder-instruments"]) .instrument-order-cont
   font-size: 0.72rem;
   white-space: nowrap;
 }
-.tutorial-inline-icon { color: var(--primary-color); font-size: 0.75rem; }
+.tutorial-inline-icon { color: var(--primary-color); font-size: 0.75rem; white-space: nowrap; }
+.tutorial-inline-icon svg + svg { margin-left: 3px; }
 .tutorial-readings { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .tutorial-readings code { padding: 3px 0; border-radius: 4px; background: var(--input-background); color: var(--text-color); text-align: center; }
+.tutorial-readings code.is-entered { background: color-mix(in srgb, #22c55e 22%, var(--content-background)); }
 
-.tutorial-goals { display: grid; gap: 7px; padding: 10px; border-radius: 8px; background: var(--primary-color-light); }
+.tutorial-goals { display: grid; gap: 7px; padding: 10px 11px; border-radius: 10px; background: var(--primary-color-light); transition: background-color 0.3s ease; }
 .tutorial-goals.is-complete { background: color-mix(in srgb, #22c55e 15%, var(--content-background)); }
 .tutorial-goals ul { display: grid; gap: 6px; padding: 0; list-style: none; }
 .tutorial-goals li { display: flex; align-items: flex-start; gap: 8px; }
 .tutorial-goals li i {
-  display: inline-grid;
   box-sizing: border-box;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: none;
-  margin-top: 2px;
-  place-items: center;
+  margin-top: 1px;
   border: 1.5px solid var(--text-color-muted);
   border-radius: 50%;
-  font-size: 0.55rem;
+  background: var(--content-background);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
-.tutorial-goals li.is-done i { border-color: #16a34a; background: #16a34a; color: #fff; }
+.tutorial-goals li i svg { display: block; fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.2; }
+.tutorial-goals li.is-done i { border-color: #16a34a; background: #16a34a; }
+.tutorial-hint { padding-top: 7px; border-top: 1px solid var(--border-color); font-weight: 600; }
 .tutorial-note { margin: 0; color: var(--text-color-muted); font-size: 0.77rem; line-height: 1.45; }
 .tutorial-notice { padding: 9px 10px; border-radius: 8px; background: var(--input-background); font-size: 0.78rem; line-height: 1.45; }
 .tutorial-notice button { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--primary-color); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
-.tutorial-card > .tutorial-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-
-.tutorial-progress { display: flex; gap: 3px; }
-.tutorial-progress span { height: 3px; flex: 1; border-radius: 999px; background: var(--border-color); }
-.tutorial-progress span.is-reached { background: var(--primary-color); }
+.tutorial-page > .tutorial-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .tutorial-actions { display: flex; align-items: center; gap: 7px; }
 .tutorial-actions button {
@@ -16945,13 +16972,17 @@ body:has(.tutorial-card[data-step="reorder-instruments"]) .instrument-order-cont
   text-align: left;
   cursor: pointer;
 }
-.tutorial-card > .tutorial-chapters { display: grid; min-height: 0; flex: 0 1 auto; gap: 8px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.tutorial-page > .tutorial-chapters { display: grid; min-height: 0; flex: 0 1 auto; gap: 8px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .tutorial-chapters button { border: 0; background: transparent; color: var(--text-color); cursor: pointer; }
-.tutorial-chapters li > button { width: 100%; padding: 5px 6px; border-radius: 6px; font-size: 0.85rem; font-weight: 700; text-align: left; }
-.tutorial-chapters li > button b { color: var(--primary-color); }
-.tutorial-chapters li > div { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 20px; }
+.tutorial-chapters li > button { display: flex; width: 100%; align-items: center; gap: 9px; padding: 4px 6px 4px 2px; border-radius: 8px; font-size: 0.86rem; font-weight: 700; text-align: left; }
+.tutorial-chapters li > div { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px 0 0 39px; }
+.tutorial-chapter-ring { position: relative; display: grid; width: 28px; height: 28px; flex: none; place-items: center; color: var(--primary-color); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.tutorial-chapter-ring.is-complete { color: #16a34a; }
+.tutorial-chapter-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 2.5; }
+.tutorial-chapter-ring svg circle:first-child { stroke: var(--border-color); }
 .tutorial-chapters li > div button { padding: 3px 7px; border: 1px solid var(--border-color); border-radius: 999px; font-size: 0.7rem; }
-.tutorial-chapters li > div button.is-complete { border-color: #16a34a; }
+.tutorial-chapters li > div button.is-complete { border-color: #16a34a; background: color-mix(in srgb, #22c55e 15%, var(--content-background)); }
+.tutorial-chapters li > div button[aria-current] { background: var(--primary-color-light); font-weight: 700; }
 .tutorial-chapters button:hover { background: var(--primary-color-light); }
 
 .session-empty-label {
