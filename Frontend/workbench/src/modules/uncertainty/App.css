@@ -4621,8 +4621,8 @@ body.dark-mode .symbol-popout .symbol-button:hover {
 
 .budget-section-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(124px, 144px);
+  gap: 10px;
   align-items: start;
 }
 
@@ -4871,7 +4871,7 @@ body.dark-mode .symbol-popout .symbol-button:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 3px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid color-mix(in srgb, var(--border-color) 72%, transparent);
 }
 
@@ -4886,9 +4886,10 @@ body.dark-mode .symbol-popout .symbol-button:hover {
 .budget-results-row strong {
   color: var(--text-color);
   font-family: var(--readout-font);
-  font-size: 0.95rem;
+  font-size: 0.86rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 /* Effective DOF row: inline toggle ahead of the label text. */
@@ -13297,8 +13298,9 @@ input.inline-function-input:focus {
   top: 50%;
   z-index: 2;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 1px;
+  gap: 0;
   transform: translateY(-50%);
   opacity: 0;
   pointer-events: none;
@@ -13307,12 +13309,13 @@ input.inline-function-input:focus {
 
 .uncertainty-budget-table .budget-source-cell {
   position: relative;
-  padding-left: 58px;
+  padding-left: 32px;
 }
 
 .budget-order-controls button {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 14px;
+  font-size: 0.62rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -22716,4 +22719,47 @@ button.uncertainty-symbol-button:is(:hover, :focus-visible):not(:disabled) {
 }
 .uncertainty-module .measurement-group-container .point-grid-item::before {
   background: color-mix(in srgb, #94a3b8 36%, transparent);
+}
+
+/* Additional uncertainty on a UUT: that table has no Distribution column, so
+   the control sits beneath the tolerance it applies to. */
+.uncertainty-module .instrument-uncertainty-distribution { margin-top: 2px; font-size: 0.9em; }
+
+/* The whole header row is one layer that follows the page's scroll. */
+.uncertainty-module .instrument-equipment-table:not(#\#) > thead {
+  position: sticky; top: 0; z-index: 20; will-change: transform;
+  transform: translateY(var(--instrument-header-offset, 0px));
+  background: var(--component-bg);
+}
+.uncertainty-module .instrument-equipment-table:not(#\#) > thead > tr > th {
+  position: relative; top: auto; z-index: auto; will-change: auto;
+}
+/* Collapsed cells do not paint under their own borders, which left a hairline
+   between columns and above the row. This sheet backs the whole row. */
+.uncertainty-module .instrument-equipment-table:not(#\#) > thead::before {
+  content: ""; display: block; position: absolute; inset: -1px 0 0; z-index: -1; pointer-events: none;
+  border-top: 1px solid var(--instrument-header-divider-color);
+  background: linear-gradient(var(--component-bg), var(--component-bg)), var(--content-background);
+}
+body.dark-mode .uncertainty-module .instrument-equipment-table:not(#\#) > thead::before {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--component-header-bg) 55%, var(--content-background)), var(--component-header-bg)), var(--content-background);
+}
+.uncertainty-module .instrument-equipment-table:not(#\#) > thead > tr > th:is(:hover, :focus-within) { z-index: 1; }
+/* The header row keeps one height whatever columns are added, removed, renamed
+   or narrowed; a label that does not fit is shortened and named by its tooltip. */
+.uncertainty-module .instrument-equipment-table:not(#\#) > thead > tr > th > .instrument-resizable-header-content,
+.uncertainty-module .instrument-equipment-table:not(#\#) > thead > tr > th .instrument-custom-column-label {
+  overflow: hidden; white-space: nowrap; overflow-wrap: normal; text-overflow: ellipsis;
+}
+.uncertainty-module .instrument-equipment-table > thead > tr > th > .instrument-resizable-header-content { height: 1lh; line-height: inherit; }
+.uncertainty-module .instrument-equipment-table:not(#\#) > thead > tr > th.cell-sync { padding-inline: 4px !important; }
+.uncertainty-module .instrument-equipment-table:not(#\#) > thead > tr > th.cell-sync > .instrument-resizable-header-content { overflow: visible; }
+.uncertainty-module .instrument-equipment-table > thead .instrument-custom-column-header { display: flex; height: 100%; }
+.uncertainty-module .instrument-equipment-table > thead .instrument-custom-column-label,
+.uncertainty-module .instrument-equipment-table > thead .instrument-custom-column-name-input {
+  display: block; height: 1lh; min-height: 0; margin: 0; padding: 0 2px; border-width: 0;
+  font-size: inherit !important; line-height: inherit !important; letter-spacing: inherit; vertical-align: top;
+}
+.uncertainty-module .instrument-equipment-table > thead .instrument-custom-column-name-input:focus {
+  outline: 0; box-shadow: inset 0 0 0 1px var(--primary-color);
 }

@@ -1,3 +1,4 @@
+import { groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import StackedToleranceSummary from "./StackedToleranceSummary";
 import UncertaintyTypeMenu from "./UncertaintyTypeMenu";
@@ -260,7 +261,7 @@ export default function DynamicBudgetComponentRow({
         }}
       /> : <button type="button" className={`inline-tolerance-summary${draft.distribution ? "" : " is-empty"}`} aria-label="Edit error limit distribution" onClick={() => setDistributionEditing(true)}>{draft.mode === "standard" ? "Standard uncertainty (k=1)" : distributionLabel}</button>}</td>
       <td className="budget-component-type">B</td>{showDof && <td>∞</td>}
-      <td>{/incompatible|No unit is set/i.test(preview.pendingReason || "") ? <span role="img" aria-label={preview.pendingReason} title={preview.pendingReason} className="budget-pending-uncertainty" style={{ color: "var(--status-warning, #b58100)" }}><FontAwesomeIcon icon={faExclamationTriangle} /></span> : <span className={displayedStd.value == null ? "inline-tolerance-summary is-empty budget-inline-not-set" : "budget-standard-uncertainty"} title={preview.pendingReason || undefined}>{displayedStd.value == null ? "Not Set" : `± ${Number(displayedStd.value.toPrecision(6))} ${getUnitDisplayLabel(displayedStd.unit)}`}</span>}</td>
+      <td>{/incompatible|No unit is set/i.test(preview.pendingReason || "") ? <span role="img" aria-label={preview.pendingReason} title={preview.pendingReason} className="budget-pending-uncertainty" style={{ color: "var(--status-warning, #b58100)" }}><FontAwesomeIcon icon={faExclamationTriangle} /></span> : <span className={displayedStd.value == null ? "inline-tolerance-summary is-empty budget-inline-not-set" : "budget-standard-uncertainty"} title={preview.pendingReason || undefined}>{displayedStd.value == null ? "Not Set" : `±${groupDigits(Number(displayedStd.value.toPrecision(6)))} ${getUnitDisplayLabel(displayedStd.unit)}`}</span>}</td>
       {!readOnly && <td className="action-cell"><SymbolButton type="button" title="Remove component from this budget" aria-label="Remove dynamic component" onClick={() => onRemove?.(component.id, component)} /></td>}
     </tr>
   );

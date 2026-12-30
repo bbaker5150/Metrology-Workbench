@@ -84,8 +84,8 @@ export async function checkSeptember28({frame,page,until,check}) {
   const expand=frame.getByRole('button',{name:'Expand measurement area',exact:true});
   if(await expand.count()) await expand.first().click();
   await frame.locator('[data-point-id="point"] [data-sidebar-column="pfa"]').click();
-  await checkRail('measurement point');
-  await checkSelection('measurement point');
+  await checkRail('test point');
+  await checkSelection('test point');
   check('budget A and B text share the same column center',await until(async()=>frame.locator('.uncertainty-budget-table').first().evaluate(table=>{
     const cells=[...table.querySelectorAll('td.budget-component-type')];
     if(!table.querySelector('.budget-component-type button') || !cells.some(c=>c.textContent.trim()==='A') || !cells.some(c=>c.textContent.trim()==='B')) return false;

@@ -920,7 +920,7 @@ export const GBInputsBreakdown = ({ inputs, results }) => {
 
         <div className="breakdown-step">
           <h5>Nominal Value</h5>
-          <p>The is the current measurement point.</p>
+          <p>The is the current test point.</p>
           <Latex>
             {`$$ Nominal = \\mathbf{${parseFloat(
               inputs.guardBandInputs.nominal,

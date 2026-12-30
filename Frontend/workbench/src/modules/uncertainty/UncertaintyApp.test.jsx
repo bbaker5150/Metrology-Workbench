@@ -279,7 +279,7 @@ describe("UncertaintyApp", () => {
     ['first visit', null, ['voltage','current']],
     ['collapsed list', {isGlobalExpanded:false,expandedFunctions:[],expandedUuts:[]}, []],
     ['partially collapsed list', {expandedFunctions:['voltage']}, ['voltage']],
-  ])('restores measurement point expansion for %s', async (_, preferences, visible) => {
+  ])('restores test point expansion for %s', async (_, preferences, visible) => {
     apiMock.state.sessions = [{id:701,name:'Point expansion',uuts:[],tmdes:[],uncReq:{},
       testPoints:['Voltage','Current'].map((name,index)=>({id:`exp-${name.toLowerCase()}`,testPointInfo:{parameter:{name,value:index+1,unit:index?'A':'V'}},components:[],tmdeTolerances:[],specifications:{}}))}];
     if (preferences) window.localStorage.setItem('uncertalytics.uiPreferences.v1:701',JSON.stringify(preferences));
@@ -457,7 +457,7 @@ describe("UncertaintyApp", () => {
 
     const addPoint = await screen.findByRole("button", { name: "Add direct point" });
     expect(
-      screen.queryByRole("combobox", { name: /UUT for new Voltage measurement point/i }),
+      screen.queryByRole("combobox", { name: /UUT for new Voltage test point/i }),
     ).not.toBeInTheDocument();
     fireEvent.click(addPoint);
     const uutSelect = await screen.findByRole(
@@ -478,7 +478,7 @@ describe("UncertaintyApp", () => {
       ),
     );
     expect(
-      screen.queryByText("Ready for your first measurement point"),
+      screen.queryByText("Ready for your first test point"),
     ).not.toBeInTheDocument();
   });
 
@@ -593,7 +593,7 @@ describe("UncertaintyApp", () => {
 
     expect(screen.getByText("Comb. Uncertainty", { exact: true })).toBeInTheDocument();
     expect(screen.getByText("Exp. Uncertainty", { exact: true })).toBeInTheDocument();
-    const menu = screen.getByRole("dialog", { name: "Visible measurement point columns" });
+    const menu = screen.getByRole("dialog", { name: "Visible test point columns" });
     for (const category of ["Measurement", "Risk", "Mitigation (GB + Int)", "Mitigation (Int Only)"]) {
       expect(within(menu).getByText(category, { exact: true })).toBeInTheDocument();
     }
@@ -780,7 +780,7 @@ describe("UncertaintyApp", () => {
     expect(screen.getByTitle("Expand All")).toBeInTheDocument();
     expect(screen.getByTitle("Columns")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Measurement Points/ }),
+      screen.queryByRole("button", { name: /Test Points/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -941,7 +941,7 @@ describe("UncertaintyApp", () => {
       expect(screen.queryByRole("button", { name: `Delete ${deletedArea} measurement area` })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: returnsToOverview ? "Instrument Overview" : "Uncertainty Budget" })).toHaveClass("active");
     });
-    expect(screen.queryByText("No measurement point selected.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No test point selected.")).not.toBeInTheDocument();
     expect(screen.queryByText("No Session Available")).not.toBeInTheDocument();
     if (lastArea) {
       fireEvent.click(screen.getByRole("button", { name: "Uncertainty Budget" }));
@@ -1343,7 +1343,7 @@ describe("UncertaintyApp", () => {
     });
   });
 
-  test("keeps UUT functions visible when they have no measurement points", async () => {
+  test("keeps UUT functions visible when they have no test points", async () => {
     apiMock.state.sessions = [
       {
         id: 2,
@@ -1464,7 +1464,7 @@ describe("UncertaintyApp", () => {
       emptyFunctionGroup.querySelector(".sidebar-column-headers"),
     ).toBeNull();
     expect(emptyFunctionGroup.querySelector(".point-grid-item")).toBeNull();
-    expect(screen.queryByText("No measurement points")).not.toBeInTheDocument();
+    expect(screen.queryByText("No test points")).not.toBeInTheDocument();
   });
 
   test("applies persistent measurement area settings when adding subsequent points", async () => {
@@ -1781,7 +1781,7 @@ describe("UncertaintyApp", () => {
     await waitFor(() => {
       expect(document.querySelectorAll(".point-grid-item")).toHaveLength(1);
     });
-    const pointList = screen.getByRole("region", { name: "Measurement points" });
+    const pointList = screen.getByRole("region", { name: "Test points" });
     for (const category of ["Measurement", "Risk", "Mitigation (GB + Int)", "Mitigation (Int Only)"]) {
       expect(within(pointList).queryByText(category, { exact: true })).not.toBeInTheDocument();
     }
@@ -1837,7 +1837,7 @@ describe("UncertaintyApp", () => {
     const divider = screen.getByRole("separator", { name: "Resize measurement point list" });
     fireEvent.doubleClick(divider);
     fireEvent.doubleClick(divider);
-    expect(divider).toHaveAttribute("aria-valuetext", "Measurement points only");
+    expect(divider).toHaveAttribute("aria-valuetext", "Test points only");
     expect(pointRow.style.gridTemplateColumns).toBe(columnHeader.style.gridTemplateColumns);
     const tracks = [...pointRow.style.gridTemplateColumns.matchAll(/minmax\(([\d.]+)px, ([\d.]+)fr\)/g)];
     expect(tracks).toHaveLength(columnHeader.children.length);
@@ -2279,7 +2279,7 @@ test("uses personal column defaults for an unconfigured session and preserves se
   render(<ThemeProvider><NotificationProvider><MemoryRouter><UncertaintyApp /></MemoryRouter></NotificationProvider></ThemeProvider>);
   await screen.findByTitle("Delete Session");
   fireEvent.click(screen.getByTitle("Columns"));
-  const menu = screen.getByRole("dialog", { name: "Visible measurement point columns" });
+  const menu = screen.getByRole("dialog", { name: "Visible test point columns" });
   expect(within(menu).queryByRole("button", { name: /Point Information/ })).not.toBeInTheDocument();
   expect(within(menu).getByRole("button", { name: "Hide Section" })).toBeInTheDocument();
   expect(within(menu).getByRole("button", { name: "Hide PFA" })).toBeInTheDocument();
@@ -2301,7 +2301,7 @@ test('offers named TMDE columns only for session instruments and restores their 
   let view = render(app);
   await screen.findByTitle('Delete Session');
   fireEvent.click(screen.getByTitle('Columns'));
-  const menu = screen.getByRole('dialog',{name:'Visible measurement point columns'});
+  const menu = screen.getByRole('dialog',{name:'Visible test point columns'});
   expect(within(menu).queryByRole('button',{name:'Add TMDE Limits column'})).toBeNull();
   for (const name of ['Meter A Limits','Meter A Uncertainty','Meter B Limits','Meter B Uncertainty']) {
     fireEvent.click(within(menu).getByRole('button',{name:`Add ${name} column`}));
@@ -2311,9 +2311,9 @@ test('offers named TMDE columns only for session instruments and restores their 
   const definitions = getTmdePointColumns(masters);
   const cell = key => document.querySelector(`[data-point-id="column-point"] [data-sidebar-column="${key}"]`);
   expect(cell(definitions[0].key)).toHaveTextContent('4.990 to 5.010 V');
-  expect(cell(definitions[1].key)).toHaveTextContent('± 0.01 V');
+  expect(cell(definitions[1].key)).toHaveTextContent('±0.01 V');
   expect(cell(definitions[2].key)).toHaveTextContent('4.980 to 5.020 V');
-  expect(cell(definitions[3].key)).toHaveTextContent('± 0.02 V');
+  expect(cell(definitions[3].key)).toHaveTextContent('±0.02 V');
   expect(cell(definitions[0].key)).not.toHaveTextContent('Meter A');
   expect(document.querySelector('.sidebar-column-headers')).toHaveTextContent('Meter A Limits');
   await waitFor(()=>expect(JSON.parse(localStorage.getItem('uncertalytics.uiPreferences.v1:907')).sidebarColumns[definitions[0].key]).toBe(true));
@@ -2372,16 +2372,16 @@ test("cycles through point fit, full points and instrument fit while collapsing 
   await screen.findByTitle("Delete Session");
   const divider = screen.getByRole('separator', { name: 'Resize measurement point list' });
   fireEvent.doubleClick(divider);
-  expect(divider).toHaveAttribute('aria-valuetext', 'Auto-fit measurement points');
+  expect(divider).toHaveAttribute('aria-valuetext', 'Auto-fit test points');
   fireEvent.doubleClick(divider);
-  expect(divider).toHaveAttribute('aria-valuetext', 'Measurement points only');
+  expect(divider).toHaveAttribute('aria-valuetext', 'Test points only');
   expect(screen.getByRole('button', { name: /Session Info/i })).toHaveAttribute('aria-expanded', 'false');
   expect(screen.getByRole('button', { name: 'Risk & Mitigation Inputs' })).toHaveAttribute('aria-expanded', 'false');
   fireEvent.doubleClick(divider);
   expect(divider).toHaveAttribute('aria-valuetext', 'Auto-fit instrument tables');
   await waitFor(() => expect(JSON.parse(localStorage.getItem('uncertalytics.uiSizing.v1')).instrumentAutoFit).toBe(true));
   fireEvent.keyDown(divider, { key: 'Enter' });
-  expect(divider).toHaveAttribute('aria-valuetext', 'Auto-fit measurement points');
+  expect(divider).toHaveAttribute('aria-valuetext', 'Auto-fit test points');
   fireEvent.keyDown(divider, { key: 'Escape' });
   expect(divider).toHaveAttribute('aria-valuetext', 'Free-hand split view');
 });

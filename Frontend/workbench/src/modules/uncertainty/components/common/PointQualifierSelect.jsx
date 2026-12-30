@@ -164,7 +164,7 @@ export default function PointQualifierSelect({ choices = [], point, onChange, au
   };
   const cancelPending = () => { const id = `choice:${pending.choice.key}`; setPending(null); setError(""); requestAnimationFrame(() => focusNode(id)); };
   return <span className="point-qualifier-select" onMouseDown={event => event.stopPropagation()}>
-    <button ref={triggerRef} type="button" className="point-qualifier-trigger" aria-label="Choose measurement point qualifier" aria-haspopup="tree" aria-expanded={open}
+    <button ref={triggerRef} type="button" className="point-qualifier-trigger" aria-label="Choose test point qualifier" aria-haspopup="tree" aria-expanded={open}
       title={currentLabel || "Qualifier"} onClick={event => { event.stopPropagation(); if (open) close(true); else openMenu(); }}
       onKeyDown={event => {
         if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); event.stopPropagation(); openMenu(); }
@@ -216,7 +216,7 @@ export default function PointQualifierSelect({ choices = [], point, onChange, au
             {node.choice && node.choice === selected && <FontAwesomeIcon icon={faCheck} className="point-qualifier-check" aria-label="Selected qualifier" />}
           </button>)}
         </div>
-        {!rows.length && <p className="point-qualifier-empty">{choices.length ? "No matching qualifiers." : "No qualifier ranges match this measurement point. Check its value and unit."}</p>}
+        {!rows.length && <p className="point-qualifier-empty">{choices.length ? "No matching qualifiers." : "No qualifier ranges match this test point. Check its value and unit."}</p>}
         {error && <p role="alert" className="point-qualifier-error">{error}</p>}
       </>}
     </div>, document.body)}

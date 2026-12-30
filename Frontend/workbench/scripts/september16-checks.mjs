@@ -39,7 +39,7 @@ export async function checkSeptember16({ frame, page, check }) {
   }
   await frame.getByRole('button', { name: 'Columns', exact: true }).click();
   await settle();
-  const menu = frame.getByRole('dialog', { name: 'Visible measurement point columns' });
+  const menu = frame.getByRole('dialog', { name: 'Visible test point columns' });
   const layout = await menu.evaluate(node => {
     const selected = node.querySelector('.sidebar-column-order-list');
     const available = node.querySelector('.point-column-available .sidebar-filter-sections');

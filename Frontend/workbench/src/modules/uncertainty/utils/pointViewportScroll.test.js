@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { scrollPointViewport } from './pointViewportScroll';
 
-describe('measurement point horizontal wheel scrolling', () => {
+describe('test point horizontal wheel scrolling', () => {
   const setup = (overrides = {}) => {
     const viewport = { scrollWidth: 1400, clientWidth: 700, scrollHeight: 500, clientHeight: 500, scrollLeft: 0, ...overrides };
     const surface = { closest: () => viewport };

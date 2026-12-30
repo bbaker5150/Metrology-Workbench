@@ -15,7 +15,7 @@ export function buildRiskDistributionModel(riskResults, exploration = null) {
     };
   }
   const half = frame.halfSpan;
-  if (!(half > 0) || !finite(frame.center)) return { available: false, reason: "The measurement point needs a valid tolerance scale." };
+  if (!(half > 0) || !finite(frame.center)) return { available: false, reason: "The test point needs a valid tolerance scale." };
   const twoSided = d.mode === "two-sided";
   const reop = exploration?.reop ?? d.reop;
   const factor = exploration?.uncertaintyFactor ?? 1;

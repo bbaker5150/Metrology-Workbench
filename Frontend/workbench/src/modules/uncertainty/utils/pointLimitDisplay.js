@@ -1,3 +1,4 @@
+import { groupDigits } from "./digitGrouping";
 import { getUutResolutionComponent, getBudgetComponentsFromTolerance } from "../features/analysis/utils/budgetUtils";
 import { refreshTmdeInstancesFromMasters, reconcileTmdeInstances } from "./tmdeReconcile";
 import { resolvePointBudgetComponents } from "./resolvePointBudgetComponents";
@@ -71,10 +72,10 @@ export function pointDisplayResolution(point, session = {}, unit = point.testPoi
 export function formatPointLimit(value, resolution = 0) {
   if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) return "-";
   const number = Number(value);
-  if (!(resolution > 0)) return String(Number(number.toPrecision(15)));
+  if (!(resolution > 0)) return groupDigits(Number(number.toPrecision(15)));
   const [mantissa, exponent = "0"] = Number(resolution).toPrecision(12).replace(/\.?0+e/, "e").split(/e/i);
   const fraction = (mantissa.split(".")[1] || "").replace(/0+$/, "").length;
   const decimals = Math.max(0, Math.min(100, fraction - Number(exponent)));
   const formatted = number.toFixed(decimals);
-  return Number(formatted) === 0 ? (0).toFixed(decimals) : formatted;
+  return Number(formatted) === 0 ? (0).toFixed(decimals) : groupDigits(formatted);
 }

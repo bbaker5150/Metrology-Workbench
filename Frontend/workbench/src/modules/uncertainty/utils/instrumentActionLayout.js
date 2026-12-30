@@ -1,3 +1,5 @@
+import { followScroll } from "./scrollFollow";
+
 const actionPositions = new WeakMap();
 
 // Pointer movement only changes visibility; it must not remeasure every row.
@@ -22,7 +24,7 @@ export function updateInstrumentActionHover(layer, pointer = null) {
 // Use rendered row bounds so column changes, rowspans and zoom need no special
 // cases. Center within the visible part of a group when it is taller than the
 // viewport, keeping the action below the sticky header and above the scrollbar.
-export function syncInstrumentActions(container, table, layer, pointer = null) {
+export function syncInstrumentActions(container, table, layer, pointer = null, headerFollow = null) {
   if (!layer) return;
   const bounds = layer.getBoundingClientRect();
   const viewport = container.getBoundingClientRect();
@@ -34,6 +36,8 @@ export function syncInstrumentActions(container, table, layer, pointer = null) {
   const scrollRegion = container.closest('.instrument-table-scroll');
   const scrollBounds = scrollRegion?.getBoundingClientRect();
   const visibleTop = Math.max(viewport.top + container.clientTop * containerScale, headerBottom, scrollBounds?.top ?? -Infinity);
+  // Bands run underneath a header that moves by itself.
+  const paintTop = headerFollow ? viewport.top : visibleTop;
   const visibleBottom = Math.min(viewport.top + (container.clientTop + container.clientHeight) * containerScale, scrollBounds?.bottom ?? Infinity);
   const rows = [...table.querySelectorAll(':scope > tbody > tr[data-instrument-id]')];
   const groups = new Map(), positions = [];
@@ -90,14 +94,21 @@ export function syncInstrumentActions(container, table, layer, pointer = null) {
     band.appendChild(paintTable);
     return paint;
   };
+  let headerBand = null;
   const header = [...(table.tHead?.rows[0]?.cells || [])].at(-1);
   if (header) {
     const rect = header.getBoundingClientRect();
-    copySurface(surface('instrument-action-header', Math.max(viewport.top, rect.top), Math.min(visibleBottom, rect.bottom)), header);
+    // Like the header itself, its extension rests at the top of the table and
+    // travels with the page's scroll.
+    const travelled = headerFollow ? new DOMMatrix(getComputedStyle(table.tHead).transform).m42 * tableScale : 0;
+    const band = surface('instrument-action-header', ...(headerFollow
+      ? [rect.top - travelled, rect.bottom - travelled] : [Math.max(viewport.top, rect.top), Math.min(visibleBottom, rect.bottom)]));
+    copySurface(band, header);
+    headerBand = band;
   }
   table.querySelectorAll(':scope > tbody > tr:not([data-instrument-id])').forEach(row => {
     const rect = row.getBoundingClientRect();
-    copySurface(surface('instrument-action-area', Math.max(visibleTop, rect.top), Math.min(visibleBottom, rect.bottom)), row.cells[0]);
+    copySurface(surface('instrument-action-area', Math.max(paintTop, rect.top), Math.min(visibleBottom, rect.bottom)), row.cells[0]);
   });
   const key = node => JSON.stringify([node.dataset.instrumentId, node.dataset.measurementArea]);
   rows.forEach(row => {
@@ -111,7 +122,7 @@ export function syncInstrumentActions(container, table, layer, pointer = null) {
     // scrolling must not measure every specification between them.
     const top = Math.max(visibleTop, group[0]?.getBoundingClientRect().top ?? Infinity);
     const bottom = Math.min(visibleBottom, group.at(-1)?.getBoundingClientRect().bottom ?? -Infinity);
-    const band = surface('instrument-action-band', top, bottom);
+    const band = surface('instrument-action-band', Math.max(paintTop, group[0]?.getBoundingClientRect().top ?? Infinity), bottom);
     const cellSelected = group.some(row => row.dataset.rangeSelected === 'true' ||
       row.matches(':not([data-selection-key]):is(.selected-row, .selected-spec-row)'));
     if (band) {
@@ -142,6 +153,7 @@ export function syncInstrumentActions(container, table, layer, pointer = null) {
       top:(top - bounds.top) / scale, bottom:(bottom - bounds.top) / scale });
   }
   surfaces?.replaceChildren(...bands);
+  if (headerBand && headerFollow) followScroll(headerBand, { ...headerFollow, to: headerFollow.travel / scale });
   actionPositions.set(layer, positions);
   updateInstrumentActionHover(layer, pointer);
 }

@@ -1,10 +1,14 @@
+import { groupDigits } from "./digitGrouping";
 import { getUnitDisplayLabel } from "./uncertaintyMath";
 
 const escapeRegExp = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const formatRangeLabel = (range = {}, { preferBounds = false } = {}) => {
-  const contextual = label => range.contextLabel ? `${label} · ${range.contextLabel}` : label;
+  const contextual = text => {
+    const label = groupDigits(text);
+    return range.contextLabel ? `${label} · ${range.contextLabel}` : label;
+  };
   const explicitLabel =
     typeof range.range === "string" ? range.range.trim() : "";
   const hasBounds =

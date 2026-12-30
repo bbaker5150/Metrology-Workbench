@@ -38,9 +38,10 @@ it('pastes into the same instance list as add and preserves its position', () =>
   expect(item.instrument).toBe(original.instrument);
 });
 
-it('defaults a new range and its absolute tolerance terms to Unitless', () => {
+it('starts a new range in the unit of the first range and leaves its tolerance terms following it', () => {
   const {item,newRangeId}=addRangeToItem(fixture(),'range');
   const range=visible(item).find(row=>row.id===newRangeId);
-  expect(range).toMatchObject({unit:'',unitless:true});
+  expect(range).toMatchObject({unit:'V'});
+  expect(range.unitless).toBeUndefined();
   expect(getItemRangeTolerance(item,newRangeId).floor.unit).toBe('');
 });

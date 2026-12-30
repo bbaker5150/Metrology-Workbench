@@ -14,7 +14,7 @@ import {
 describe("getSpecRows compact spec line", () => {
   it("shows a single symmetric reading term", () => {
     const tol = { reading: { value: "2", high: "2", low: "-2", unit: "%" } };
-    expect(getSpecRows(tol)[0]).toBe("± 2% IV");
+    expect(getSpecRows(tol)[0]).toBe("±2% IV");
   });
 
   it("keeps BOTH %IV and %FS terms on one line", () => {

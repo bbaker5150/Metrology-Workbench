@@ -234,7 +234,7 @@ it.each([["degF", "°F"], ["degC", "°C"], ["Ohm", "Ω"], ["um", "µm"]])("forma
     const d = { ...createDynamicDefinition(kind, { value: 1, unit }), mode: 'standard', equation: 'x*2', pointVariable: 'x' };
     d.rows[0] = { ...d.rows[0], point: 1, values: { [d.columns[0].id]: { value: 2 } } };
     const resolved = resolveDynamicComponent(createDynamicComponent(d), d, { value: 1, unit });
-    expect(resolved.dynamicSummary).toBe(`± 2 ${label}`);
+    expect(resolved.dynamicSummary).toBe(`±2 ${label}`);
     expect(resolved.unit_native).toBe(unit);
   }
 });

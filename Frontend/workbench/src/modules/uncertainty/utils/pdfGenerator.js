@@ -745,7 +745,7 @@ export const generateOverviewReport = async (
     ["Document", session.document || "-"],
     ["Document Date", session.documentDate || "-"],
     ["Measurement Areas", report.functions.length],
-    ["Measurement Points", report.pointCount],
+    ["Test Points", report.pointCount],
   ];
 
   renderer.text(
@@ -791,7 +791,7 @@ export const generateOverviewReport = async (
 
   if (!reportColumns.length) {
     renderer.banner(
-      "No measurement-point columns are enabled in the current filter",
+      "No test point columns are enabled in the current filter",
       COLORS.headerFill,
     );
     renderer.finish();
@@ -799,7 +799,7 @@ export const generateOverviewReport = async (
   }
 
   if (!report.functions.length) {
-    renderer.banner("No measurement points", COLORS.areaFill);
+    renderer.banner("No test points", COLORS.areaFill);
     renderer.finish();
     return;
   }

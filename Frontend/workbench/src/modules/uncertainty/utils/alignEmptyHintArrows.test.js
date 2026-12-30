@@ -4,7 +4,7 @@ import { alignEmptyHintArrows } from './alignEmptyHintArrows';
 afterEach(() => document.body.replaceChildren());
 
 it.each([0.8, 1, 1.25])('reserves text space before the measured add-button arrow at zoom %s', scale => {
-  document.body.innerHTML = '<div class="measurement-group-container"><button class="function-point-add-button"></button><div class="measurement-point-empty-hint"><div class="empty-hint-label">Click + to add a measurement point</div><span>↑</span></div></div>';
+  document.body.innerHTML = '<div class="measurement-group-container"><button class="function-point-add-button"></button><div class="measurement-point-empty-hint"><div class="empty-hint-label">Click + to add a test point</div><span>↑</span></div></div>';
   const hint = document.querySelector('.measurement-point-empty-hint'), button = document.querySelector('button');
   let width = 400, center = 330;
   Object.defineProperty(hint, 'offsetWidth', { get: () => width });

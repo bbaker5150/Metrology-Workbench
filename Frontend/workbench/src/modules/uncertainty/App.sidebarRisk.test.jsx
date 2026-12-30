@@ -207,7 +207,7 @@ describe("measurement-point value editing", () => {
     const qualifier = { value:1000,min:1000,max:1000,unit:'Hz',isSingleValue:true };
     const { container } = render(<SidebarPointItem point={{id:'shunt',testPointInfo:{qualifier,parameter:{value:10,unit:'A',qualifier}}}}
       isSelected visibleColumns={{qualifier:true}} onSelect={vi.fn()} onSave={saved}/>);
-    expect(screen.getByText('1000 Hz')).toBeInTheDocument();
+    expect(screen.getByText('1,000 Hz')).toBeInTheDocument();
     fireEvent.mouseDown(container.querySelector('.point-qualifier [data-point-editor-trigger]'),{button:0});
     const input = container.querySelector('input');
     expect(input.value).toBe('1000');
@@ -216,7 +216,7 @@ describe("measurement-point value editing", () => {
     const info = saved.mock.calls[0][0].testPointInfo;
     expect(info.qualifier).toMatchObject({value:'3000',min:'3000',max:'3000',unit:'Hz'});
     expect(info.parameter.qualifier).toEqual(info.qualifier);
-    expect(formatPointQualifier({value:'1000 Hz',unit:'Hz'})).toBe('1000 Hz');
+    expect(formatPointQualifier({value:'1,000 Hz',unit:'Hz'})).toBe('1,000 Hz');
     expect(formatPointQualifier({value:0,unit:'Hz'})).toBe('0 Hz');
     expect(formatPointQualifier({value:'',unit:'Hz'})).toBe('');
     const points = [{id:1,qualifier},{id:2,qualifier:{...qualifier,unit:'kHz'}}];
@@ -1601,8 +1601,8 @@ test("commits the edited value when tabbing through both unit controls and leavi
     visibleColumns={{ value: true }} onSave={onSave} onSelect={vi.fn()} />);
   fireEvent.click(container.querySelector('.point-value-number'));
   const input = screen.getByPlaceholderText("Value");
-  const base = screen.getByRole("button", { name: "Measurement point unit base unit", exact: true });
-  const prefix = screen.getByRole("button", { name: "Measurement point unit prefix", exact: true });
+  const base = screen.getByRole("button", { name: "Test point unit base unit", exact: true });
+  const prefix = screen.getByRole("button", { name: "Test point unit prefix", exact: true });
   fireEvent.change(input, { target: { value: "6" } });
   fireEvent.blur(input, { relatedTarget: base });
   fireEvent.blur(base, { relatedTarget: prefix });
@@ -1612,11 +1612,11 @@ test("commits the edited value when tabbing through both unit controls and leavi
 });
 
 
-test("measurement point units use the searchable instrument picker", () => {
+test("test point units use the searchable instrument picker", () => {
   const onSave = vi.fn();
   const { container } = render(<SidebarPointItem point={{id:"p",testPointInfo:{parameter:{value:5,unit:"V"}}}} visibleColumns={{value:true}} onSave={onSave} onSelect={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", {name:"Edit measurement point value",exact:true}));
-  fireEvent.click(screen.getByRole("button", {name:"Measurement point unit base unit",exact:true}));
+  fireEvent.click(screen.getByRole("button", {name:"Edit test point value",exact:true}));
+  fireEvent.click(screen.getByRole("button", {name:"Test point unit base unit",exact:true}));
   const search = document.querySelector(".inline-unit-search");
   expect(search).toBeInTheDocument();
   fireEvent.change(search,{target:{value:"ampere"}});
@@ -1637,7 +1637,7 @@ test("lets the user choose an overlapping range directly from the visible UUT li
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ uutTolerance: expect.objectContaining({ rangeId: "wide", rangeSelection: "explicit" }) }));
 });
 
-test("keeps prior measurement point widths for the returning SharePoint user and scopes later edits by account", () => {
+test("keeps prior test point widths for the returning SharePoint user and scopes later edits by account", () => {
   const key = "uncertalytics.uiSizing.v1";
   const legacy = { sidebarColumnWidths: { value: 72 } };
   localStorage.setItem(key, JSON.stringify(legacy));

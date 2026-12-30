@@ -77,7 +77,7 @@ it("keeps invalid syntax editable after clicking away and collapses after correc
   expect(screen.getByRole("button", { name: "Edit measurement equation" })).toBeInTheDocument();
 });
 
-it.each([[5, null], [6, "Does not match measurement point value"], [null, null]])("only shows a mismatch row for calculated value %s", (calculated, label) => {
+it.each([[5, null], [6, "Does not match test point value"], [null, null]])("only shows a mismatch row for calculated value %s", (calculated, label) => {
   render(<EquationHarness calculated={calculated} />);
   const table = document.querySelector(".measurement-inputs-table");
   if (label) expect(within(table).getByText(label)).toBeInTheDocument();
@@ -103,6 +103,6 @@ it.each(["", "5"])("retains source units for an unassigned point unit and value 
 
 it("distinguishes a unit mismatch when the numeric measurement value matches", () => {
   render(<EquationHarness inputUnit="A" />);
-  expect(screen.getByText("Does not match measurement point unit")).toBeInTheDocument();
-  expect(screen.queryByText("Does not match measurement point value")).toBeNull();
+  expect(screen.getByText("Does not match test point unit")).toBeInTheDocument();
+  expect(screen.queryByText("Does not match test point value")).toBeNull();
 });
