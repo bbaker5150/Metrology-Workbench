@@ -3171,7 +3171,7 @@ const ResizableInstrumentHeader = ({
     data-instrument-column={columnKey}
     onDoubleClick={event => { if (!event.target.closest(".instrument-column-insert-button")) columns.fitColumn(columnKey, event.currentTarget.closest("table")); }}
   >
-    <span className="instrument-resizable-header-content">{children}</span>
+    <span className="instrument-resizable-header-content" title={label}>{children}</span>
     {onInsertAfter && (
       <SymbolButton add
         type="button"

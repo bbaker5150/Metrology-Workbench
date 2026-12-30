@@ -1,3 +1,5 @@
+import { followScroll, releaseScroll, verticalScroller } from "./scrollFollow";
+
 // A tall auto-height table can put its native horizontal track below the page.
 // Mirror that track at the visible bottom without changing the table's height,
 // scroll owner, saved column widths, or sticky header.
@@ -21,6 +23,7 @@ export function createInstrumentFloatingScrollbar(container) {
   };
   bar.addEventListener('scroll', moveTable, { passive: true });
   const hide = () => {
+    releaseScroll(bar);
     if (document.activeElement === bar) bar.blur();
     bar.hidden = true;
   };
@@ -62,7 +65,14 @@ export function createInstrumentFloatingScrollbar(container) {
     const hostScale = hostRect.width / host.offsetWidth || 1;
     const height = 14;
     set(bar, 'left', `${(left - hostRect.left) / hostScale - host.clientLeft + host.scrollLeft}px`);
-    set(bar, 'top', `${(bottom - hostRect.top) / hostScale - host.clientTop + host.scrollTop - height}px`);
+    // Rest where the bar belongs before any scrolling, then travel with the
+    // page until it reaches the table's own track.
+    const position = (bottom - hostRect.top) / hostScale - host.clientTop + host.scrollTop - height;
+    const scroller = verticalScroller(parents);
+    const scrollerScale = scroller ? scroller.getBoundingClientRect().width / scroller.offsetWidth || 1 : 1;
+    const end = scroller ? scroller.scrollTop + (nativeTop - bottom) / scrollerScale : 0;
+    const follows = followScroll(bar, { scroller, start: 0, end, to: end * scrollerScale / hostScale });
+    set(bar, 'top', `${follows ? position - scroller.scrollTop * scrollerScale / hostScale : position}px`);
     set(bar, 'width', `${(right - left) / hostScale}px`);
     set(track, 'width', `${(right - left) / hostScale + container.scrollWidth - container.clientWidth}px`);
     bar.hidden = false;
@@ -72,6 +82,7 @@ export function createInstrumentFloatingScrollbar(container) {
     sync,
     destroy() {
       bar.removeEventListener('scroll', moveTable);
+      releaseScroll(bar);
       bar.remove();
     },
   };
