@@ -19,3 +19,7 @@ it('does not treat an empty input as zero', () => {
   const p = point('W'); p.variableNominals.I.value = '';
   expect(measurementPreview(p).value).toBeNull();
 });
+it('accepts a unitless coefficient beside inputs that have units', () => {
+  expect(measurementPreview(point('V', ['', 'V']))).toEqual({ value: 6, unitsMatch: true });
+  expect(measurementPreview(point('', ['', '']))).toEqual({ value: 6, unitsMatch: true });
+});

@@ -1,3 +1,4 @@
+import { isUutBudgetSource } from "./budgetInstrumentSource";
 import { matchingResolution, resolutionRange } from "./pointLimitDisplay";
 import { dynamicMeasurementValue } from "./dynamicBudgetComponents";
 import { getDerivedEquationPlan } from "./derivedEquationCache";
@@ -70,7 +71,7 @@ export function computePointTmdeLimits(point, session = {}) {
     }));
     const seen=new Set(sources.map(s=>JSON.stringify([String(s.sourceId),String(s.rangeId),s.variableType || ""])));
     for (const c of point.components || []) {
-      if (!c.tmdeBudgetSourceId) continue;
+      if (!c.tmdeBudgetSourceId || isUutBudgetSource(c)) continue;
       const master=(session.tmdes || []).find(t=>String(t.id)===String(c.tmdeBudgetSourceId)||String(t.sourceId)===String(c.tmdeBudgetSourceId));
       if (!master) throw Error("A linked TMDE is missing; reassign its budget source.");
       if (c.tmdeTransferSources) {

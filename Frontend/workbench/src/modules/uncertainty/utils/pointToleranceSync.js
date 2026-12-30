@@ -1,3 +1,4 @@
+import { isUutBudgetSource } from "./budgetInstrumentSource";
 import { recalculatePointUncertaintyFields } from "./riskCompute";
 import { getPointUutRanges, isManualPointTolerance, resolvePointRange, samePointRangeInputs } from "./pointUutRange";
 
@@ -21,6 +22,9 @@ export function syncPointTolerances(session, previous) {
       const old = uut.id == null ? undefined : previousUuts.get(String(uut.id));
       if (old !== uut && (!old || JSON.stringify(old) !== JSON.stringify(uut))) changed.set(String(uut.id), uut);
     }
+    // A removed UUT still needs its linked budget rows to be re-resolved.
+    const present = new Set((session.uuts || []).map(uut => String(uut.id)));
+    for (const id of previousUuts.keys()) if (!present.has(id)) changed.set(id, null);
   }
   const changedTmdeIds = new Set();
   if (!loading && session.tmdes !== previous.tmdes) {
@@ -68,13 +72,14 @@ export function syncPointTolerances(session, previous) {
   const refreshedPoints = (result.testPoints || []).map(point => {
     const components = point.components || [];
     const uutId = point.activeUutId || point.associatedUutIds?.[0];
+    const uutLinked = components.some(c => isUutBudgetSource(c) && changed.has(String(c.tmdeBudgetSourceId)));
     const resolutionLinked = components.some(c => c.uutResolutionBudgetSource) ||
       point.uutTolerance?.includeResolutionInBudget || point.uutTolerance?.tolerances?.includeResolutionInBudget;
     const sources = [...components, ...(point.tmdeTolerances || [])];
     const tmdeChanged = sources.some(source => [source.tmdeBudgetSourceId, source.sourceTmdeId, source.typeBSourceTmdeId,
       source.sourceId, source.id, source.sourceInstrument?.id, source.instrument?.id]
       .some(id => id != null && changedTmdeIds.has(String(id))));
-    if (!(changed.has(String(uutId)) && resolutionLinked) && !tmdeChanged) return point;
+    if (!(changed.has(String(uutId)) && resolutionLinked) && !uutLinked && !tmdeChanged) return point;
     recalculated = true;
     return recalculatePointUncertaintyFields({ ...point, calculatedBudgetComponents: [], calculatedBudgetGroups: [],
       is_detailed_uncertainty_calculated: false, mcSummary: null, risk8MonteCarloResult: null }, result);

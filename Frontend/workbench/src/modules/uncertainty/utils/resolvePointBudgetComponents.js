@@ -2,6 +2,7 @@ import { resolveRepeatabilityComponent } from "./repeatabilityComponent";
 import { inputSymbol } from "./budgetScope";
 import { resolveDynamicComponents } from "./dynamicBudgetComponents";
 import { budgetUnitMismatch, unresolvedComponent } from "./incompleteBudget";
+import { findBudgetSourceInstrument, isUutBudgetSource } from "./budgetInstrumentSource";
 import { unitSystem } from "./uncertaintyMath";
 import { getInstrumentRangeRows } from "./instrumentFunctionSelection";
 import { getBudgetComponentsFromTolerance, getUutResolutionComponent, refreshLinkedTypeBComponents } from "../features/analysis/utils/budgetUtils";
@@ -83,13 +84,10 @@ export function resolvePointBudgetComponents(point, sessionData, instruments = [
         if (!component?.tmdeBudgetSourceId) return component?.isInlineManual && !component.inlineDraft
           ? normalizeInlineManualComponent({ component, draft: getInlineManualDraft(component), referencePoint: getReferencePoint(component) })
           : component;
-        const sourceId = component.tmdeBudgetSourceId;
-        const master = (sessionData.tmdes || []).find(
-          (tmde) =>
-            String(tmde.id) === String(sourceId) ||
-            String(tmde.sourceId) === String(sourceId),
-        );
-        if (!master) return unresolvedComponent(component, "The linked TMDE instrument is missing. Select an error source.");
+        const master = findBudgetSourceInstrument(component, sessionData);
+        if (!master) return unresolvedComponent(component, isUutBudgetSource(component)
+          ? "The linked UUT is missing. Select an error source."
+          : "The linked TMDE instrument is missing. Select an error source.");
         const ranges = getInstrumentRangeRows(master, {
           flattenTolerances: true,
           rangeIds: component.tmdeBudgetRangeId ? [component.tmdeBudgetRangeId] : null,

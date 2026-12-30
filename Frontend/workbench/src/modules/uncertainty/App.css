@@ -22777,3 +22777,7 @@ button.uncertainty-symbol-button:is(:hover, :focus-visible):not(:disabled) {
 .uncertainty-module .measurement-group-container .point-grid-item::before {
   background: color-mix(in srgb, #94a3b8 36%, transparent);
 }
+
+/* Additional uncertainty on a UUT: that table has no Distribution column, so
+   the control sits beneath the tolerance it applies to. */
+.uncertainty-module .instrument-uncertainty-distribution { margin-top: 2px; font-size: 0.9em; }

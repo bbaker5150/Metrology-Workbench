@@ -216,7 +216,7 @@ describe("measurement-point value editing", () => {
     const info = saved.mock.calls[0][0].testPointInfo;
     expect(info.qualifier).toMatchObject({value:'3000',min:'3000',max:'3000',unit:'Hz'});
     expect(info.parameter.qualifier).toEqual(info.qualifier);
-    expect(formatPointQualifier({value:'1,000 Hz',unit:'Hz'})).toBe('1000 Hz');
+    expect(formatPointQualifier({value:'1,000 Hz',unit:'Hz'})).toBe('1,000 Hz');
     expect(formatPointQualifier({value:0,unit:'Hz'})).toBe('0 Hz');
     expect(formatPointQualifier({value:'',unit:'Hz'})).toBe('');
     const points = [{id:1,qualifier},{id:2,qualifier:{...qualifier,unit:'kHz'}}];

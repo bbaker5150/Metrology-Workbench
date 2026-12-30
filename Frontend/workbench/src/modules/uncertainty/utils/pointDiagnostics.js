@@ -1,3 +1,4 @@
+import { isUutBudgetSource } from "./budgetInstrumentSource";
 import { groupDigits } from "./digitGrouping";
 import { toleranceUnitMismatch, budgetUnitMismatch } from "./incompleteBudget";
 import { getPointRequirementOverrides, sessionForPoint } from "./pointRequirements";
@@ -67,6 +68,8 @@ export function getBudgetRangeWarnings({
       }
       continue;
     }
+    // A UUT uncertainty applies to the instrument, not to one of its ranges.
+    if (isUutBudgetSource(component)) continue;
     const key =
       measurementType === "derived"
         ? String(component.variableType || "")

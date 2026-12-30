@@ -34,8 +34,8 @@ export default function BiasValueEditor({ value, unit, onChange, label = "Bias",
     if (text !== String(spec.value ?? "") || (commitOnEdit && edited.current)) onChange({ ...spec, value: text, unit: spec.unit || unit });
     edited.current = false;
   };
-  return <span className="bias-value-editor">
-    <GrowingNumericInput autoFocus={autoFocus} onFocus={event => autoFocus && event.target.select()} aria-label={label} className="bias-value-input" type="text" inputMode="decimal" placeholder="0"
+  return <span className="bias-value-editor" title="">
+    <GrowingNumericInput autoFocus={autoFocus} onFocus={event => autoFocus && event.target.select()} aria-label={label} title={`${label}: signed offset, positive or negative`} className="bias-value-input" type="text" inputMode="decimal" placeholder="0"
       value={draft} onChange={event => { edited.current = true; event.target.setCustomValidity(""); setDraft(event.target.value); }} onBlur={commit}
       onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} />
     <InlineMenuSelect ariaLabel={`${label} units`} title={spec.kind === "percent" ? "Percent of the final UUT tolerance: half-span for two-sided limits, nominal-to-limit distance for known single-sided limits (Excel MUA basis)" : "Signed bias in native units"} value={spec.kind || "absolute"} width="auto" showOptionMeta={false}
@@ -49,7 +49,7 @@ export default function BiasValueEditor({ value, unit, onChange, label = "Bias",
         const prefixed = unitSystem.units[candidate]?.prefixBase === baseUnit ? candidate : `${selectedPrefix}(${baseUnit})`;
         onChange({ ...spec, kind: "absolute", unit: prefixed === "Units" ? "" : prefixed });
       }} />}
-    {allowCorrection && <label className="bias-correction"><input type="checkbox" checked={!!spec.corrected}
+    {allowCorrection && <label className="bias-correction" title="The reported value has already had this bias removed"><input type="checkbox" checked={!!spec.corrected}
       onChange={event => onChange({ ...spec, corrected: event.target.checked })} />Already corrected</label>}
   </span>;
 }

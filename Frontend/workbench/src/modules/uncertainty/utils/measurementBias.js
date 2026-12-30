@@ -1,3 +1,4 @@
+import { isUutBudgetSource } from "./budgetInstrumentSource";
 import { inputSymbol } from "./budgetScope";
 /**
  * Native-unit bias ownership and propagation (app layer, not workbook VBA).
@@ -105,6 +106,8 @@ export function getPointBiasSources(point = {}, session = {}) {
   };
   for (const component of resolvePointBudgetComponents(point, session)) {
     if (component.uutResolutionBudgetSource || component.isResolution || component.tmdeBudgetComponentKind === "Resolution") continue;
+    // UUT bias is resolved separately; its additional uncertainties carry none.
+    if (isUutBudgetSource(component)) continue;
     const master = (session.tmdes || []).find(item => same(item.id, component.tmdeBudgetSourceId) || same(item.sourceId, component.tmdeBudgetSourceId));
     const range = master && selectedRange(master, component.tmdeBudgetRangeId, component.tmdeBudgetFunctionId);
     const key = component.tmdeBudgetSourceId
