@@ -42,9 +42,14 @@ const checksum = (text) => {
   return ((crc ^ 0xffffffff) >>> 0).toString(16).padStart(8, "0");
 };
 
+const JSON_STRING = /"(?:[^"\\]|\\.)*"/g;
+const LINK_TEXT = /[@#]|\/\/|www\.|\b(?:mailto|tel|sms|javascript|data|blob|ms-word|ms-excel|ms-powerpoint):/i;
+
 // Firepit swaps ':', '.' and '@' for '#' inside web and email addresses. This
-// second checksum ignores only that swap, so any other change is still caught.
-const linkNeutralChecksum = (text) => checksum(text.replace(/[:.@]/g, "#"));
+// second checksum ignores that swap only in strings that hold such text. A
+// number or an ordinary string that was changed still fails.
+const linkNeutralChecksum = (text) => checksum(text.replace(JSON_STRING, (string) =>
+  LINK_TEXT.test(string) ? string.replace(/[:.@]/g, "#") : string));
 
 const isObject = (value) => value !== null && typeof value === "object";
 
@@ -103,16 +108,25 @@ const unpackSession = ({ shared, session }) => {
 };
 
 // Standard JSON escapes keep the text printable. PDF readers collapse repeated
-// spaces, so the second space of a run is escaped as well.
+// spaces, so the second space of a run is escaped as well. Firepit reads a web
+// address up to the next space, so each string is followed by one. Otherwise its
+// punctuation change would run on into the next fields.
 const toPrintableJson = (value) =>
   JSON.stringify(value)
     .replace(/[^\x20-\x7e]/g, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`)
-    .replace(/ (?= )/g, "\\u0020");
+    .replace(/ (?= )/g, "\\u0020")
+    .replace(/(\\[nrt]) /g, "$1\\u0020")
+    .replace(JSON_STRING, "$& ")
+    .trimEnd();
 
 const splitLines = (text) => {
   const lines = [];
   for (let start = 0; start < text.length; ) {
     let end = Math.min(text.length, start + LINE_CHARS);
+    // A new line in the notes starts a new printed line, which also ends any
+    // web address before it.
+    const lineBreak = /\\[nrt]/.exec(text.slice(start, end));
+    if (lineBreak) end = start + lineBreak.index + 2;
     // A space at the edge of a printed line would be lost.
     while (end < text.length && (text[end] === " " || text[end - 1] === " ")) end -= 1;
     lines.push(text.slice(start, end));
