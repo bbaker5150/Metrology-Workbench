@@ -1,6 +1,6 @@
 import { TUTORIAL_CHAPTERS, TUTORIAL_STEPS, buildExample, stepIndexOf } from "./tutorialSteps";
 import { apply, check, examplePoint, findString, findStringSet, isTutorialName, pointsOf, rangesOf, repeatabilityOf, setPoints, tutorialName } from "./tutorialExample";
-import { joinRects, placeCard } from "./tutorialLayout";
+import { hintCentre, joinRects, placeCard } from "./tutorialLayout";
 
 const empty = () => ({ id: 1, name: "Tutorial Session", uuts: [], tmdes: [], testPoints: [], uncReq: {} });
 const built = until => buildExample(empty(), until ? stepIndexOf(until) : TUTORIAL_STEPS.length);
@@ -133,6 +133,14 @@ test("the card sits beside the highlight and stays put while it is clear", () =>
   expect(placeCard([{ ...cell, bottom: 500 }], card, viewport, first)).toEqual(first);
   expect(placeCard([{ ...cell, right: 1000 }], card, viewport, first)).not.toEqual(first);
   expect(joinRects([cell, { ...cell, top: 401, bottom: 500 }])).toHaveLength(1);
+});
+
+test("the scroll hint is never behind the card", () => {
+  const viewport = { width: 1280, height: 720 }, card = { width: 400, height: 400 };
+  expect(hintCentre("down", { left: 820, top: 300 }, card, viewport)).toBe(640);
+  expect(hintCentre("up", { left: 560, top: 300 }, card, viewport)).toBe(640);
+  expect(hintCentre("down", { left: 560, top: 300 }, card, viewport)).toBe(1120 - 840);
+  expect(hintCentre("down", { left: 200, top: 300 }, card, viewport)).toBe(640 + 300);
 });
 
 test("the card leaves the highlighted table readable when there is room beside it", () => {

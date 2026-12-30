@@ -10,7 +10,7 @@ import TutorialSpotlight from "./TutorialSpotlight";
 import { useMoves } from "./tutorialMotion";
 import { TUTORIAL_CHAPTERS, TUTORIAL_STEPS, buildExample, lengthAreaKey, nextToExpand, stepIndexOf } from "./tutorialSteps";
 import { examplePoint, findString, isBlankSession, isTutorialName, tutorialName } from "./tutorialExample";
-import { clampCard, findHidden, joinRects, placeCard, resolveTargets, reveal, shownElements, surroundingsOf } from "./tutorialLayout";
+import { clampCard, findHidden, hintCentre, joinRects, placeCard, resolveTargets, reveal, shownElements, surroundingsOf } from "./tutorialLayout";
 
 const PROGRESS_KEY = "uncertalytics.tutorial.v1";
 const HELP_BUTTON = '[data-tour="help-walkthrough"]';
@@ -267,7 +267,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
       const isNew = !scrolledTo.current || !document.contains(scrolledTo.current) || !first.rect;
       scrolledTo.current = first.element;
       if (isNew && now.step.panel) reveal(document.querySelector(now.step.panel), "start");
-      else if (isNew) reveal(first.element);
+      else if (isNew) reveal(first.element, undefined, targets.map(target => target.element).filter(Boolean));
     }
     const rects = joinRects(targets.map(target => target.rect).filter(Boolean));
     const editors = now.onStep ? resolveTargets(OPEN_EDITORS).map(target => target.rect).filter(Boolean) : [];
@@ -393,7 +393,8 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   return createPortal(
     <LazyMotion features={domAnimation} strict><MotionConfig reducedMotion="user"><div ref={layerRef} popover="manual" className="tutorial-layer">
       <TutorialSpotlight {...{ rects, editors, viewport, isGliding }} isComplete={isUnlocked} arrival={`${screen} ${index} ${isUnlocked}`} />
-      {away && onStep && <button type="button" className={`tutorial-scroll-cue is-${away}`} onClick={() => reveal(hiddenTarget.current)}>
+      {away && onStep && <button type="button" className={`tutorial-scroll-cue is-${away}`}
+        style={/up|down/.test(away) ? { left: hintCentre(away, position, size, viewport) } : undefined} onClick={() => reveal(hiddenTarget.current)}>
         <FontAwesomeIcon icon={CUES[away]} /> Scroll {away} to {rects.length ? "see the rest" : "the highlighted area"}
       </button>}
       <m.section ref={cardRef} className="tutorial-card" role="dialog" tabIndex={-1} aria-modal="false" aria-label="Uncertalytics walkthrough"

@@ -51,6 +51,15 @@ export const joinRects = rects => rects.reduce((joined, rect) => {
 const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
   * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
+// The scroll hint sits in the middle of an edge, or beside a card in the way.
+export const hintCentre = (away, position, card, viewport) => {
+  const middle = viewport.width / 2, end = position.left + card.width;
+  const isClear = position.left > middle + 140 || end < middle - 140
+    || (away === "down" ? position.top + card.height < viewport.height - 60 : position.top > 60);
+  if (isClear) return middle;
+  return position.left > viewport.width - end ? position.left / 2 : (end + viewport.width) / 2;
+};
+
 export const clampCard = (position, card, viewport) => ({
   left: Math.max(EDGE, Math.min(position.left, viewport.width - card.width - EDGE)),
   top: Math.max(EDGE, Math.min(position.top, viewport.height - card.height - EDGE)),
@@ -90,10 +99,17 @@ const shift = (start, end, from, to, align) => {
   if (start >= from - 1 && end <= to + 1) return 0;
   return end - start > (to - from) * 0.6 ? start - from - MARGIN : (start + end - from - to) / 2;
 };
-// The app's own panes to scroll, and by how much, to bring `element` into view.
-// scrollIntoView would also move the SharePoint page that frames the app.
-const scrollPlan = (element, align) => {
-  let { left, top, right, bottom } = element.getBoundingClientRect();
+const paneOf = element => {
+  let node = element.parentElement;
+  while (node && !/(auto|scroll)/.test(getComputedStyle(node).overflowY)) node = node.parentElement;
+  return node;
+};
+// The app's own panes to scroll, and by how much, to bring `element` into view
+// together with the `others` in its pane. scrollIntoView would also move the
+// SharePoint page that frames the app.
+const scrollPlan = (element, align, others = []) => {
+  const pane = others.length ? paneOf(element) : null;
+  let { left, top, right, bottom } = boundsOf([element, ...others.filter(other => paneOf(other) === pane)].map(node => node.getBoundingClientRect()));
   const plan = [];
   for (let node = element.parentElement; node; node = node.parentElement) {
     const style = getComputedStyle(node), isPage = node === document.scrollingElement;
@@ -109,9 +125,9 @@ const scrollPlan = (element, align) => {
   }
   return plan;
 };
-export const reveal = (element, align) => {
+export const reveal = (element, align, others) => {
   const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-  if (element) scrollPlan(element, align).forEach(({ node, x, y }) => node.scrollBy({ left: x, top: y, behavior }));
+  if (element) scrollPlan(element, align, others).forEach(({ node, x, y }) => node.scrollBy({ left: x, top: y, behavior }));
 };
 
 // The first target that is mostly out of view, though small enough to be seen
