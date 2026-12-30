@@ -1,0 +1,73 @@
+# Checks the other home of Uncertalytics: the module inside Metrology Workbench.
+#
+# It shares its source with the single-file app but has its own entry point and
+# stores data through Django instead of SharePoint, so a change can pass the
+# single-file workflow and still break this one. Unit tests for the shared
+# frontend run in uncertainty-singlefile.yml and are not repeated here.
+#
+# Nothing is published. The Windows installer needs PyInstaller, lab drivers and
+# the LFS emblem, and is still built on a workstation (`npm run electron:build`).
+
+name: Workbench build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Frontend/workbench/**'
+      - 'Backend/ac_shunt/**'
+      - '.github/actions/setup-workbench/**'
+      - '.github/workflows/workbench.yml'
+  pull_request:
+    paths:
+      - 'Frontend/workbench/**'
+      - 'Backend/ac_shunt/**'
+      - '.github/actions/setup-workbench/**'
+      - '.github/workflows/workbench.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Frontend/workbench
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: false
+      - uses: ./.github/actions/setup-workbench
+      - name: Build the Workbench
+        run: npm run build
+      - name: Build the multi-file standalone app
+        run: npm run build:standalone
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Backend/ac_shunt
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: Backend/ac_shunt/requirements.txt
+      - name: Install
+        run: |
+          # pyodbc loads this at import time even when SQL Server is unused.
+          sudo apt-get update -q && sudo apt-get install -y -q unixodbc
+          pip install -r requirements.txt -e api/NPSL_Tools
+      - name: Test Uncertalytics storage and AC Shunt import
+        # No SQL Server credentials here, so settings.py falls back to SQLite.
+        run: python manage.py test uncertainty

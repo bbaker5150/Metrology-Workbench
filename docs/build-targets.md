@@ -43,11 +43,17 @@ smoke checks. Playwright is already a development dependency; install its Chromi
 browser as needed with `npx playwright install chromium`.
 
 The [single-file workflow](../.github/workflows/uncertainty-singlefile.yml) runs on
-qualifying frontend/workflow pushes to `main` and manual dispatch. It installs the
-lockfile, audits dependencies, runs tests, builds the single file, exercises the
-embedded app, and publishes the HTML with a SHA-256 file. It does not deploy to
-SharePoint. Confirm the exact commit's successful workflow and artifact before
-calling that release verified.
+pull requests and on qualifying frontend/workflow pushes to `main`. It audits
+dependencies, runs the tests, builds the single file and exercises the embedded app
+as parallel jobs. On `main`, and only when every job passes, it publishes the HTML
+with a SHA-256 file. It does not deploy to SharePoint. Confirm the exact commit's
+successful workflow and artifact before calling that release verified.
+
+The [Workbench workflow](../.github/workflows/workbench.yml) builds the Workbench and
+multi-file standalone targets and runs the Django `uncertainty` tests. It publishes
+nothing; the Windows installer is still built on a workstation. A
+[weekly audit](../.github/workflows/dependency-audit.yml) reports new dependency
+advisories before they block a release.
 
 Deployment uses `scripts/deploy-uncertainty.ps1` from an authorized workstation.
 See [SharePoint hosting and storage](uncertainty-sharepoint-standalone.md) and
