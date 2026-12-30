@@ -14,9 +14,9 @@ function App() {
   const manager = useSessionManager();
   return <InstrumentLibraryModal isOpen instruments={manager.instruments} onClose={() => {}} onSaveToLibrary={manager.saveInstrument} />;
 }
-const expand = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Select instrument Meter' }));
-  fireEvent.click(screen.getByRole('button', { name: 'View or Edit Instrument Specifications Meter' }));
+const select = async () => {
+  await screen.findByText('Meter', { selector: '.inline-desc-combined' });
+  fireEvent.mouseDown(document.querySelector('tr[data-instrument-id="meter"] .cell-description'));
 };
 const persist = async (_url, record) => { stored = copy(record); return { data: copy(stored) }; };
 beforeEach(() => {
@@ -29,7 +29,7 @@ beforeEach(() => {
 it('restores the latest unblurred qualifier edit after an interrupted save and a fresh app load', async () => {
   // The first write is in flight; the later edit has not reached the server.
   axios.post.mockImplementation(() => new Promise(() => {}));
-  const first = render(<App />); await expand();
+  const first = render(<App />); await select();
   fireEvent.click(screen.getByRole('button', { name: 'Frequency', exact: true }));
   const input = screen.getByLabelText('Qualifier 1 column name');
   fireEvent.change(input, { target: { value: 'Operating' } });
@@ -40,14 +40,14 @@ it('restores the latest unblurred qualifier edit after an interrupted save and a
   expect(stored.qualifierColumnNames).toEqual(['Frequency']);
 
   axios.post.mockImplementation(persist);
-  const second = render(<App />); await expand();
+  const second = render(<App />); await select();
   expect(await screen.findByRole('button', { name: 'Operating frequency', exact: true })).toBeInTheDocument();
   await waitFor(() => expect(stored.qualifierColumnNames).toEqual(['Operating frequency']));
   await waitFor(() => expect(readRecovery().libraryEdits.meter).toBeUndefined());
   second.unmount(); localStorage.clear();
 
   // With browser recovery gone, the name must come from persisted API data.
-  render(<App />); await expand();
+  render(<App />); await select();
   expect(screen.getByRole('button', { name: 'Operating frequency', exact: true })).toBeInTheDocument();
 });
 

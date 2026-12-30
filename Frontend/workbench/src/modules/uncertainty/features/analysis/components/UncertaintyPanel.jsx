@@ -82,6 +82,7 @@ import {
   faClock,
   faLinkSlash,
   faChevronDown,
+  faChevronUp,
   faChevronRight,
   faCopy,
   faPaste,
@@ -92,6 +93,7 @@ import {
   faArrowDown,
 } from "@fortawesome/free-solid-svg-icons";
 import ContextMenu from "../../../components/common/ContextMenu";
+import useProgressiveRows from "../../../hooks/useProgressiveRows";
 import useInstrumentTableLayout from "../../../hooks/useInstrumentTableLayout";
 import usePointerResize from "../../../hooks/usePointerResize";
 
@@ -6427,7 +6429,14 @@ export const resolveUutRangeHelper = (
 // changing a point's budget assignments. Reuse the budget's menu and formatter;
 // only format the complete list while open (large readers have hundreds of rows).
 const instrumentRangeMenuKey = (range, index) => `${range.functionId || range.functionName || ""}:${range.rangeId ?? range.id ?? index}`;
-const InstrumentRangeMenu = React.memo(function InstrumentRangeMenu({ item, functionKey, referencePoint, savedTolerance, qualifierNames, contextKey, closeOnAncestorScroll }) {
+const LIBRARY_RANGE_LIMIT = 3;
+const LibraryRangeToggle = ({ name, expanded, hiddenCount, onToggle }) => <button type="button" className="library-range-toggle"
+  aria-expanded={expanded} aria-label={`${expanded ? "Show fewer" : "Show all"} ranges for ${name}`}
+  onClick={event => { event.stopPropagation(); onToggle(); }}>
+  <FontAwesomeIcon icon={expanded ? faChevronUp : faChevronDown} size="xs" />
+  {expanded ? "Show fewer" : `${hiddenCount} more range${hiddenCount === 1 ? "" : "s"}`}
+</button>;
+const InstrumentRangeMenu = React.memo(function InstrumentRangeMenu({ item, functionKey, referencePoint, savedTolerance, qualifierNames, contextKey }) {
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState(null);
   const { ranges, activeIndex } = useMemo(() => resolveUutRangeHelper(item, null, savedTolerance, referencePoint, functionKey),
@@ -6445,7 +6454,7 @@ const InstrumentRangeMenu = React.memo(function InstrumentRangeMenu({ item, func
   if (!ranges.length) return <span className="budget-range-selector instrument-range-menu">Range: Not Set</span>;
   return <InlineMenuSelect className="budget-range-selector instrument-range-menu"
     ariaLabel={`Ranges and specifications for ${formatInstrumentIdentity(item, "Untitled instrument")}`}
-    width="max-content" menuWidth={440} showOptionMeta={false} blurOnPointerClose closeOnAncestorScroll={closeOnAncestorScroll}
+    width="max-content" menuWidth={440} showOptionMeta={false} blurOnPointerClose
     value={instrumentRangeMenuKey(ranges[index], index)} options={options}
     getDisplayLabel={option => <RangeSummaryLabel value={option?.label} />}
     onOpenChange={setOpen} onChange={key => setSelection({ contextKey, key })} />;
@@ -7318,11 +7327,12 @@ const SummaryDashboard = ({
   libraryEmptyMessage,
   libraryToolbar,
   onReviewSubmission,
-  libraryRenderSpecifications,
   libraryVisibleIds,
   libraryExpandedIds = [],
   libraryActiveId = null,
+  libraryQueryKey,
   onLibraryExpand,
+  onLibraryToggleRanges,
   onLibraryDragStart,
   viewMode,
   contextId,
@@ -7400,17 +7410,15 @@ const SummaryDashboard = ({
     allowSessionDemotion={!libraryMode} onSync={libraryReviewMode ? undefined : () => handleSyncItem("tmde", item)}
     onDemote={libraryReviewMode ? undefined : () => handleDemoteItem("tmde", item)} />;
   const renderLibraryNotesCell = (item, rowSpan = 1) => libraryMode ? <td className="cell-library-notes" data-instrument-column="notes" rowSpan={rowSpan}>{libraryRenderNotes?.(item.id)}</td> : null;
-  const libraryColumnItems = libraryMode ? sessionData.tmdes.filter(item => libraryExpandedIds.includes(item.id))
-    .sort((a, b) => (libraryVisibleIds || libraryExpandedIds).indexOf(a.id) - (libraryVisibleIds || libraryExpandedIds).indexOf(b.id)) : sessionData.tmdes;
-  const libraryHeaderItem = libraryMode ? libraryColumnItems.find(item => item.id === (libraryActiveId ?? currentTmdeSelection?.at(-1)))
-    || libraryColumnItems.find(item => item.id === libraryExpandedIds.at(-1)) : null;
-  const customColumnsFor = (kind) => {
-    const columns = sessionData.instrumentCustomColumns?.[kind] || [];
-    if (!libraryMode || kind !== "tmde") return columns;
-    return [...new Map(libraryColumnItems.flatMap(item => item.instrument?.customColumns || []).map(column => [column.key, column])).values()];
-  };
-  const libraryColumnOwner = key => libraryHeaderItem?.instrument?.customColumns?.some(column => column.key === key)
-    ? libraryHeaderItem : libraryColumnItems.find(item => item.instrument?.customColumns?.some(column => column.key === key));
+  const libraryColumnItems = useMemo(() => {
+    if (!libraryMode || !libraryVisibleIds) return sessionData.tmdes;
+    const byId = new Map(sessionData.tmdes.map(item => [item.id, item]));
+    return libraryVisibleIds.map(id => byId.get(id)).filter(Boolean);
+  }, [libraryMode, libraryVisibleIds, sessionData.tmdes]);
+  const libraryHeaderItem = libraryMode ? libraryColumnItems.find(item => item.id === (libraryActiveId ?? currentTmdeSelection?.at(-1))) : null;
+  // Custom columns belong to a session. The library keeps any that an
+  // instrument was saved with, but its own table has a Notes column instead.
+  const customColumnsFor = (kind) => libraryMode ? [] : sessionData.instrumentCustomColumns?.[kind] || [];
   const saveLibraryColumns = (item, changes) => {
     if (item) persistInlineItem("tmde", { ...item, instrument: { ...item.instrument, ...changes } });
   };
@@ -7449,11 +7457,6 @@ const SummaryDashboard = ({
   );
   const requestCustomColumn = (kind, insertAfter = "resolution") => {
     const key = `field-${uuidv4().slice(0, 8)}`;
-    if (libraryMode && kind === "tmde") {
-      if (!libraryHeaderItem) return;
-      saveLibraryColumns(libraryHeaderItem, { customColumns: [...(libraryHeaderItem.instrument.customColumns || []), { key, label: "Name", insertAfter }] });
-      setEditingCustomColumnKey(key); return;
-    }
     const current = sessionData.instrumentCustomColumns || {};
     onSessionSave?.({
       ...sessionData,
@@ -7461,18 +7464,13 @@ const SummaryDashboard = ({
         ...current,
         [kind]: [
           ...(current[kind] || []),
-          { key, label: "Name", insertAfter, ...(libraryMode ? { libraryInstrumentIds: libraryExpandedIds } : {}) },
+          { key, label: "Name", insertAfter },
         ],
       },
     });
     setEditingCustomColumnKey(key);
   };
   const updateCustomColumnLabel = (kind, key, label) => {
-    if (libraryMode && kind === "tmde") {
-      const item = libraryColumnOwner(key);
-      saveLibraryColumns(item, { customColumns: item?.instrument.customColumns.map(column => column.key === key ? { ...column, label } : column) });
-      setEditingCustomColumnKey(null); return;
-    }
     const current = sessionData.instrumentCustomColumns || {};
     onSessionSave?.({
       ...sessionData,
@@ -7486,13 +7484,6 @@ const SummaryDashboard = ({
     setEditingCustomColumnKey(null);
   };
   const requestDeleteCustomColumn = (kind, column) => {
-    if (libraryMode && kind === "tmde") {
-      const item = libraryColumnOwner(column.key);
-      if (!item) return;
-      const cleaned = removeInstrumentCustomColumn({ tmdes: [item] }, kind, column.key).tmdes[0];
-      persistInlineItem(kind, { ...cleaned, instrument: { ...item.instrument, customColumns: item.instrument.customColumns.filter(entry => entry.key !== column.key) } });
-      setEditingCustomColumnKey(null); return;
-    }
     const nextSession = removeInstrumentCustomColumn(latestSessionDataRef.current, kind, column.key);
     latestSessionDataRef.current = nextSession;
     onSessionSave?.(nextSession);
@@ -8300,6 +8291,7 @@ const SummaryDashboard = ({
     if (!onSessionSave) return;
     const updated = removeParentRangeFromItem(item, rangeId);
     persistItem(kind, updated);
+    onLibraryExpand?.(item.id);
     const setIdx = kind === "uut" ? setLocalRangeIndices : setTmdeRangeIndices;
     setIdx((prev) => {
       const next = { ...prev };
@@ -8324,6 +8316,7 @@ const SummaryDashboard = ({
       activeRangeId,
     );
     persistItem(kind, updated);
+    if (newRangeId) onLibraryExpand?.(item.id);
     if (focusNew && newRangeId) {
       setExpandedRangeKeys(previous => new Set(previous).add(itemStateKey(kind, item.id)));
       setPendingRangeEditKey(`${itemStateKey(kind, item.id)}:${newRangeId}`);
@@ -8856,7 +8849,7 @@ const SummaryDashboard = ({
     // React portal events still capture through their source row. Editing a
     // floating unit equation must not replace the current row selection.
     if (event.target.closest(INLINE_EDITOR_PORTAL_SELECTOR)) return;
-    if (libraryMode && event.target.closest('.instrument-library-notes')) return;
+    if (libraryMode && event.target.closest('.instrument-library-notes, .library-range-toggle')) return;
     onInstrumentSelection();
     if (event.button !== undefined && event.button !== 0) return;
     if (libraryMode && event.target.closest('.inline-tolerance-editor, .inline-resolution-editor, .inline-range-editor.is-editing, .dynamic-budget-editor')) return;
@@ -8865,8 +8858,10 @@ const SummaryDashboard = ({
       // the batch when dragging a description. Specification cells use the
       // same row/span selection as the workspace tables, including qualifiers.
       if (event.ctrlKey || event.metaKey || event.shiftKey) handleTmdeClick(event, item.id, true);
-      else if (!selectedTmdeIds.includes(item.id)) {
-        setSelectedTmdeIds([item.id]);
+      else {
+        // A later Shift-click extends from here.
+        tmdeSelectionAnchorRef.current = item.id;
+        if (!selectedTmdeIds.includes(item.id)) setSelectedTmdeIds([item.id]);
       }
       setSelectedRangeIds({});
       setLastSelectionTarget("tmde");
@@ -8956,6 +8951,7 @@ const SummaryDashboard = ({
       totalRanges = 1,
       nextRange = null,
       stateId = item.id,
+      rangeToggle = null,
       renderCustomAfter = () => null,
     } = {},
   ) => {
@@ -8970,7 +8966,9 @@ const SummaryDashboard = ({
 
     const qualifierEnabled = (kind === "uut" ? uutTableColumns : tmdeTableColumns).qualifierEnabled;
     const splitQualifierCells = customColumnsFor(kind).some(column => column.insertAfter === "range" || column.insertAfter?.startsWith("qualifier"));
-    const span = libraryReviewMode && !rangeView.rows.length ? 1 : rangeView.rowSpan(range);
+    // A shortened range list can end inside a qualifier group.
+    const visibleSpan = rows => Math.min(rows, totalRanges - rangeIndex);
+    const span = visibleSpan(!rangeView.rows.length ? 1 : rangeView.rowSpan(range));
     const updateQualifier = (action, patch, depth = 1) => {
       const current = (latestSessionDataRef.current[kind === "uut" ? "uuts" : "tmdes"] || []).find(entry => sameId(entry.id, item.id)) || item;
       const exists = getInstrumentRangeRows(current).some(row => sameId(rangeIdOf(row), rangeKey));
@@ -9036,6 +9034,7 @@ const SummaryDashboard = ({
               />
             </RangeCell>
           </div>
+          {rangeIndex + span === totalRanges && rangeToggle}
         </td>}
         {renderCustomAfter("range")}
         {Array.from({ length: Number(qualifierEnabled) }, (_, index) => {
@@ -9044,7 +9043,7 @@ const SummaryDashboard = ({
           const columnKey = depth === 1 ? "qualifier" : `qualifier${depth}`;
           const custom = renderCustomAfter(columnKey);
           if (!qualifier) return splitQualifierCells ? <React.Fragment key={depth}><td data-qualifier-empty={depth} />{custom}</React.Fragment> : null;
-          const rowSpan = rangeView.rowSpan(range, depth);
+          const rowSpan = visibleSpan(rangeView.rowSpan(range, depth));
           if (!rowSpan) return <React.Fragment key={depth}>{custom}</React.Fragment>;
           const actionsSelected = rangeView.rows.slice(rangeIndex, rangeIndex + rowSpan)
             .some(row => (selectedRangeIds[itemStateKey(kind, item.id)] || []).some(id => sameId(id, rangeIdOf(row))));
@@ -9348,6 +9347,10 @@ const SummaryDashboard = ({
       libraryMode, libraryVisibleIds,
     ],
   );
+  const libraryRows = useProgressiveRows(groupedTmdeRows.length, {
+    enabled: libraryMode, resetKey: libraryQueryKey,
+    keepIndex: libraryMode ? groupedTmdeRows.findIndex(row => row.item?.id === libraryActiveId) : -1,
+  });
 
   // --- HANDLERS ---
 
@@ -10488,14 +10491,14 @@ const SummaryDashboard = ({
           <table
             onMouseDownCapture={event => { if (event.shiftKey || event.ctrlKey || event.metaKey) event.preventDefault(); }}
             data-selection-mode={lastSelectionTarget === "range" ? "range" : "instrument"}
-            className={`instrument-summary-table industry-table equipment-summary-table instrument-equipment-table${libraryMode && !libraryExpandedIds.length ? " instrument-library-names-only" : ""}`}
+            className="instrument-summary-table industry-table equipment-summary-table instrument-equipment-table"
             style={{
               tableLayout: "fixed",
               width: tmdeTableColumns.tableWidth,
               minWidth: `${tmdeTableColumns.minimumTableWidth}px`,
             }}
           >
-            {(!libraryMode || libraryExpandedIds.length > 0) && <><InstrumentTableColgroup
+            <InstrumentTableColgroup
               kind="tmde"
               customColumns={customColumnsFor("tmde")}
               columns={tmdeTableColumns}
@@ -10510,21 +10513,17 @@ const SummaryDashboard = ({
               customColumns={customColumnsFor("tmde")}
               columns={tmdeTableColumns}
               renderCustomColumnHeader={renderCustomColumnHeader}
-              onInsertAfter={tmdeNamesOnly || libraryReviewMode ? undefined : (columnKey) => requestCustomColumn("tmde", columnKey)}
-            /></>}
-            {libraryMode && !libraryExpandedIds.length && <>
-              <colgroup><col /><col style={{ "--instrument-live-column-width": "190px" }} /><col style={{ "--instrument-live-column-width": "80px" }} /></colgroup>
-              <thead><tr><th data-instrument-column="description">{libraryRenderColumnHeader?.("description", "Description") || "Description"}</th><th data-instrument-column="notes">Notes</th><th className="cell-sync" data-instrument-column="sync">{libraryRenderColumnHeader?.("sync", "Status") || "Status"}</th></tr></thead>
-            </>}
+              onInsertAfter={tmdeNamesOnly || libraryMode ? undefined : (columnKey) => requestCustomColumn("tmde", columnKey)}
+            />
             <tbody>
               {groupedTmdeRows.length === 0 ? (libraryMode ? (
                 <tr className="panel-empty-row">
-                  <td colSpan={!libraryExpandedIds.length ? 3 : tmdeTableColumns.keys.length}>
+                  <td colSpan={tmdeTableColumns.keys.length}>
                     <span>{libraryEmptyMessage || (libraryReviewMode ? "No instruments are awaiting validation." : "No instruments match. Add an instrument or adjust your search.")}</span>
                   </td>
                 </tr>
               ) : null) : (
-                groupedTmdeRows.map((row) => {
+                (libraryRows.hasMore ? groupedTmdeRows.slice(0, libraryRows.limit) : groupedTmdeRows).map((row) => {
                   if (row.type === "function") {
                     return renderFunctionHeaderRow(
                       "tmde",
@@ -10538,37 +10537,6 @@ const SummaryDashboard = ({
                   const tmdeRowKey = row.rowKey ?? tmde.id;
                   const tmdeFnKey = row.functionKey ?? null;
                   if (simplifiedTmde && !specificationsExpanded("tmde", tmde)) return renderSimplifiedInstrument("tmde", tmde, tmdeRowKey, tmdeFnKey);
-                  if (libraryMode && !libraryExpandedIds.includes(tmde.id)) {
-                    const name = formatInstrumentIdentity(tmde, "Untitled instrument");
-                    return <React.Fragment key={tmdeRowKey}>
-                      {renderInstrumentDeleteButton("tmde", tmde, tmdeFnKey)}
-                      <tr data-instrument-id={tmde.id} data-measurement-area={tmdeFnKey} style={functionRowStyle(tmdeFnKey)} draggable={false}
-                        onDragStart={event => onLibraryDragStart?.(event, tmde.id)}
-                        onContextMenu={event => openInstrumentRowMenu(event, "tmde", tmde)}
-                        onClick={event => {
-                          if (event.target.closest('button:not(.instrument-library-name), input, select, a')) return;
-                          handleTmdeClick(event, tmde.id, true);
-                          if (event.detail > 0) event.currentTarget.closest('table')?.querySelector('.instrument-library-name:focus')?.blur();
-                        }}
-                        className={`instrument-function-row instrument-library-name-row${selectedTmdeIds.includes(tmde.id) ? " selected-row" : ""}`}>
-                      <td className="cell-description" colSpan={!libraryExpandedIds.length ? 1 : tmdeTableColumns.keys.length - 2}>
-                        <div className="instrument-library-description">
-                          <div className="instrument-library-name-and-range">
-                            <button className="instrument-library-name" aria-pressed={selectedTmdeIds.includes(tmde.id)} aria-label={`Select instrument ${name}`}>{name}</button>
-                            <InstrumentRangeMenu item={tmde} contextKey={sessionData.id} qualifierNames={sessionData.qualifierColumnNames?.tmde} closeOnAncestorScroll />
-                          </div>
-                          {libraryRenderSpecifications?.(tmde.id)}
-                        </div>
-                      </td>
-                      {renderLibraryNotesCell(tmde)}
-                      <td className="cell-sync">
-                        <div className="instrument-row-tools">
-                          {renderTmdeSyncBadge(tmde)}
-                          {renderInstrumentDeleteButton("tmde", tmde, tmdeFnKey, true)}
-                        </div>
-                      </td>
-                    </tr></React.Fragment>;
-                  }
                   const resolution = resolveUutRangeHelper(
                     tmde,
                     { [tmde.id]: tmdeRangeIndices[tmdeRowKey] },
@@ -10587,17 +10555,24 @@ const SummaryDashboard = ({
                       : 1;
                   const isSelected = selectedTmdeIds.includes(tmde.id);
                   const showAllRanges = isShowingAllRanges("tmde", tmdeRowKey) || hasBlankRange(ranges) || instrumentUncertaintySources(tmde).length > 0;
-                  const visibleRangeRows = getVisibleRangeRows(
+                  const allRangeRows = getVisibleRangeRows(
                     ranges,
                     activeIndex,
                     activeRange,
                     showAllRanges,
                   );
+                  // The library lists the first few ranges of each instrument.
+                  const libraryShowsAll = libraryExpandedIds.includes(tmde.id);
+                  const visibleRangeRows = libraryMode && !libraryShowsAll && !hasBlankRange(ranges)
+                    ? allRangeRows.slice(0, LIBRARY_RANGE_LIMIT) : allRangeRows;
+                  const libraryRangeToggle = libraryMode && allRangeRows.length > LIBRARY_RANGE_LIMIT && (libraryShowsAll || visibleRangeRows.length < allRangeRows.length)
+                    ? <LibraryRangeToggle name={formatInstrumentIdentity(tmde, "Untitled instrument")} expanded={libraryShowsAll}
+                        hiddenCount={allRangeRows.length - LIBRARY_RANGE_LIMIT} onToggle={() => onLibraryToggleRanges?.(tmde.id)} /> : null;
 
                   // Expanded "view all ranges": one real <tr> per range (see the
                   // UUT block above for the rationale). TMDE adds the Distribution
                   // per-range cell.
-                  if (libraryReviewMode || showAllRanges || visibleRangeRows.length > 1 || ranges.length === 1) {
+                  if (libraryMode || showAllRanges || visibleRangeRows.length > 1 || ranges.length === 1) {
                     const n = visibleRangeRows.length;
                     const sources = instrumentUncertaintySources(tmde);
                     const spanRows = n + sources.length;
@@ -10639,10 +10614,10 @@ const SummaryDashboard = ({
                               {i === 0 && (
                                 <td
                                   rowSpan={spanRows}
-                                  className={`cell-description${libraryMode ? "" : " has-order-controls"}${libraryMode || simplifiedTmde ? " instrument-library-expanded-description" : ""}`}
+                                  className={`cell-description${libraryMode ? "" : " has-order-controls"}${simplifiedTmde ? " instrument-library-expanded-description" : ""}`}
                                   title={tmde.name}
                                 >
-                                  {libraryMode ? libraryRenderSpecifications?.(tmde.id) : simplifiedTmde && renderSpecificationsButton("tmde", tmde)}
+                                  {simplifiedTmde && renderSpecificationsButton("tmde", tmde)}
                                   {!libraryMode && <InstrumentOrderControls instruments={sessionData.tmdes || []} functionKey={tmdeFnKey}
                                     onMoveUp={() => moveInstrument("tmde", tmde.id, tmdeFnKey, -1)}
                                     onMoveDown={() => moveInstrument("tmde", tmde.id, tmdeFnKey, 1)}
@@ -10672,6 +10647,7 @@ const SummaryDashboard = ({
                                 rangeIndex: index,
                                 totalRanges: n,
                                 nextRange: visibleRangeRows[i + 1]?.range || null,
+                                rangeToggle: libraryRangeToggle,
                                 renderCustomAfter: (anchorKey) =>
                                   renderCustomCellsAfter("tmde", tmde, anchorKey, 1, visibleRangeRows, i),
                               })}
@@ -10731,10 +10707,10 @@ const SummaryDashboard = ({
                       >
                         <td
                           rowSpan={rowSpan}
-                          className={`cell-description${libraryMode ? "" : " has-order-controls"}${libraryMode || simplifiedTmde ? " instrument-library-expanded-description" : ""}`}
+                          className={`cell-description${libraryMode ? "" : " has-order-controls"}${simplifiedTmde ? " instrument-library-expanded-description" : ""}`}
                           title={tmde.name}
                         >
-                          {libraryMode ? libraryRenderSpecifications?.(tmde.id) : simplifiedTmde && renderSpecificationsButton("tmde", tmde)}
+                          {simplifiedTmde && renderSpecificationsButton("tmde", tmde)}
                           {!libraryMode && <InstrumentOrderControls instruments={sessionData.tmdes || []} functionKey={tmdeFnKey}
                             onMoveUp={() => moveInstrument("tmde", tmde.id, tmdeFnKey, -1)}
                             onMoveDown={() => moveInstrument("tmde", tmde.id, tmdeFnKey, 1)}
@@ -11012,6 +10988,7 @@ const SummaryDashboard = ({
                   );
                 })
               )}
+              {libraryRows.hasMore && <tr key={libraryRows.limit} ref={libraryRows.sentinelRef} aria-hidden="true"><td colSpan={tmdeTableColumns.keys.length} /></tr>}
             </tbody>
           </table>
         </div>
@@ -17860,10 +17837,11 @@ const UncertaintyPanel = (props) => {
         libraryEmptyMessage={props.libraryEmptyMessage}
         libraryToolbar={props.libraryToolbar}
         onReviewSubmission={props.onReviewSubmission}
-        libraryRenderSpecifications={props.libraryRenderSpecifications}
+        onLibraryToggleRanges={props.onLibraryToggleRanges}
         libraryVisibleIds={props.libraryVisibleIds}
         libraryExpandedIds={props.libraryExpandedIds}
         libraryActiveId={props.libraryActiveId}
+        libraryQueryKey={props.libraryQueryKey}
         onLibraryExpand={props.onLibraryExpand}
         onLibraryDragStart={props.libraryReviewMode ? undefined : props.onLibraryDragStart}
         viewMode={viewMode}

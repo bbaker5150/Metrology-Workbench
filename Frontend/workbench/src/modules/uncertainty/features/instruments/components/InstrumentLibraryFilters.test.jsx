@@ -15,7 +15,7 @@ const instruments = [
   { id: 'four', scope: 'shared', manufacturer: 'Beta', model: 'M20', description: 'Source', nickname: 'FIELD' },
 ];
 const open = async props => { await act(async () => { render(<InstrumentLibraryModal isOpen instruments={instruments} onClose={vi.fn()} {...props} />); }); };
-const rows = () => [...document.querySelectorAll('.instrument-library-name-row[data-instrument-id]')].map(row => row.dataset.instrumentId);
+const rows = () => [...document.querySelectorAll('.instrument-library-window tr[data-instrument-id]')].map(row => row.dataset.instrumentId);
 const filter = label => { fireEvent.click(screen.getByRole('button', { name: `Filter and sort ${label}` })); return within(screen.getByRole('dialog', { name: `${label} filter and sort` })); };
 const check = (menu, name) => fireEvent.click(menu.getByRole('checkbox', { name, exact: true }));
 const done = menu => fireEvent.click(menu.getByRole('button', { name: 'Done' }));
@@ -84,15 +84,16 @@ it('sorts by each relevant description field and status without saving instrumen
   expect(save).not.toHaveBeenCalled();
 });
 
-it('keeps specification expansion when Escape closes a filter and dismisses only on outside scroll', async () => {
-  await open();
-  fireEvent.click(document.querySelector('tr[data-instrument-id="one"] .instrument-library-specifications'));
+it('keeps expanded ranges when Escape closes a filter and dismisses only on outside scroll', async () => {
+  const ranges = [1, 2, 3, 4].map(id => ({ id, min: 0, max: id, unit: 'V', tolerances: {} }));
+  await open({ instruments: [{ ...instruments[0], functions: [{ id: 'f', name: 'Voltage', unit: 'V', ranges }] }] });
+  fireEvent.click(screen.getByRole('button', { name: /^Show all ranges for/ }));
   let menu = filter('Description');
   fireEvent.scroll(menu.getByRole('group', { name: 'Manufacturer values' }));
   expect(screen.getByRole('dialog', { name: 'Description filter and sort' })).toBeInTheDocument();
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.queryByRole('dialog', { name: 'Description filter and sort' })).toBeNull();
-  expect(document.querySelector('tr[data-instrument-id="one"] .instrument-library-specifications')).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: /^Show fewer ranges for/ })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('button', { name: 'Filter and sort Description' })).toHaveFocus();
   menu = filter('Description');
   fireEvent.scroll(document.querySelector('.instrument-table-scroll'));
@@ -145,7 +146,7 @@ it('keeps Description sections open independently while combining their filters'
 
 it('drops hidden selections and resets column filters when creating a new draft', async () => {
   const remove = vi.fn(); await open({ onDelete: remove });
-  fireEvent.click(document.querySelector('tr[data-instrument-id="one"] .instrument-library-name'));
+  fireEvent.mouseDown(document.querySelector('tr[data-instrument-id="one"] .cell-description'));
   const menu = filter('Status'); check(menu, 'Local'); done(menu);
   fireEvent.keyDown(window, { key: 'Delete' });
   expect(screen.queryByRole('alertdialog')).toBeNull();

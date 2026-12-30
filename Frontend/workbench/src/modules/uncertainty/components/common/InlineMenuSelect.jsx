@@ -27,7 +27,6 @@ const InlineMenuSelect = ({
   onOpenChange,
   getDisplayLabel,
   blurOnPointerClose = false,
-  closeOnAncestorScroll = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [menuRect, setMenuRect] = useState(null);
@@ -113,8 +112,7 @@ const InlineMenuSelect = ({
     const table = rootRef.current?.closest("table");
     if (table) observer?.observe(table);
     const onScroll = event => {
-      if (closeOnAncestorScroll && (event.target === window || event.target.contains?.(rootRef.current))) closeMenu();
-      else if (event.target === window || !menuRef.current?.contains(event.target)) reposition();
+      if (event.target === window || !menuRef.current?.contains(event.target)) reposition();
     };
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", reposition);
@@ -127,7 +125,7 @@ const InlineMenuSelect = ({
     };
     // Geometry does not depend on the selected value.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, menuWidth, fitOptions, options.length, closeOnAncestorScroll]);
+  }, [isOpen, menuWidth, fitOptions, options.length]);
 
   useLayoutEffect(() => {
     if (autoOpen) openMenu();

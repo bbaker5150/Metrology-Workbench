@@ -2832,7 +2832,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
   useEffect(() => {
     const deselectArea = event => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector('.instrument-library-window:not([hidden])[data-specifications-expanded="true"]')) return;
+      if (document.querySelector('.instrument-library-window:not([hidden])[data-library-escape="true"]')) return;
       // Instrument tables collapse expanded specifications on Escape. Keep
       // the current point/context mounted until that workspace handles it.
       if (document.querySelector('[data-budget-instrument-specifications-expanded="true"], [data-overview-instrument-specifications-expanded="true"]')) return;

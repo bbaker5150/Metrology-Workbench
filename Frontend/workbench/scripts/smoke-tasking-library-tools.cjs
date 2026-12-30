@@ -48,15 +48,13 @@ app.whenReady().then(async()=>{
     for(const heading of await library.locator('th').all())assert.notEqual(await heading.evaluate(el=>getComputedStyle(el).cursor),'move');
     for(const dark of [false,true]){
       await page.evaluate(dark=>{document.body.classList.toggle('dark-mode',dark);document.body.classList.toggle('light-mode',!dark);},dark);
-      const pill=library.locator('.instrument-range-menu .inline-menu-select-trigger').first();await pill.waitFor();
-      const layout=await pill.evaluate(el=>({height:el.getBoundingClientRect().height,overflow:el.scrollHeight-el.clientHeight,
-        sections:[...el.querySelectorAll('.range-summary-section')].map(section=>({text:section.textContent,bottom:section.getBoundingClientRect().bottom})),bottom:el.getBoundingClientRect().bottom}));
-      assert.ok(layout.sections.length>=2,JSON.stringify(layout));
-      assert.ok(layout.height>24,'Fixture must exercise a wrapped range pill');
-      assert.ok(layout.overflow<=1&&layout.sections.every(section=>section.bottom<=layout.bottom+1),JSON.stringify(layout));
+      const row=library.locator('tr[data-instrument-id="meter"]').first();await row.waitFor();
+      assert.match(await row.innerText(),/0 to 100 mV/);
+      const cell=await row.locator('.cell-tolerance').evaluate(el=>({overflow:el.scrollWidth-el.clientWidth,text:el.textContent}));
+      assert.ok(cell.overflow<=1&&/0\.005/.test(cell.text)&&/0\.0035/.test(cell.text),JSON.stringify(cell));
       await page.screenshot({path:path.join(output,`library-${dark?'dark':'light'}.png`)});
     }
-    console.log('PASS library title-only drag cursor and complete range summaries in light/dark');
+    console.log('PASS library title-only drag cursor and complete specifications in light/dark');
     await page.getByRole('button',{name:'Close instrument library'}).click();
     await page.getByRole('button',{name:'Show feedback'}).click();
     const feedback=page.locator('.bug-report-window');

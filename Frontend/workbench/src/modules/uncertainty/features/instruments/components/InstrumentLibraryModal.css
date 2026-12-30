@@ -22,7 +22,6 @@
    Use the app's custom track so the platform cannot reintroduce arrow buttons. */
 .instrument-library-window .instrument-panel-table-container::-webkit-scrollbar { height: 6px; }
 .instrument-library-window .instrument-panel-table-container::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-.instrument-library-window.is-names-only .instrument-panel-table-container { overflow-x: hidden; }
 .instrument-library-window .instrument-table-height-resize-handle { display: none; }
 .instrument-library-table > .panel-card { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin: 0; border: 0; border-radius: 0; overflow: visible; }
 .instrument-library-header .instrument-library-search { font-weight: 500; letter-spacing: normal; text-transform: none; }
@@ -31,10 +30,6 @@
 .instrument-library-search input { flex: 1; width: 0; min-width: 0; border: 0; outline: 0; padding: 0; background: transparent; color: var(--text-color); font: inherit; }
 .instrument-library-search button { border: 0; background: transparent; color: var(--text-color-muted); padding: 2px 3px; cursor: pointer; border-radius: 4px; }
 .instrument-library-search button:hover, .instrument-library-search button[aria-pressed="true"], .instrument-library-search button.is-active { background: var(--input-background); color: var(--primary-color); }
-.instrument-library-window .instrument-library-name-row > td.cell-description { padding: 0; }
-.instrument-library-name { display: block; width: 100%; border: 0; border-radius: 0; padding: 12px 16px; text-align: left; background: transparent; color: var(--text-color); font: inherit; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
-.instrument-library-name:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
-.instrument-library-window .instrument-library-names-only { width: 100% !important; min-width: 0 !important; }
 
 /* Library entries are neutral at rest. Only the hovered or selected instrument
    receives the shared table's blue cue; column hover must not tint other rows. */
@@ -46,35 +41,12 @@ body.dark-mode :is(.uncertainty-module.instrument-library-window) :is(.instrumen
   --instrument-base-tint: 0%; --instrument-column-tint: 0%;
 }
 
-/* Share the budget pill's section wrapping; its inherited 24px control height
-   otherwise clips the distribution when the summary takes a second line. */
-.instrument-library-window .instrument-range-menu,
-.instrument-library-window .instrument-range-menu .inline-menu-select-trigger {
-  height: auto; min-height: 24px; white-space: normal; overflow-wrap: anywhere;
-}
-.instrument-library-window .instrument-range-menu .inline-menu-select-trigger {
-  padding-block: 2px; line-height: 1.35;
-}
-.instrument-library-window .instrument-range-menu .inline-menu-select-trigger > span {
-  flex: 1 1 auto; text-overflow: clip;
-}
-.instrument-library-window .instrument-range-menu .range-summary-label,
-.instrument-library-window .instrument-range-menu .range-summary-section {
-  max-width: 100%; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip;
-}
-.instrument-library-window .instrument-range-menu .range-summary-section {
-  flex: 0 1 auto; overflow-wrap: anywhere;
-}
-
 .instrument-library-save-error { display: flex; align-items: center; gap: 10px; padding: 8px 16px; color: var(--danger-color, #e76b6b); font-size: .8rem; }
 .instrument-library-save-error button { border: 0; background: transparent; color: inherit; cursor: pointer; }
 
 
 .instrument-library-search .function-header-action-btn.btn-add-item { height: 20px; gap: 3px; padding: 0 3px; }
 
-.instrument-library-description { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; }
-.instrument-library-description .instrument-library-name { flex: 1; min-width: 0; }
-.instrument-library-description .instrument-library-specifications { margin: 0 8px; }
 
 .instrument-library-window .instrument-equipment-table .cell-sync .instrument-row-tools { position: relative; width: 100%; min-height: 26px; padding-right: 28px; box-sizing: border-box; }
 .instrument-library-window .instrument-equipment-table th.cell-sync { padding-inline: 6px; }
@@ -121,3 +93,36 @@ body.dark-mode :is(.uncertainty-module.instrument-library-window) :is(.instrumen
 .instrument-library-filter-footer { display: flex; flex: 0 0 auto; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border-color); }
 .instrument-library-filter-footer button { padding: 5px 9px; border: 0; border-radius: 5px; background: transparent; color: var(--primary-color); }
 .instrument-library-filter-footer button:last-child { background: var(--primary-color); color: #fff; }
+
+/* The library is the regular instrument table at a reading size: the same
+   cells, controls and highlighting, with small text and tight rows. */
+.uncertainty-module.instrument-library-window .instrument-equipment-table { font-size: 11px; line-height: 1.3; }
+.uncertainty-module.instrument-library-window .instrument-equipment-table > tbody > tr > td {
+  padding: 2px 7px !important; font-size: 11px !important; line-height: 1.3; height: auto; vertical-align: middle;
+}
+.uncertainty-module.instrument-library-window .instrument-equipment-table > thead > tr > th {
+  padding-block: 4px !important; padding-left: 7px !important; font-size: 9px !important;
+}
+.uncertainty-module.instrument-library-window .instrument-equipment-table > tbody :is(.range-row-cell, .range-stack-row, .inline-range-editor, .inline-tolerance-summary, .inline-resolution-summary, .inline-desc-combined, .inline-distribution-summary, .uut-description-content, .instrument-row-tools):not(.is-editing) {
+  min-height: 0; padding-block: 0; font-size: inherit; line-height: inherit;
+}
+.uncertainty-module.instrument-library-window .library-range-toggle {
+  display: flex; align-items: center; gap: 4px; margin: 1px 0; padding: 0 6px; border: 0; background: transparent;
+  color: var(--primary-color); font: inherit; font-size: 10px; line-height: 1.3; cursor: pointer; white-space: nowrap;
+}
+.library-range-toggle:is(:hover, :focus-visible) { text-decoration: underline; }
+.library-range-toggle:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
+.instrument-library-window .instrument-library-column-heading { height: 100%; }
+.instrument-library-window .instrument-library-filter-trigger { height: 1lh; }
+/* Row height comes from the text, so its controls fit within one line. */
+.uncertainty-module.instrument-library-window .cell-sync .instrument-row-tools { min-height: 18px; }
+.uncertainty-module.instrument-library-window .cell-sync .inline-sync-badge { width: 18px; height: 18px; min-width: 18px; min-height: 18px; }
+.uncertainty-module.instrument-library-window .cell-sync .inline-sync-badge svg { width: 13px; height: 13px; }
+.uncertainty-module.instrument-library-window .cell-sync .instrument-row-delete { width: 18px; height: 18px; min-height: 18px; }
+.uncertainty-module.instrument-library-window .instrument-library-notes { font-size: 11px; line-height: 1.3; }
+.uncertainty-module.instrument-library-window :is(.instrument-library-notes-summary, .instrument-library-notes-count) { min-height: 18px; }
+.uncertainty-module.instrument-library-window .instrument-library-notes :is(.uncertainty-symbol-button, .instrument-library-notes-chevron, .instrument-library-note-actions > button) { height: 18px; min-height: 18px; }
+/* The spanning notes cell leaves later range rows ending at a value cell. */
+.uncertainty-module.instrument-library-window .instrument-equipment-table > tbody > tr > td.cell-value:last-child {
+  border-right: 1px solid var(--instrument-grid-divider-color);
+}

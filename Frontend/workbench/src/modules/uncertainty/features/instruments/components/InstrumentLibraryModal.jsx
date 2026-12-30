@@ -17,7 +17,6 @@ import { instrumentMatchesSearch } from "../../../utils/functionGrouping";
 import { formatInstrumentIdentity } from "../../../utils/instrumentIdentity";
 import { journalSession, acknowledgeSession } from "../../../utils/sessionRecovery";
 import "./InstrumentLibraryModal.css";
-import InstrumentSpecificationsButton from "./InstrumentSpecificationsButton";
 import InstrumentLibraryColumnFilter, { compareLibraryRows, matchesLibraryFilters } from "./InstrumentLibraryColumnFilter";
 import { claimWorkspaceSelection, WORKSPACE_SELECTION_EVENT } from "../../../utils/workspaceSelection";
 import { useConfirmRecordDeletes } from "../../../contexts/RecordDeletePolicy";
@@ -128,8 +127,10 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
     if (!isOpen) return;
     const collapse = event => {
       if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.instrument-library-note-editor') || document.querySelector('[role="alertdialog"], [role="menu"], [role="listbox"], .instrument-library-filter-menu')) return;
-      if (!expandedIds.length && (reviewing || !selection.some(id => newRows.current.has(id)))) return;
-      event.preventDefault(); event.stopImmediatePropagation();
+      if (!expandedIds.length && !selection.length) return;
+      event.preventDefault();
+      // An open cell editor closes itself on the same key press.
+      if (!windowRef.current?.querySelector('.inline-desc-fields, .inline-range-editor.is-editing, .inline-resolution-editor, .inline-tolerance-editor')) event.stopImmediatePropagation();
       const active = document.activeElement;
       if (windowRef.current?.contains(active)) active.blur?.();
       const discardIds = new Set(reviewing ? [] : [...selection, ...expandedIds].filter(id => untouchedRows.current.has(id)));
@@ -330,20 +331,19 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
     });
   }, [visibleIds, setExpandedIds]);
   useEffect(() => {
-    if (!isOpen || (!selection.length && !expandedIds.length)) return;
-    const collapseOutsideLibrary = event => {
+    if (!isOpen || !selection.length) return;
+    const deselectOutsideLibrary = event => {
       // Keep header dragging, table edits and portaled controls inside the
       // library interaction. Wait until click so blur-driven saves finish first.
       if (windowRef.current?.contains(event.target) || event.target.closest?.("[data-theme-toggle], [data-library-toggle]")) return;
       if (event.target.closest?.(".inline-unit-menu, .inline-tolerance-shape-menu, .inline-tolerance-shape-backdrop, .inline-desc-search, .context-menu, .modal-overlay, [role='alertdialog'], [role='dialog']:not(.instrument-library-window)")) return;
       const active = document.activeElement;
       if (windowRef.current?.contains(active)) active.blur?.();
-      setExpandedIds([]);
       setSelection([]);
     };
-    document.addEventListener("click", collapseOutsideLibrary, true);
-    return () => document.removeEventListener("click", collapseOutsideLibrary, true);
-  }, [isOpen, selection.length, expandedIds.length, setExpandedIds, setSelection]);
+    document.addEventListener("click", deselectOutsideLibrary, true);
+    return () => document.removeEventListener("click", deselectOutsideLibrary, true);
+  }, [isOpen, selection.length, setSelection]);
   const remove = async ids => {
     const rows = current.current.tmdes.filter(row => ids.includes(row.id));
     if (!rows.length || removing.current) return;
@@ -490,7 +490,7 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
   // Keep the table mounted while minimized so its editors, selection and
   // scroll position survive reopening along with the floating position.
   if (!isOpen && !hasOpened.current) return null;
-  return ReactDOM.createPortal(<div ref={windowRef} data-specifications-expanded={isOpen && expandedIds.length > 0 || undefined} className={`uncertainty-module instrument-library-window modal-content floating-window-content${!expandedIds.length ? " is-names-only" : ""}`} role="dialog" aria-label="Instrument library"
+  return ReactDOM.createPortal(<div ref={windowRef} data-library-escape={isOpen && (expandedIds.length > 0 || selection.length > 0) || undefined} className="uncertainty-module instrument-library-window modal-content floating-window-content" role="dialog" aria-label="Instrument library"
     onPointerDownCapture={event => {
       const id = event.target.closest?.('tr[data-instrument-id]')?.dataset.instrumentId;
       const row = displayedSession.tmdes.find(item => String(item.id) === id);
@@ -529,21 +529,9 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
           onError={failure => showLoadError("Could not save instrument note", formatInstrumentSyncError(failure))} />;
       }}
       libraryExpandedIds={expandedIds} libraryActiveId={activeId} onLibraryExpand={id => { setActiveId(id); setExpandedIds(previous => previous.includes(id) ? previous : [...previous, id]); }}
-      libraryRenderSpecifications={id => {
-        const expanded = expandedIds.includes(id);
-        const row = displayedSession.tmdes.find(item => item.id === id);
-        const name = formatInstrumentIdentity(row, "Untitled instrument");
-        return <InstrumentSpecificationsButton name={name} expanded={expanded} readOnly={reviewing}
-          onClick={event => {
-            event.stopPropagation(); document.activeElement?.blur?.();
-            claimWorkspaceSelection("library");
-            setActiveId(id);
-            if (!selection.includes(id)) setSelection([id]);
-            setExpandedIds(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]);
-          }} />;
-      }}
+      onLibraryToggleRanges={id => { setActiveId(id); setExpandedIds(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]); }}
       onReviewSubmission={reviewing ? requestValidation : reviewState.canValidate ? reviewFromLibrary : undefined}
-      libraryVisibleIds={visibleIds} instruments={instruments}
+      libraryVisibleIds={visibleIds} libraryQueryKey={JSON.stringify([reviewing, query, filters, sort])} instruments={instruments}
       libraryRenderColumnHeader={(columnKey, label) => <InstrumentLibraryColumnFilter columnKey={columnKey} label={label}
         instruments={displayedSession.tmdes.map(definitionFor)} filters={filters} onFiltersChange={setFilters} sort={sort} onSort={setSort} />}
       {...(!reviewing && { onLibraryDragStart: startLibraryDrag, onSessionSave: updateSession, onSaveInstrument: onSaveToLibrary,

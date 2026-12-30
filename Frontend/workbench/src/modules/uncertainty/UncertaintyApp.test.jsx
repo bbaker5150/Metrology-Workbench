@@ -161,8 +161,7 @@ describe("UncertaintyApp", () => {
     expect(within(row()).getByRole('button', { name: 'Session only. Click to save to My library.' })).toHaveClass('inline-sync-badge--red');
     expect(apiMock.post).not.toHaveBeenCalled();
     shortcut('z');
-    await waitFor(() => expect(within(row()).getByRole('button', { name: 'Select instrument Untitled instrument' })).toBeInTheDocument());
-    expect(row()).not.toHaveTextContent('Example');
+    await waitFor(() => expect(row()).not.toHaveTextContent('Example'));
     expect(row().dataset.instrumentId).toBe(id);
     shortcut('z'); expect(row()).toBeNull();
     shortcut('y'); expect(row().dataset.instrumentId).toBe(id);
@@ -182,7 +181,7 @@ describe("UncertaintyApp", () => {
     render(<ThemeProvider><NotificationProvider><MemoryRouter><UncertaintyApp /></MemoryRouter></NotificationProvider></ThemeProvider>);
     fireEvent.click(await screen.findByRole('button', {name:'Instrument Library'}));
     const library = await screen.findByRole('dialog', {name:'Instrument library'});
-    fireEvent.click(await within(library).findByRole('button', {name:/View or Edit Instrument Specifications/}));
+    await waitFor(() => expect(library.querySelector('.inline-desc-combined')).not.toBeNull());
     fireEvent.mouseDown(library.querySelector('.inline-desc-combined'), {button:0});
     const model = within(library).getByPlaceholderText('Model', {exact:true});
     fireEvent.change(model, {target:{value:'New model'}});
@@ -192,9 +191,9 @@ describe("UncertaintyApp", () => {
     fireEvent.keyDown(window, {key:'z', ctrlKey:true});
     await act(async () => finishSave());
     await waitFor(() => expect(apiMock.post.mock.calls.at(-1)[1].model).toBe('Original'));
-    expect(library.querySelector('.instrument-library-name')).toHaveTextContent('Original');
+    expect(library.querySelector('.inline-desc-combined')).toHaveTextContent('Original');
     fireEvent.keyDown(window, {key:'y', ctrlKey:true});
-    await waitFor(() => expect(library.querySelector('.instrument-library-name')).toHaveTextContent('New model'));
+    await waitFor(() => expect(library.querySelector('.inline-desc-combined')).toHaveTextContent('New model'));
   });
   test("imports AC-shunt measurements directly into the first point budget with simplified tables and a blank Doc ID", async () => {
     const ti = { id: 'import-ti', type: 'uut', scope: 'validated', manufacturer: 'Fluke', model: 'Y5020 · TI',
@@ -235,15 +234,11 @@ describe("UncertaintyApp", () => {
       expect(screen.getByRole('button', { name: 'Uncertainty Budget' })).toHaveClass('active');
       fireEvent.click(screen.getByRole('button',{name:'Instrument Library'}));
       const instrumentLibrary=await screen.findByRole('dialog',{name:'Instrument library'});
-      fireEvent.click(instrumentLibrary.querySelector('.instrument-range-menu button'));
-      fireEvent.keyDown(within(screen.getByRole('listbox')).getAllByRole('option')[0], {key:'Escape'});
-      expect(screen.queryByRole('listbox')).toBeNull();
-      expect(screen.getByRole('button',{name:'Uncertainty Budget'})).toHaveClass('active');
-      expect(document.querySelectorAll('.point-grid-item')[1]).toHaveClass('active-point');
-      fireEvent.click(instrumentLibrary.querySelector('.instrument-library-specifications'));
-      expect(instrumentLibrary).toHaveAttribute('data-specifications-expanded','true');
-      fireEvent.keyDown(document.body,{key:'Escape'});
-      expect(instrumentLibrary.querySelectorAll('[data-range-id]')).toHaveLength(0);
+      const libraryCell = instrumentLibrary.querySelector('.inline-desc-combined');
+      fireEvent.mouseDown(libraryCell, { button: 0 });
+      expect(instrumentLibrary.querySelector('.inline-desc-fields')).not.toBeNull();
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      await waitFor(() => expect(instrumentLibrary.querySelector('.inline-desc-fields')).toBeNull());
       expect(screen.getByRole('button',{name:'Uncertainty Budget'})).toHaveClass('active');
       expect(document.querySelectorAll('.point-grid-item')[1]).toHaveClass('active-point');
       fireEvent.click(within(instrumentLibrary).getByRole('button',{name:'Close instrument library'}));
@@ -252,9 +247,10 @@ describe("UncertaintyApp", () => {
         if (table.closest('.instrument-library-window')) continue;
         fireEvent.click(table.querySelector('.instrument-library-specifications'));
       }
-      expect(document.querySelectorAll('[data-range-id]').length).toBeGreaterThan(0);
+      const workspaceRanges = () => [...document.querySelectorAll('[data-range-id]')].filter(row => !row.closest('.instrument-library-window'));
+      expect(workspaceRanges().length).toBeGreaterThan(0);
       fireEvent.keyDown(document.body, { key: 'Escape' });
-      expect(document.querySelectorAll('[data-range-id]')).toHaveLength(0);
+      expect(workspaceRanges()).toHaveLength(0);
       expect(document.querySelectorAll('.point-grid-item')[1]).toHaveClass('active-point');
       expect(screen.getByRole('button', { name: 'Uncertainty Budget' })).toHaveClass('active');
       fireEvent.click(screen.getByRole('button', { name: 'Instrument Overview' }));
@@ -267,7 +263,7 @@ describe("UncertaintyApp", () => {
       expect(document.querySelector('[data-overview-instrument-specifications-expanded="true"]')).not.toBeNull();
       fireEvent.keyDown(document.body, { key: 'Escape' });
       expect(document.querySelectorAll('.instrument-simplified-row')).toHaveLength(2);
-      expect(document.querySelectorAll('[data-range-id]')).toHaveLength(0);
+      expect(workspaceRanges()).toHaveLength(0);
       expect(screen.getByRole('button', { name: 'Instrument Overview' })).toHaveClass('active');
       fireEvent.click(screen.getByRole('button', { name: 'Uncertainty Budget' }));
       expect(document.querySelectorAll('.point-grid-item')[1]).toHaveClass('active-point');
@@ -1668,12 +1664,10 @@ describe("UncertaintyApp", () => {
       screen.getByRole("button", { name: "Instrument Library" }),
     );
     const library = await screen.findByRole("dialog", { name: "Instrument library" });
-    fireEvent.click(within(library).getByRole("button", {
-      name: "Select instrument Acme LIB-DELETE Library Delete Target",
-    }));
+    fireEvent.mouseDown(within(library).getByText(/Library Delete Target/).closest("td"), { button: 0 });
     fireEvent.keyDown(window, { key: "Delete" });
 
-    await waitFor(() => expect(within(library).queryByRole("button", { name: "Select instrument Acme LIB-DELETE Library Delete Target" })).not.toBeInTheDocument());
+    await waitFor(() => expect(within(library).queryByText(/Library Delete Target/)).not.toBeInTheDocument());
     expect(apiMock.delete).toHaveBeenCalledWith(expect.stringContaining("/instruments/library-delete-target/"), expect.any(Object));
     expect(screen.queryByRole("alertdialog", { name: /Remove instruments|Delete Instrument/ })).not.toBeInTheDocument();
     expect(apiMock.state.sessions[0].uuts).toHaveLength(1);
@@ -1682,7 +1676,7 @@ describe("UncertaintyApp", () => {
     fireEvent.mouseDown(remainingUut, { button: 0 });
     fireEvent.click(remainingUut);
     expect(remainingUut).toHaveClass("selected-row");
-    expect(library.querySelector(".selected-row")).toBeNull();
+    expect(library.querySelector(".instrument-selected, .selected-row")).toBeNull();
     fireEvent.keyDown(window, { key: "Delete" });
     await waitFor(() => expect(screen.queryByText("Underlying Pressure UUT", { exact: true })).not.toBeInTheDocument());
     expect(screen.queryByRole("alertdialog", { name: /Remove instruments|Delete Instrument/ })).not.toBeInTheDocument();
