@@ -288,6 +288,8 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   }, [onStep, step]);
 
   useEffect(() => { if (isOpen) cardRef.current?.focus({ preventScroll: true }); }, [isOpen, screen, index]);
+  // In a short window the chapter list opens at the step it was opened from.
+  useEffect(() => { if (screen === "chapters") reveal(contentRef.current?.querySelector('[aria-current="step"]')); }, [screen]);
 
   if (!isOpen) return null;
 
