@@ -178,7 +178,7 @@ export const appendSessionDataPages = async (pdfDoc, session, options) => {
     draw(`${TITLE}, page ${pageIndex + 1} of ${pageCount}`, PAGE.height - 38, 11, bold);
     draw(INTRO, PAGE.height - 50, 6.5, regular, muted);
     if (omitted.length) {
-      draw(`Not included: ${omitted.join(", ")}. Save a session backup (.json) to keep them.`, PAGE.height - 59, 6.5, regular, muted);
+      draw(`Not included: ${omitted.join(", ")}. They remain in the session saved in Uncertalytics.`, PAGE.height - 59, 6.5, regular, muted);
     }
     draw(`${MARKER} lines ${lines.length} check ${check}`, PAGE.height - 69, FONT_SIZE, mono, muted);
     const first = pageIndex * LINES_PER_PAGE;
@@ -253,11 +253,11 @@ export const readSessionDataPages = (pdfDoc) => {
   let found = 0;
   lines.forEach(() => { found += 1; });
   if (found !== expected || lines.length !== expected) {
-    throw new Error("Some session data pages are missing from this PDF. Import the complete report or a session JSON backup.");
+    throw new Error("Some session data pages are missing from this PDF. Import the complete report.");
   }
   const text = lines.join("");
   if (linkNeutralChecksum(text) !== header[4]) {
-    throw new Error("The session data printed in this PDF has changed, so it was not imported. Use the original report or a session JSON backup.");
+    throw new Error("The session data printed in this PDF has changed, so it was not imported. Use the original report.");
   }
   try {
     const packed = JSON.parse(text);
@@ -267,6 +267,6 @@ export const readSessionDataPages = (pdfDoc) => {
       linksChanged: checksum(text) !== header[3],
     };
   } catch {
-    throw new Error("The session data printed in this PDF could not be read. Use a session JSON backup.");
+    throw new Error("The session data printed in this PDF could not be read. Export the report again from the original session.");
   }
 };

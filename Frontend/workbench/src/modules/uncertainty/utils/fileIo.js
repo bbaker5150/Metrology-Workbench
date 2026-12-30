@@ -92,28 +92,7 @@ const validateImageDataUrl = (value) => {
   return value;
 };
 
-// The complete portable backup, including note images and formatted notes.
-// Firepit rebuilds downloaded PDFs without attachments, so reports exported
-// there restore from their printed data pages, which carry text only.
-export const saveSessionToJson = async (session, sessionImagesMap = new Map()) => {
-  validateSession(session);
-  const images = [];
-  for (const reference of session.noteImages || []) {
-    const image = sessionImagesMap?.get(reference.id) ??
-      sessionImagesMap?.get(String(reference.id)) ?? reference.fileObject;
-    let dataUrl = image;
-    if (image instanceof Blob) {
-      dataUrl = `data:${image.type};base64,${uint8ArrayToBase64(await image.arrayBuffer())}`;
-    }
-    if (!dataUrl) {
-      throw new Error(`The note image "${reference.fileName || reference.id}" is unavailable. Load or reattach it before exporting a complete session backup.`);
-    }
-    images.push({ id: reference.id, dataUrl: validateImageDataUrl(dataUrl) });
-  }
-  const backup = { format: SESSION_BACKUP_FORMAT, version: SESSION_BACKUP_VERSION, session, images };
-  downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }), sessionFileName(session, "json"));
-};
-
+// JSON backups are no longer exported, but existing ones can still be imported.
 export const parseSessionFile = async (file) => {
   if (/\.pdf$/i.test(file.name || "")) return parseSessionPdf(file);
   if (!/\.json$/i.test(file.name || "")) throw new Error("Choose a session PDF or a session JSON backup.");
@@ -409,7 +388,7 @@ export const parseSessionPdf = async (file) => {
         linksChanged: printed.linksChanged,
       };
     }
-    throw new Error("This PDF has no session data. It may be a view-only report, or one exported from SharePoint before reports included session data pages. Import a newer report or a session JSON backup.");
+    throw new Error("This PDF has no session data. It may be a view-only report, or one exported from SharePoint before reports included session data pages. Export the report again from the original session, or import a session JSON backup if you have one.");
   }
 
   const sessionAttachment = attachments.find((a) => a.name === "sessionData.json");

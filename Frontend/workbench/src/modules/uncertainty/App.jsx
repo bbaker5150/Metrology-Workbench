@@ -80,7 +80,8 @@ import GuidedWalkthrough from "./components/common/GuidedWalkthrough";
 import MeasurementAreaPopover from "./components/common/MeasurementAreaPopover";
 import SidebarColumnPopover from "./components/common/SidebarColumnPopover";
 import InlineMenuSelect from "./components/common/InlineMenuSelect";
-import SessionExportMenu from "./components/common/SessionExportMenu";
+import SessionExportButton from "./components/common/SessionExportButton";
+import { isFirepitHosted } from "../../standalone/sharepoint/spContext";
 
 // --- Brand emblem (shared 3D medallion recipe) ---
 import HeaderEmblem from "./components/HeaderEmblem";
@@ -4772,12 +4773,21 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
 
   const handleSaveToFile = async () => {
     if (!currentSessionData) return;
-    const sessionCache = sessionImageCache.get(currentSessionData.id);
     try {
+      const images = new Map(sessionImageCache.get(currentSessionData.id) || []);
+      // Firepit drops attached images, so only load missing ones where they are kept.
+      const missingImages = isFirepitHosted() ? [] : (currentSessionData.noteImages || []).filter(image => !images.has(image.id));
+      if (missingImages.length) {
+        const stored = new Map((await loadSessionImages(currentSessionData.id)).map(image => [String(image.id), image.data]));
+        for (const image of missingImages) {
+          const data = image.fileObject || stored.get(String(image.id));
+          if (data) images.set(image.id, data);
+        }
+      }
       // PDF generation is an explicit user action. Keep pdf-lib and the report
       // renderer out of the module's startup path.
       const { saveSessionToPdf } = await import("./utils/fileIo");
-      const { restorable } = await saveSessionToPdf(currentSessionData, sessionCache, {
+      const { restorable } = await saveSessionToPdf(currentSessionData, images, {
         visibleColumns: visibleSidebarColumns,
         riskMetricsMap: pointRiskMap,
         includeGuardband: mitigationColumnsEnabled,
@@ -4785,7 +4795,12 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       if (!restorable) {
         setAppNotification({
           title: "Report Saved Without Session Data",
-          message: "This session is too large to include in the PDF, so the report cannot be imported. Export a session backup (.json) as well.",
+          message: "This session is too large to include in the PDF, so the report cannot be imported. The session itself is still saved in Uncertalytics.",
+        });
+      } else if (missingImages.some(image => !images.has(image.id))) {
+        setAppNotification({
+          title: "Report Saved Without Some Images",
+          message: "One or more note images could not be loaded, so importing this PDF will not restore them.",
         });
       }
     } catch (error) {
@@ -4794,27 +4809,6 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         title: "Save Failed",
         message: `Failed to save PDF: ${error.message}`,
       });
-    }
-  };
-
-  const handleSaveJsonBackup = async () => {
-    if (!currentSessionData) return;
-    try {
-      const images = new Map(sessionImageCache.get(currentSessionData.id) || []);
-      const needsImages = (currentSessionData.noteImages || []).some(image =>
-        !images.has(image.id) && !images.has(String(image.id)) && !image.fileObject);
-      if (needsImages) {
-        for (const image of await loadSessionImages(currentSessionData.id)) {
-          if (!images.has(image.id) && !images.has(String(image.id))) {
-            images.set(String(image.id), image.data);
-          }
-        }
-      }
-      const { saveSessionToJson } = await import("./utils/fileIo");
-      await saveSessionToJson(currentSessionData, images);
-    } catch (error) {
-      console.error("Session Backup Error:", error);
-      setAppNotification({ title: "Save Failed", message: `Failed to save session backup: ${error.message}` });
     }
   };
 
@@ -4831,7 +4825,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         return newCache;
       });
       const notices = [
-        omitted.length ? `The PDF does not carry ${omitted.join(", ")}. Import the session backup (.json) if you need them.` : "",
+        omitted.length ? `PDF reports exported in Firepit do not carry ${omitted.join(", ")}. The original session still has them.` : "",
         linksChanged ? "Firepit changed the punctuation in web or email addresses, so check any in this session." : "",
       ].filter(Boolean);
       if (notices.length) setAppNotification({ title: "Session Imported", message: notices.join(" ") });
@@ -6060,7 +6054,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                   className="app-chrome-meta-group app-chrome-meta-group--tools"
                   aria-label="Import and export"
                 >
-                  <SessionExportMenu onPdf={handleSaveToFile} onBackup={handleSaveJsonBackup} />
+                  <SessionExportButton onExport={handleSaveToFile} />
                   <label
                     className="app-chrome-meta-icon"
                     htmlFor="uncertainty-load-pdf"

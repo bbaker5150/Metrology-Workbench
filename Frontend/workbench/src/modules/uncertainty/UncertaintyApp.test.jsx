@@ -9,8 +9,8 @@ import { MemoryRouter } from "react-router";
 // selected, which this no-backend test never reaches.)
 vi.mock("plotly.js-dist", () => ({ default: {} }));
 const parseFile = vi.hoisted(() => vi.fn());
-const saveJson = vi.hoisted(() => vi.fn());
-vi.mock("./utils/fileIo", () => ({ parseSessionFile: parseFile, saveSessionToJson: saveJson }));
+const savePdf = vi.hoisted(() => vi.fn());
+vi.mock("./utils/fileIo", () => ({ parseSessionFile: parseFile, saveSessionToPdf: savePdf }));
 
 const apiMock = vi.hoisted(() => {
   const state = {
@@ -97,7 +97,7 @@ beforeEach(() => {
   apiMock.patch.mockClear();
   apiMock.delete.mockClear();
   parseFile.mockReset();
-  saveJson.mockReset();
+  savePdf.mockReset().mockResolvedValue({ restorable: true });
   window.localStorage.clear();
 });
 
@@ -123,7 +123,7 @@ describe("UncertaintyApp", () => {
     } finally { log.mockRestore(); }
   });
 
-  test('loads legacy note images before exporting a session JSON backup', async () => {
+  test('loads saved note images before exporting the session PDF', async () => {
     const image = { id: 7, data: 'data:image/png;base64,AQID' };
     apiMock.state.sessions = [{ id: 1, name: 'Bench', uuts: [], tmdes: [], testPoints: [], uncReq: {}, noteImages: [{ id: 7, fileName: 'setup.png' }] }];
     const originalGet = apiMock.get.getMockImplementation();
@@ -132,12 +132,14 @@ describe("UncertaintyApp", () => {
     try {
       render(<ThemeProvider><NotificationProvider><MemoryRouter><UncertaintyApp /></MemoryRouter></NotificationProvider></ThemeProvider>);
       fireEvent.click(await screen.findByRole('button', { name: 'Export session' }));
-      fireEvent.click(screen.getByRole('menuitem', { name: /Session backup/ }));
-      await waitFor(() => expect(saveJson).toHaveBeenCalledOnce());
-      expect(saveJson.mock.calls[0][0].name).toBe('Bench');
-      expect(saveJson.mock.calls[0][1].get('7')).toBe(image.data);
+      await waitFor(() => expect(savePdf).toHaveBeenCalledOnce());
+      expect(savePdf.mock.calls[0][0].name).toBe('Bench');
+      expect(savePdf.mock.calls[0][1].get(7)).toBe(image.data);
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(screen.queryByText(/^Report Saved Without|^Save Failed/)).toBeNull();
+      image.id = 8;
       fireEvent.click(screen.getByRole('button', { name: 'Export session' }));
-      expect(screen.getByRole('menuitem', { name: /PDF report/ })).toBeInTheDocument();
+      expect(await screen.findByText('Report Saved Without Some Images')).toBeInTheDocument();
     } finally { apiMock.get.mockImplementation(originalGet); }
   });
 

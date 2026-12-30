@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Blob as NodeBlob } from "node:buffer";
 import { PDFDocument } from "pdf-lib";
-import { createSessionPdfBytes, parseSessionPdf, parseSessionFile, saveSessionToJson, saveSessionToPdf } from "./fileIo";
+import { createSessionPdfBytes, parseSessionPdf, parseSessionFile, saveSessionToPdf } from "./fileIo";
 
 describe("session PDF round trip", () => {
   it("restores the complete embedded session from the generated report", async () => {
@@ -68,38 +68,16 @@ describe("portable session JSON backups", () => {
     vi.unstubAllGlobals();
   });
 
-  it("round-trips complete session values, embedded DOCX notes and legacy image bytes", async () => {
+  it("imports an existing backup with formatted notes and images", async () => {
     const session = {
-      id: "session-1", name: "Meter / input.exe", notes: "docx:UEsDBAoAAAAAAA==",
+      id: "session-1", name: "Meter", notes: "uncertainty-docx:v1;base64,UEsDBAoAAAAAAA==",
       testPoints: [{ id: "point-1", measured: 12.3, custom: { keep: true } }],
-      qualifierColumnNames: { uut: ["Frequency"] },
       noteImages: [{ id: 7, fileName: "setup.png" }],
     };
-    const append = vi.spyOn(document.body, "appendChild");
-    await saveSessionToJson(session, new Map([["7", new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" })]]));
-    const blob = URL.createObjectURL.mock.calls[0][0];
-    const result = await parseSessionFile({ name: "session.JSON", text: () => blob.text() });
+    const file = jsonFile(backup(session, [{ id: 7, dataUrl: png }]));
+    const result = await parseSessionFile({ ...file, name: "session.JSON" });
     expect(result.session).toEqual(session);
     expect(result.images.get(7)).toBe(png);
-    expect(blob.type).toBe("application/json");
-    expect(append.mock.calls[0][0].download).toMatch(/^Uncertalytics_Meter _ input_exe_.*\.json$/);
-    expect(document.querySelector("a[download]")).toBeNull();
-    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(60000);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:session-backup");
-  });
-
-  it("preserves stored data-URI images without a loaded cache", async () => {
-    const session = { id: 0, testPoints: [], noteImages: [{ id: "photo", fileName: "setup.png", fileObject: png }] };
-    await saveSessionToJson(session);
-    const result = await parseSessionFile({ name: "backup.json", text: () => URL.createObjectURL.mock.calls[0][0].text() });
-    expect(result.session).toEqual(session);
-    expect(result.images.get("photo")).toBe(png);
-  });
-
-  it("refuses an incomplete export instead of dropping a note image", async () => {
-    await expect(saveSessionToJson({ id: 1, testPoints: [], noteImages: [{ id: "photo" }] })).rejects.toThrow("unavailable");
-    expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 
   it("rejects unsupported formats, malformed sessions and incomplete image data", async () => {

@@ -11,7 +11,7 @@ import '/src/index.css';import '/src/app/workbench.css';import '/src/modules/unc
 import React from 'react';import {createRoot} from 'react-dom/client';import axios from 'axios';
 import Library from '/src/modules/uncertainty/features/instruments/components/InstrumentLibraryModal.jsx';
 import Feedback from '/src/modules/uncertainty/components/modals/BugReportModal.jsx';
-import ExportMenu from '/src/modules/uncertainty/components/common/SessionExportMenu.jsx';
+import ExportButton from '/src/modules/uncertainty/components/common/SessionExportButton.jsx';
 import Converter from '/src/modules/uncertainty/components/tools/UnitConverter.jsx';
 import {ThemeProvider} from '/src/shared/ThemeContext.jsx';
 axios.get=async()=>({data:{canValidate:false,reviews:[]}});
@@ -19,7 +19,7 @@ document.body.classList.add('uncertainty-active');
 const instruments=[{id:'meter',scope:'validated',manufacturer:'Bench',model:'Multimeter',functions:[{id:'voltage',name:'DC Voltage',unit:'mV',ranges:[{id:'range',min:0,max:100,unit:'mV',distribution:'2',tolerances:{reading:{value:.005,unit:'%',distribution:'2'},range:{high:.0035,low:-.0035,unit:'%',distribution:'2'}}}]}]}];
 function Harness(){const [active,setActive]=React.useState('library');return <div className="uncertainty-module">
 <button onClick={()=>setActive('library')}>Show library</button><button onClick={()=>setActive('feedback')}>Show feedback</button><button onClick={()=>setActive('converter')}>Show converter</button>
-<ExportMenu onPdf={()=>window.exported='pdf'} onBackup={()=>window.exported='json'}/>
+<ExportButton onExport={()=>window.exported='pdf'}/>
 <Library isOpen={active==='library'} instruments={instruments} onClose={()=>setActive('')} />
 <Feedback isOpen={active==='feedback'} onClose={()=>setActive('')} onSave={async()=>{window.reportSaved=true}} />
 <Converter isOpen={active==='converter'} onClose={()=>setActive('')}/></div>}
@@ -89,10 +89,8 @@ app.whenReady().then(async()=>{
     console.log('PASS shared converter controls, linear scale and absolute/difference temperature');
     await page.getByRole('button',{name:'Close unit converter'}).click();
     await page.getByRole('button',{name:'Export session',exact:true}).click();
-    await page.getByRole('menuitem',{name:/Session backup/}).click();assert.equal(await page.evaluate(()=>window.exported),'json');
-    await page.getByRole('button',{name:'Export session',exact:true}).click();
-    await page.getByRole('menuitem',{name:/PDF report/}).click();assert.equal(await page.evaluate(()=>window.exported),'pdf');
-    assert.deepEqual(errors,[]);console.log('PASS export menu dispatches both formats without errors');console.log('Artifacts:',output);
+    assert.equal(await page.evaluate(()=>window.exported),'pdf');
+    assert.deepEqual(errors,[]);console.log('PASS export button saves the PDF without errors');console.log('Artifacts:',output);
   }catch(error){console.error(error);await page?.screenshot({path:path.join(output,'failure.png')}).catch(()=>{});status=1;}
   finally{clearTimeout(timer);await browser?.close();win?.destroy();await server?.close();app.exit(status);}
 });
