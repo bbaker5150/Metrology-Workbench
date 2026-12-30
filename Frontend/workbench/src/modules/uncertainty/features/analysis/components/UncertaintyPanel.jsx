@@ -65,14 +65,11 @@ import "katex/dist/katex.min.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
-  faPen,
   faTrashAlt,
   faExclamationTriangle,
   faCheckCircle,
   faTimesCircle,
   faMicroscope,
-  faCube,
-  faArrowRight,
   faRulerCombined,
   faTools,
   faBookOpen,
@@ -155,14 +152,8 @@ import {
 // Utils
 import {
   getToleranceSummary,
-  selectGreatestTolerance,
-  getToleranceErrorSummary,
-  getAbsoluteLimits,
-  fullScaleInUnit,
-  calculateUncertaintyFromToleranceObject,
   effectiveFloorTerm,
   canonicalUnit,
-  convertPpmToUnit,
   getUnitDisplayLabel,
   getUniqueUnitDisplayLabels,
   getUniqueUnits,
@@ -883,41 +874,8 @@ const itemStateKey = (kind, itemId) => `${kind}:${itemId || ""}`;
 const cleanFunctionName = (value) => String(value || "").trim();
 const functionNameMatches = (a, b) =>
   cleanFunctionName(a).toLowerCase() === cleanFunctionName(b).toLowerCase();
-const cleanAreaName = (value) => String(value || "").trim();
-const areaNameKey = (value) => cleanAreaName(value).toLowerCase();
 
-const findCanonicalArea = (areas = [], area = {}) => {
-  const byId = area?.id
-    ? areas.find((candidate) => String(candidate.id) === String(area.id))
-    : null;
-  if (byId) return byId;
 
-  const key = areaNameKey(area?.name);
-  return key
-    ? areas.find((candidate) => areaNameKey(candidate.name) === key) || null
-    : null;
-};
-
-const referencesArea = (record = {}, area = {}, canonicalArea = null) => {
-  const areaIds = [area?.id, canonicalArea?.id]
-    .filter(Boolean)
-    .map((id) => String(id));
-  const areaNames = [area?.name, canonicalArea?.name]
-    .map(areaNameKey)
-    .filter(Boolean);
-  const hasId = (id) => id && areaIds.includes(String(id));
-  const hasName = (name) => {
-    const key = areaNameKey(name);
-    return key && areaNames.includes(key);
-  };
-
-  return (
-    hasId(record.measurementAreaId) ||
-    hasName(record.measurementArea) ||
-    hasId(record.instrument?.measurementAreaId) ||
-    hasName(record.instrument?.measurementArea)
-  );
-};
 export const getItemRangeTolerance = (item, rangeId) => {
   const inst = item?.instrument || {};
   const find = (ranges) => (ranges || []).find((r) => rangeMatches(r, rangeId));
@@ -2257,34 +2215,6 @@ export const handoffMaterializedRangeToTolerance = ({
   });
 };
 
-// Inline-editable Description cell: mfr. / model / name as three tabbable
-// sub-fields (feature/inline-instrument-tables). Edits stay local while typing
-// and commit on blur, so we PUT the session once per field, not per keystroke.
-// `onCommit(field, value)` receives field ∈ {make, model, name}.
-// Per-area (+) button in the subsection header (replaces the instrument count).
-// pointerEvents:auto is required because the area-section row sets
-// `pointer-events:none` (App.css) — without this the button is unclickable.
-const inlineAreaAddBtnStyle = {
-  marginLeft: "8px",
-  background: "transparent",
-  border: "1px solid var(--border-color)",
-  borderRadius: "4px",
-  color: "var(--text-color-muted)",
-  cursor: "pointer",
-  padding: "0 7px",
-  fontSize: "0.72rem",
-  lineHeight: "1.6",
-  pointerEvents: "auto",
-};
-const inlineDescInputStyle = {
-  background: "transparent",
-  border: "1px solid transparent",
-  borderRadius: "4px",
-  padding: "2px 5px",
-  color: "var(--text-color)",
-  font: "inherit",
-  width: "100%",
-};
 function associatedTypeBRecords(item, library, submittedOnly = false) {
   const definition = item.instrument || {};
   if (Array.isArray(definition.typeBComponents)) return definition.typeBComponents;
@@ -3879,19 +3809,6 @@ const TOLERANCE_TYPE_OPTIONS = [
 
 const getToleranceComponent = (tolerance = {}, typeKey) =>
   tolerance?.[typeKey] || null;
-const hasToleranceComponentValue = (component) => {
-  if (!component) return false;
-  return (
-    component.high !== undefined ||
-    component.low !== undefined ||
-    component.value !== undefined ||
-    component.limit !== undefined
-  );
-};
-const firstToleranceType = (tolerance = {}) =>
-  TOLERANCE_TYPE_OPTIONS.find((opt) =>
-    hasToleranceComponentValue(getToleranceComponent(tolerance, opt.key)),
-  )?.key || "reading";
 // True when a tolerance term carries an actual numeric magnitude (not just an
 // empty shell). Used to decide which terms to keep vs. drop when the editable
 // tolerance cell closes — blank terms are excluded so the clean summary stays
@@ -4276,10 +4193,6 @@ const toleranceInputStyleFor = (value, { minCh = 5 } = {}) => {
   };
 };
 
-const activeToleranceTypeKeys = (tolerance = {}) =>
-  TOLERANCE_TYPE_OPTIONS.filter((opt) =>
-    Object.prototype.hasOwnProperty.call(tolerance || {}, opt.key),
-  ).map((opt) => opt.key);
 
 const ToleranceTermEditor = ({
   tolerance = {},
@@ -6719,477 +6632,9 @@ export const findUpdatedUutToleranceForPoint = (previousUut, updatedUut, point) 
   } : null;
 };
 
-// --- SHARED HELPER: Calculate Tolerance & Limits (Core Logic) ---
-const calculateToleranceMetrics = (activeTolerance, nominalObj) => {
-  const nominalVal = parseFloat(nominalObj?.value);
-
-  if (!activeTolerance || Object.keys(activeTolerance).length === 0) {
-    return {
-      numericTolerance: null,
-      limits: { low: "-", high: "-" },
-      display: "No Range / Spec",
-    };
-  }
-
-  if (isNaN(nominalVal)) {
-    return {
-      numericTolerance: null,
-      limits: { low: "-", high: "-" },
-      display: "No Value",
-    };
-  }
-
-  // 1. Try Meticulous Calculation (Complex Objects: Reading + Floor)
-  const getComponentValue = (comp) => {
-    if (comp === undefined || comp === null) return 0;
-    if (typeof comp === "object") {
-      const valStr = comp.high || comp.value || comp.tolerance;
-      const parsed = parseFloat(valStr);
-      return isNaN(parsed) ? 0 : parsed;
-    }
-    const parsed = parseFloat(comp);
-    return isNaN(parsed) ? 0 : parsed;
-  };
-
-  let total = 0;
-  let found = false;
-
-  // Reading
-  const readingComp =
-    activeTolerance.reading || activeTolerance.tolerances?.reading;
-  if (readingComp) {
-    const readingPcn = getComponentValue(readingComp);
-    if (readingPcn !== 0) {
-      total += Math.abs(nominalVal * (readingPcn / 100));
-      found = true;
-    }
-  }
-
-  // Floor
-  const floorComp = activeTolerance.floor || activeTolerance.tolerances?.floor;
-  if (floorComp) {
-    const floorVal = getComponentValue(floorComp);
-    if (floorVal !== 0) {
-      total += Math.abs(floorVal);
-      found = true;
-    }
-  }
-
-  // Generic (Single Value)
-  if (!found && (activeTolerance.tolerance || activeTolerance.value)) {
-    const tolVal = getComponentValue(activeTolerance);
-    if (tolVal !== 0) {
-      total += Math.abs(tolVal);
-      found = true;
-    }
-  }
-
-  // Range (% of Full Scale) - FIX
-  const rangeComp =
-    activeTolerance.tolerances?.range ||
-    (typeof activeTolerance.range === "object" ? activeTolerance.range : null);
-  if (rangeComp) {
-    const rangePcn = parseFloat(rangeComp.high) || Math.abs(parseFloat(rangeComp.low)) || 0;
-
-    const fs = fullScaleInUnit({ ...activeTolerance, range: rangeComp }, nominalObj.unit);
-
-    if (rangePcn !== 0 && !isNaN(fs)) {
-      // Basic % of Range calculation
-      total += Math.abs(fs * (rangePcn / 100));
-      found = true;
-    }
-  }
-
-  let numericTolerance = null;
-
-  if (found) {
-    numericTolerance = total;
-  } else {
-    // 2. Fallback: Parse Standard Utility String
-    const utilResult = getToleranceErrorSummary(activeTolerance, nominalObj);
-    if (
-      utilResult &&
-      utilResult !== "Not Calculated" &&
-      utilResult !== "± -" &&
-      !utilResult.includes("NaN")
-    ) {
-      const match = utilResult.match(/±\s*([\d.]+)/);
-      if (match && match[1]) {
-        numericTolerance = parseFloat(match[1]);
-      }
-    }
-  }
-
-  // Format Results
-  if (numericTolerance !== null) {
-    const low = nominalVal - numericTolerance;
-    const high = nominalVal + numericTolerance;
-    return {
-      numericTolerance,
-      limits: { low: low.toPrecision(6), high: high.toPrecision(6) },
-      display: `± ${Number(numericTolerance.toPrecision(4))} ${nominalObj?.unit || ""}`,
-    };
-  }
-
-  return {
-    numericTolerance: null,
-    limits: { low: "-", high: "-" },
-    display: "No Range / Spec",
-  };
-};
 
 // --- HELPERS FOR EQUATION EDITOR ---
 
-// ---  Inline Quick Add Row Component ---
-const QuickAddRow = ({
-  selectedUuts,
-  localRangeIndices,
-  resolveRangeHelper,
-  onSave,
-  showAreaColumn,
-  sessionData,
-  // NEW PROPS
-  viewMode,
-  rangeData,
-  contextId, // usually the UUT ID in range view
-  hoveredCell,
-  setHoveredCell,
-}) => {
-  // Local state for the inputs
-  const [val, setVal] = useState("");
-  const [unit, setUnit] = useState("");
-  const [section, setSection] = useState("");
-
-  // Determine effective selection based on View Mode
-  const effectiveSelectedUuts = useMemo(() => {
-    if (viewMode === "range" && contextId) {
-      const uut = sessionData.uuts.find((u) => u.id === contextId);
-      return uut ? [uut] : [];
-    }
-    return selectedUuts;
-  }, [viewMode, contextId, selectedUuts, sessionData.uuts]);
-
-  const isDisabled = effectiveSelectedUuts.length === 0;
-
-  // Auto-detect unit from selected UUT when selection changes
-  useEffect(() => {
-    if (effectiveSelectedUuts.length > 0) {
-      const primaryUut = effectiveSelectedUuts[0];
-
-      // If in Range View, use the specific range passed down
-      if (viewMode === "range" && rangeData?.unit) {
-        if (!unit) setTimeout(() => setUnit(rangeData.unit), 0);
-      }
-      // Otherwise resolve normally
-      else {
-        const { activeRange } = resolveRangeHelper(
-          primaryUut,
-          localRangeIndices,
-          null,
-          null,
-        );
-        if (activeRange?.unit && !unit) {
-          setTimeout(() => setUnit(activeRange.unit), 0);
-        }
-      }
-    }
-  }, [
-    effectiveSelectedUuts,
-    localRangeIndices,
-    resolveRangeHelper,
-    unit,
-    viewMode,
-    rangeData,
-  ]);
-
-  // Real-time Preview Calculation
-  const previewMetrics = useMemo(() => {
-    if (!val) return { display: "-", limits: { low: "-", high: "-" } };
-
-    let activeTolerance = {};
-
-    // If in Range View, FORCE the specific range
-    if (viewMode === "range" && rangeData) {
-      activeTolerance = rangeData;
-    }
-    // Otherwise use selection logic
-    else if (effectiveSelectedUuts.length > 0) {
-      const primaryUut = effectiveSelectedUuts[0];
-      const nominalObj = { value: val, unit: unit };
-      const { activeRange } = resolveRangeHelper(
-        primaryUut,
-        localRangeIndices,
-        null,
-        nominalObj,
-      );
-      activeTolerance = activeRange || {};
-    }
-
-    // Calculate limits
-    return calculateToleranceMetrics(activeTolerance, {
-      value: val,
-      unit: unit,
-    });
-  }, [
-    val,
-    unit,
-    effectiveSelectedUuts,
-    localRangeIndices,
-    resolveRangeHelper,
-    viewMode,
-    rangeData,
-  ]);
-
-  const handleSave = () => {
-    if (!val || !unit) return;
-
-    // Determine Measurement Area ID (Robust Lookup)
-    let areaId = null;
-    if (effectiveSelectedUuts.length > 0) {
-      const primaryUut = effectiveSelectedUuts[0];
-      if (primaryUut.measurementAreaId) {
-        areaId = primaryUut.measurementAreaId;
-      } else if (primaryUut.measurementArea && sessionData?.measurementAreas) {
-        const matchedArea = sessionData.measurementAreas.find(
-          (a) => a.name === primaryUut.measurementArea,
-        );
-        if (matchedArea) areaId = matchedArea.id;
-      }
-    }
-
-    // Construct payload
-    const newPoint = {
-      section: section,
-      measurementType: "direct",
-      testPointInfo: {
-        parameter: { name: "Measurement", value: val, unit: unit },
-      },
-      associatedUutIds: effectiveSelectedUuts.map((u) => u.id),
-      measurementAreaId: areaId,
-    };
-
-    // CRITICAL FIX: If in Range View, inject the specific tolerance
-    if (viewMode === "range" && rangeData) {
-      newPoint.uutTolerance = rangeData;
-    }
-
-    onSave(newPoint);
-    setVal("");
-  };
-
-  const handleKeyDown = (e) => {
-    if (e.key === "Enter") handleSave();
-  };
-
-  return (
-    <tr
-      style={{
-        borderBottom: "1px solid var(--border-color)",
-        backgroundColor: "var(--background-secondary)",
-        transition: "background-color 0.2s ease",
-      }}
-    >
-      <td
-        className={`cell-section ${hoveredCell?.tableId === "points" && hoveredCell?.colIndex === 0 ? "col-hovered" : ""}`}
-        onMouseEnter={() =>
-          setHoveredCell && setHoveredCell({ tableId: "points", colIndex: 0 })
-        }
-        style={{ padding: "4px 8px" }}
-      >
-        <input
-          type="text"
-          placeholder="Section"
-          value={section}
-          onChange={(e) => setSection(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={isDisabled}
-          className="quick-add-input organic-input"
-          style={{
-            width: "100%",
-            background: "transparent",
-            border: "none",
-            padding: "6px 0",
-            fontSize: "0.9rem",
-            color: "var(--text-color)",
-            outline: "none",
-            borderBottom: "1px solid transparent",
-            transition: "border-color 0.2s",
-          }}
-          onFocus={(e) =>
-            (e.target.style.borderBottom = "1px solid var(--primary-color)")
-          }
-          onBlur={(e) =>
-            (e.target.style.borderBottom = "1px solid transparent")
-          }
-        />
-      </td>
-      <td
-        className={`cell-value ${hoveredCell?.tableId === "points" && hoveredCell?.colIndex === 1 ? "col-hovered" : ""}`}
-        onMouseEnter={() =>
-          setHoveredCell && setHoveredCell({ tableId: "points", colIndex: 1 })
-        }
-        style={{ padding: "4px 8px" }}
-      >
-        <input
-          type="text"
-          placeholder={isDisabled ? "Select UUT..." : "Value..."}
-          value={val}
-          onChange={(e) => setVal(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={isDisabled}
-          className="quick-add-input organic-input"
-          style={{
-            width: "100%",
-            background: "transparent",
-            border: "none",
-            padding: "6px 0",
-            fontSize: "0.9rem",
-            fontWeight: 600,
-            color: "var(--primary-color)",
-            outline: "none",
-            borderBottom: "1px solid transparent",
-            transition: "border-color 0.2s",
-          }}
-          onFocus={(e) =>
-            (e.target.style.borderBottom = "1px solid var(--primary-color)")
-          }
-          onBlur={(e) =>
-            (e.target.style.borderBottom = "1px solid transparent")
-          }
-        />
-      </td>
-      <td
-        className={`cell-unit ${hoveredCell?.tableId === "points" && hoveredCell?.colIndex === 2 ? "col-hovered" : ""}`}
-        onMouseEnter={() =>
-          setHoveredCell && setHoveredCell({ tableId: "points", colIndex: 2 })
-        }
-        style={{ padding: "4px 8px" }}
-      >
-        <input
-          type="text"
-          placeholder="Unit"
-          value={unit}
-          onChange={(e) => setUnit(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={isDisabled}
-          className="quick-add-input organic-input"
-          style={{
-            width: "100%",
-            background: "transparent",
-            border: "none",
-            padding: "6px 0",
-            fontSize: "0.9rem",
-            color: "var(--text-color-muted)",
-            outline: "none",
-            borderBottom: "1px solid transparent",
-            transition: "border-color 0.2s",
-          }}
-          onFocus={(e) =>
-            (e.target.style.borderBottom = "1px solid var(--primary-color)")
-          }
-          onBlur={(e) =>
-            (e.target.style.borderBottom = "1px solid transparent")
-          }
-        />
-      </td>
-      {/* Live Preview Columns */}
-      <td
-        className={`cell-tolerance ${hoveredCell?.tableId === "points" && hoveredCell?.colIndex === 3 ? "col-hovered" : ""}`}
-        onMouseEnter={() =>
-          setHoveredCell && setHoveredCell({ tableId: "points", colIndex: 3 })
-        }
-        style={{
-          padding: "4px 8px",
-          verticalAlign: "middle",
-          fontSize: "0.85rem",
-          fontStyle: "italic",
-          color: "var(--text-color-muted)",
-        }}
-      >
-        {previewMetrics.display}
-      </td>
-      <td
-        className={`cell-limit ${hoveredCell?.tableId === "points" && hoveredCell?.colIndex === 4 ? "col-hovered" : ""}`}
-        onMouseEnter={() =>
-          setHoveredCell && setHoveredCell({ tableId: "points", colIndex: 4 })
-        }
-        style={{
-          padding: "4px 8px",
-          verticalAlign: "middle",
-          fontSize: "0.85rem",
-          color: "var(--text-color-muted)",
-          position: "relative",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <span>
-            {previewMetrics.limits.low !== "-" ? (
-              <>
-                <span style={{ opacity: 0.7 }}>
-                  {previewMetrics.limits.low}
-                </span>
-                <span style={{ margin: "0 4px", fontSize: "0.75rem" }}>→</span>
-                <span style={{ opacity: 0.7 }}>
-                  {previewMetrics.limits.high}
-                </span>
-              </>
-            ) : (
-              "-"
-            )}
-          </span>
-          {!showAreaColumn && !isDisabled && val && (
-            <button
-              onClick={handleSave}
-              className="btn-icon-only"
-              style={{
-                color: "var(--primary-color)",
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                marginLeft: "8px",
-              }}
-            >
-              <FontAwesomeIcon icon={faArrowRight} />
-            </button>
-          )}
-        </div>
-      </td>
-      {showAreaColumn && (
-        <td className="cell-area">
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <span></span>
-            {!isDisabled && val && (
-              <button
-                onClick={handleSave}
-                className="btn-icon-only"
-                style={{
-                  color: "var(--primary-color)",
-                  background: "transparent",
-                  border: "none",
-                  cursor: "pointer",
-                }}
-              >
-                <FontAwesomeIcon icon={faArrowRight} />
-              </button>
-            )}
-          </div>
-        </td>
-      )}
-    </tr>
-  );
-};
 
 const cancelReviewDrag = event => {
   event.preventDefault();
@@ -7825,25 +7270,6 @@ const SummaryDashboard = ({
     }
   };
 
-  // --- Picking an existing library instrument from the description dropdown ---
-  // Populate the row from the library instrument; if the instrument carries a
-  // measurement area the session doesn't have yet, create it on the fly so the
-  // row drops into a (new) area subsection automatically.
-  const ensureAreaForInstrument = (areas, inst, { hiddenFromSidebar = false } = {}) => {
-    const areaName = (inst.measurementArea || "").trim();
-    if (!areaName) return { areas, area: null };
-    const existing = (areas || []).find(
-      (a) => (a.name || "").toLowerCase() === areaName.toLowerCase(),
-    );
-    if (existing) return { areas, area: existing };
-    const color =
-      typeof inst.measurementAreaColor === "string" &&
-      inst.measurementAreaColor.startsWith("#")
-        ? inst.measurementAreaColor
-        : newMeasurementAreaColor({ ...sessionData, measurementAreas: areas });
-    const area = { id: uuidv4(), name: areaName, color, hiddenFromSidebar };
-    return { areas: [...(areas || []), area], area };
-  };
 
   const instrumentDefFromLibrary = (existing, inst, { track = false, localCopy = false } = {}) => {
     const pickedLocalId = ["local", "pending"].includes(inst.scope) ? inst.id : null;
@@ -7959,16 +7385,6 @@ const SummaryDashboard = ({
   const allowInstrumentDrop = (e) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-  };
-  const resolveItemAreaId = (kind, item) => {
-    if (!item) return "";
-    if (kind === "uut") return item.measurementAreaId || "";
-    if (item.measurementAreaId) return item.measurementAreaId;
-    const name = item.instrument?.measurementArea || item.measurementArea || "";
-    const area = (sessionData.measurementAreas || []).find(
-      (a) => name && a.name === name,
-    );
-    return area ? area.id : "";
   };
   const handleInstrumentDropOnArea = (kind, areaKey) => (event) => {
     const area = resolveSessionMeasurementAreas(sessionData, { kind }).find(a => a.key === areaKey);
@@ -8151,39 +7567,6 @@ const SummaryDashboard = ({
     const index = ranges.findIndex((range) => sameId(range.id, newRangeId));
     setIdx((prev) => ({ ...prev, [item.id]: index >= 0 ? index : 0 }));
   };
-  // Create a range from the ghost add-row once the user has entered bounds and
-  // left the row (the ghost buffers until then — see GhostRangeRow). Seeds the
-  // tolerance structure from the active range, writes the entered bounds/unit in
-  // one transform, and makes it the active range.
-  const materializeGhostRange = (
-    kind,
-    item,
-    activeRangeId,
-    { min, max, unit, isSingleValue, value },
-    { openTolerance = false } = {},
-  ) => {
-    if (!onSessionSave) return;
-    if (isSingleValue ? value === "" : min === "" && max === "") return;
-    const { item: withRange, newRangeId } = addRangeToItem(item, activeRangeId);
-    const patch = isSingleValue
-      ? { isSingleValue: true, value, min: value, max: value, unit }
-      : { min, max, unit };
-    const updated = applyItemRangePatch(withRange, newRangeId, patch);
-    persistItem(kind, updated);
-    if (openTolerance) {
-      handoffMaterializedRangeToTolerance({
-        kind,
-        itemId: item.id,
-        newRangeId,
-        setPendingToleranceRangeKey,
-        setExpandedRangeKeys,
-      });
-    }
-    const setIdx = kind === "uut" ? setLocalRangeIndices : setTmdeRangeIndices;
-    const resolved = resolveUutRangeHelper(updated, {}, null, null).ranges || [];
-    const newIdx = newRangeId ? resolved.findIndex((r) => sameId(r.id, newRangeId)) : -1;
-    setIdx((prev) => ({ ...prev, [item.id]: newIdx >= 0 ? newIdx : 0 }));
-  };
   const handleRemoveRange = (kind, item, rangeId) => {
     if (!onSessionSave) return;
     const updated = removeParentRangeFromItem(item, rangeId);
@@ -8277,28 +7660,6 @@ const SummaryDashboard = ({
     persistInlineItem(kind, updatedItem);
   };
 
-  // ----- Function subsections (the table's grouping axis) -----
-  // A function's color/name live in session.measurementAreaGroups, the same source the
-  // sidebar reads, so a recolor/rename here is reflected in the sidebar tree.
-  const upsertFunctionGroup = (fnKey, patch) => {
-    const existing = Array.isArray(sessionData.measurementAreaGroups)
-      ? sessionData.measurementAreaGroups
-      : [];
-    const patchKind = patch.kind || null;
-    let found = false;
-    const next = existing.map((fg) => {
-      if (
-        makeFunctionKey(fg.name, fg.unit) === fnKey &&
-        (!patchKind || !fg.kind || fg.kind === patchKind)
-      ) {
-        found = true;
-        return { ...fg, ...patch };
-      }
-      return fg;
-    });
-    if (!found) next.push(patch);
-    return next;
-  };
 
   const handleFunctionColorChange = (fn, color) => {
     if (onSessionSave) onSessionSave(setMeasurementAreaColor(latestSessionDataRef.current, fn, color));
@@ -8721,25 +8082,6 @@ const SummaryDashboard = ({
     return { item, ranges, activeRange };
   };
 
-  // Activate a single range row in the expanded "view all ranges" view. Unlike a
-  // normal instrument-row click (which toggles selection), this ALWAYS selects
-  // the instrument and marks the clicked range as active, so the Range/Tolerance
-  // column-header +/- buttons reliably target that specific range (e.g. adding a
-  // tolerance term to a freshly-added range). Wired as onMouseDownCapture so it
-  // fires before inner controls' own mousedown — clicking a tolerance component
-  // on another range makes THAT range active too.
-  const activateRangeRow = (kind, itemId, index) => {
-    onInstrumentSelection();
-    if (kind === "uut") {
-      setSelectedTmdeIds([]);
-      setSelectedUutIds([itemId]);
-    } else {
-      setSelectedUutIds([]);
-      setSelectedTmdeIds([itemId]);
-    }
-    const setIdx = kind === "uut" ? setLocalRangeIndices : setTmdeRangeIndices;
-    setIdx((prev) => ({ ...prev, [itemId]: index }));
-  };
   const selectRangeRow = (event, kind, item, index, rangeId, stateItemId = item.id) => {
     // React portal events still capture through their source row. Editing a
     // floating unit equation must not replace the current row selection.
@@ -8998,48 +8340,7 @@ const SummaryDashboard = ({
     );
   };
 
-  // The buffered "add" row at the bottom of an expanded range list.
-  const renderGhostRangeRow = (
-    kind,
-    item,
-    activeRange,
-    { includeDistribution, stateId = item.id },
-  ) => (
-    <GhostRangeRow
-      key={`ghost-${kind}-${stateId}`}
-      unit={activeRange?.unit || ""}
-      includeDistribution={includeDistribution}
-      dataGroup={itemStateKey(kind, stateId)}
-      onMaterialize={(bounds, options) =>
-        materializeGhostRange(kind, item, rangeIdOf(activeRange) ?? null, bounds, options)
-      }
-    />
-  );
 
-  // The single control that replaces the old +/trash/eye header trio: expands the
-  // instrument's range list inline (where ranges are edited, added via the ghost
-  // row, and removed by clearing bounds). Click-away collapses it (see the
-  // expandedRangeKeys mousedown effect).
-  const renderRangeExpandButton = (kind, item, rangeCount) => {
-    if (!onSessionSave) return null;
-    return (
-      <button
-        type="button"
-        className="range-expand-btn"
-        title="Edit ranges"
-        aria-label="Edit ranges"
-        onClick={(e) => {
-          e.stopPropagation();
-          toggleShowAllRanges(kind, item.id);
-        }}
-      >
-        <FontAwesomeIcon icon={faChevronDown} size="xs" />
-        <span className="range-expand-btn-label">
-          {rangeCount > 1 ? `${rangeCount} ranges` : "edit / add"}
-        </span>
-      </button>
-    );
-  };
 
   // Filter Data based on Hierarchy
   const {
@@ -9721,9 +9022,6 @@ const SummaryDashboard = ({
     lastSelectionTarget,
   ]);
 
-  const resolveRangeWrapper = (uut, indices, savedTol, nominal) => {
-    return resolveUutRangeHelper(uut, indices, savedTol, nominal);
-  };
 
   const renderSpecificationsButton = (kind, item) => <InstrumentSpecificationsButton
     name={formatInstrumentIdentity(item, "Untitled instrument")}
@@ -11418,16 +10716,6 @@ function DetailedView({
   const pasteDestinationRef = useRef(null);
   const selectedInstrumentAreasRef = useRef({});
   const instrumentDragSelectionRef = useRef(null);
-  const resolveDetailAreaId = (kind, item) => {
-    if (!item) return "";
-    if (kind === "uut") return item.measurementAreaId || "";
-    if (item.measurementAreaId) return item.measurementAreaId;
-    const name = item.instrument?.measurementArea || item.measurementArea || "";
-    const area = (sessionData.measurementAreas || []).find(
-      (a) => name && a.name === name,
-    );
-    return area ? area.id : "";
-  };
   const copyInstrument = (kind, item, mode = "copy") => {
     rangeClipboard = null;
     const items = selectedInstrumentEntries(latestSessionDataRef.current, selectedUutIds, selectedTmdeIds, kind, item,
@@ -12159,31 +11447,6 @@ function DetailedView({
     }
   };
 
-  // --- Library pick from the description dropdown (auto-creates the area) ---
-  const ensureAreaForInstrument = (areas, inst, { hiddenFromSidebar = false } = {}) => {
-    const areaName = (inst.measurementArea || "").trim();
-    if (!areaName) return { areas, area: null };
-    const existing = (areas || []).find(
-      (a) => (a.name || "").toLowerCase() === areaName.toLowerCase(),
-    );
-    if (existing) return { areas, area: existing };
-    const color =
-      typeof inst.measurementAreaColor === "string" &&
-      inst.measurementAreaColor.startsWith("#")
-        ? inst.measurementAreaColor
-        : newMeasurementAreaColor({ ...sessionData, measurementAreas: areas });
-    const area = { id: uuidv4(), name: areaName, color, hiddenFromSidebar };
-    return { areas: [...(areas || []), area], area };
-  };
-  const findLinkedLocalInstrument = (inst) => {
-    const sourceId = inst?.sourceId || (inst?.scope === "validated" ? inst.id : null);
-    if (!sourceId) return null;
-    return (instruments || []).find(
-      (candidate) =>
-        candidate.scope === "local" &&
-        String(candidate.sourceId) === String(sourceId),
-    );
-  };
   const instrumentDefFromLibrary = (existing, inst, { track = false, localCopy = false } = {}) => {
     const pickedLocalId = ["local", "pending"].includes(inst.scope) ? inst.id : null;
     const sourceId = inst.sourceId || (inst.scope === "validated" ? inst.id : undefined);
@@ -12351,36 +11614,6 @@ function DetailedView({
     onSessionSave(next);
     setSelectedRangeIds({});
   };
-  // Create a range from the buffered ghost add-row (see SummaryDashboard twin).
-  const materializeGhostRangeDetail = (
-    kind,
-    item,
-    activeRangeId,
-    { min, max, unit, isSingleValue, value },
-    { openTolerance = false } = {},
-  ) => {
-    if (!onSessionSave) return;
-    if (isSingleValue ? value === "" : min === "" && max === "") return;
-    const { item: withRange, newRangeId } = addRangeToItem(item, activeRangeId);
-    const patch = isSingleValue
-      ? { isSingleValue: true, value, min: value, max: value, unit }
-      : { min, max, unit };
-    const updated = applyItemRangePatch(withRange, newRangeId, patch);
-    persistInlineItemDetail(kind, updated);
-    if (openTolerance) {
-      handoffMaterializedRangeToTolerance({
-        kind,
-        itemId: item.id,
-        newRangeId,
-        setPendingToleranceRangeKey,
-        setExpandedRangeKeys,
-      });
-    }
-    const setIdx = kind === "uut" ? setLocalRangeIndices : setTmdeRangeIndices;
-    const resolved = resolveUutRangeHelper(updated, {}, null, null).ranges || [];
-    const newIdx = newRangeId ? resolved.findIndex((r) => sameId(r.id, newRangeId)) : -1;
-    setIdx((prev) => ({ ...prev, [item.id]: newIdx >= 0 ? newIdx : 0 }));
-  };
   // Instant, confirm-free deletion (context-menu delete path).
   const deleteRangeDetail = (kind, item, rangeId) => {
     if (!onSessionSave) return;
@@ -12525,22 +11758,6 @@ function DetailedView({
     return { item, ranges, activeRange };
   };
 
-  // Detailed-View counterparts of activateRangeRow / renderRangeRowCells (see
-  // the Session-Overview panel). Same behaviour, wired to the *Detail handlers
-  // and this view's extra columns. `cols` carries the per-column index used for
-  // column-hover highlighting, which differs between the UUT and TMDE tables.
-  const activateRangeRowDetail = (kind, itemId, index) => {
-    onInstrumentSelection();
-    if (kind === "uut") {
-      setSelectedTmdeIds([]);
-      setSelectedUutIds([itemId]);
-    } else {
-      setSelectedUutIds([]);
-      setSelectedTmdeIds([itemId]);
-    }
-    const setIdx = kind === "uut" ? setLocalRangeIndices : setTmdeRangeIndices;
-    setIdx((prev) => ({ ...prev, [itemId]: index }));
-  };
   const selectRangeRowDetail = (event, kind, item, index, rangeId, stateItemId = item.id) => {
     if (event.target.closest(INLINE_EDITOR_PORTAL_SELECTOR)) return;
     if (event.button !== undefined && event.button !== 0) return;
@@ -12775,50 +11992,6 @@ function DetailedView({
     );
   };
 
-  // Buffered "add" row for the Detailed View (see SummaryDashboard twin). The
-  // extra Distribution column means the ghost mirrors includeDistribution.
-  const renderGhostRangeRowDetail = (
-    kind,
-    item,
-    activeRange,
-    { includeDistribution, stateId = item.id },
-  ) => (
-    <GhostRangeRow
-      key={`ghost-${kind}-${stateId}`}
-      unit={activeRange?.unit || ""}
-      includeDistribution={includeDistribution}
-      dataGroup={itemStateKey(kind, stateId)}
-      onMaterialize={(bounds, options) =>
-        materializeGhostRangeDetail(
-          kind,
-          item,
-          rangeIdOf(activeRange) ?? null,
-          bounds,
-          options,
-        )
-      }
-    />
-  );
-  const renderRangeExpandButtonDetail = (kind, item, rangeCount) => {
-    if (!onSessionSave) return null;
-    return (
-      <button
-        type="button"
-        className="range-expand-btn"
-        title="Edit ranges"
-        aria-label="Edit ranges"
-        onClick={(e) => {
-          e.stopPropagation();
-          toggleShowAllRangesDetail(kind, item.id);
-        }}
-      >
-        <FontAwesomeIcon icon={faChevronDown} size="xs" />
-        <span className="range-expand-btn-label">
-          {rangeCount > 1 ? `${rangeCount} ranges` : "edit / add"}
-        </span>
-      </button>
-    );
-  };
 
   const equationInputRef = useRef(null);
   const equationEditorSurfaceRef = useRef(null);
@@ -13177,25 +12350,6 @@ function DetailedView({
 
   // --- Function subsections (detail view parity with the Session Overview) ---
 
-  const upsertFunctionGroupDetail = (fnKey, patch) => {
-    const existing = Array.isArray(sessionData.measurementAreaGroups)
-      ? sessionData.measurementAreaGroups
-      : [];
-    const patchKind = patch.kind || null;
-    let found = false;
-    const next = existing.map((fg) => {
-      if (
-        makeFunctionKey(fg.name, fg.unit) === fnKey &&
-        (!patchKind || !fg.kind || fg.kind === patchKind)
-      ) {
-        found = true;
-        return { ...fg, ...patch };
-      }
-      return fg;
-    });
-    if (!found) next.push(patch);
-    return next;
-  };
 
   const handleFunctionColorChange = (fn, color) => {
     if (onSessionSave) onSessionSave(setMeasurementAreaColor(latestSessionDataRef.current, fn, color));
@@ -13530,47 +12684,7 @@ function DetailedView({
 
 
 
-  const groupedUnitOptions = useMemo(() => {
-    const allSupportedUnits = getUniqueUnits(Object.keys(unitSystem.units));
-    const options = [];
-    const usedUnits = new Set();
 
-    Object.entries(unitCategories).forEach(([category, units]) => {
-      const validUnits = getUniqueUnits(units).filter((u) =>
-        allSupportedUnits.includes(u),
-      );
-      if (validUnits.length > 0) {
-        options.push({
-          label: category,
-          options: validUnits.map((u) => {
-            usedUnits.add(u);
-            return { value: u, label: getUnitDisplayLabel(u) };
-          }),
-        });
-      }
-    });
-
-    const leftovers = allSupportedUnits
-      .filter((u) => !usedUnits.has(u))
-      .sort()
-      .map((u) => ({ value: u, label: getUnitDisplayLabel(u) }));
-
-    if (leftovers.length > 0) {
-      options.push({ label: "Other", options: leftovers });
-    }
-
-    return options;
-  }, []);
-
-  const activeMeasurementAreaId = resolvePointAreaId(
-    testPointData,
-    sessionData.uuts,
-    sessionData.measurementAreas,
-    activePointUutId,
-  );
-  const activeMeasurementArea = sessionData.measurementAreas?.find(
-    (area) => area.id === activeMeasurementAreaId,
-  );
   const isDerived = testPointData.measurementType === "derived";
 
   useEffect(() => {
@@ -13670,10 +12784,6 @@ function DetailedView({
     ],
   );
 
-  // --- HANDLERS ---
-  const handleUutCheckboxChange = (uutId) => {
-    onToggleUut(uutId);
-  };
 
   const handleRangeChange = (
     uutId,
@@ -14439,21 +13549,6 @@ function DetailedView({
     onUpdateTestPoint?.({ budgetComponentOrder: [...otherIds, ...order] });
   }, [onUpdateTestPoint, testPointData.budgetComponentOrder]);
 
-  const inferVariableUnit = useCallback(
-    (variableName) => {
-      const targetName = String(variableName || "").trim().toLowerCase();
-      if (!targetName) return "";
-
-      for (const tmde of relevantTmdes) {
-        const match = instrumentFunctions(tmde).find(
-          (fn) => String(fn.name || "").trim().toLowerCase() === targetName,
-        );
-        if (match?.unit) return match.unit;
-      }
-      return "";
-    },
-    [relevantTmdes, sessionData],
-  );
 
   const getVariableNominal = useCallback(
     (symbol, variableName = "") => {
@@ -14542,236 +13637,10 @@ function DetailedView({
     return unique.length === 1 ? unique[0] : null;
   };
 
-  const tmdeMasterIdOf = (tmde) => tmde?.sourceId ?? tmde?.id;
-  const sameTmdeMaster = (tmde, masterTmde) =>
-    String(tmdeMasterIdOf(tmde) ?? "") === String(masterTmde?.id ?? "");
-  const sameVariableType = (tmde, variableType) =>
-    String(tmde?.variableType || "").trim() === String(variableType || "").trim();
-  const derivedTmdeInstanceId = (masterId, variableType) =>
-    `${String(masterId)}::${String(variableType || "input").trim() || "input"}`;
 
-  const handleAssignTmdeToInput = (
-    masterTmde,
-    variableType,
-    functionKey = null,
-    options = {},
-  ) => {
-    const variableSymbol = Object.entries(testPointData.variableMappings || {}).find(
-      ([, name]) =>
-        String(name || "").trim() === String(variableType || "").trim(),
-    )?.[0];
-    const savedVariableNominal =
-      (variableSymbol && testPointData.variableNominals?.[variableSymbol]) || {};
-    const inferredVariableUnit = inferVariableUnit(variableType);
-    const existing = tmdeTolerancesData.find(
-      (tmde) =>
-        sameTmdeMaster(tmde, masterTmde) &&
-        sameVariableType(tmde, variableType),
-    );
-    const variableNominal = getNominalForVariableType(variableType);
-    const rangeNominal =
-      variableNominal?.value !== "" && variableNominal?.unit
-        ? variableNominal
-        : null;
-    const shouldApplyTmdeUnitDefault = (previousInstance = null) => {
-      const previousUnit = previousInstance?.measurementPoint?.unit || "";
-      const currentSavedUnit = savedVariableNominal.unit || "";
-      return (
-        !currentSavedUnit ||
-        currentSavedUnit === previousUnit ||
-        currentSavedUnit === inferredVariableUnit
-      );
-    };
-    const buildAssignedInstance = (baseInstance = null, previousInstance = null) => {
-      const resolution = resolveUutRangeHelper(
-        masterTmde,
-        tmdeRangeIndices,
-        baseInstance,
-        rangeNominal,
-        null,
-      );
-      const activeRange = resolution.activeRange || {};
-      const rangeSpecs = { ...activeRange };
-      delete rangeSpecs.id;
-      const sibling = tmdeTolerancesData.find(
-        (t) => t.variableType === variableType && t.measurementPoint?.unit,
-      );
-      const tmdeDefaultUnit =
-        activeRange.unit ||
-        activeRange.functionUnit ||
-        masterTmde.instrument?.functions?.[0]?.unit ||
-        instrumentFunctions(masterTmde)[0]?.unit ||
-        "";
-      const defaultUnit =
-        (shouldApplyTmdeUnitDefault(previousInstance) && tmdeDefaultUnit) ||
-        savedVariableNominal.unit ||
-        tmdeDefaultUnit ||
-        sibling?.measurementPoint?.unit ||
-        variableNominal?.unit ||
-        "";
-      const nominalHasValue =
-        variableNominal?.value !== "" &&
-        variableNominal?.value !== null &&
-        variableNominal?.value !== undefined;
 
-      return {
-        ...masterTmde,
-        ...rangeSpecs,
-        id:
-          baseInstance?.id ||
-          derivedTmdeInstanceId(masterTmde.id, variableType),
-        sourceId: masterTmde.id,
-        tolerance: rangeSpecs,
-        variableType,
-        quantity: baseInstance?.quantity ?? 1,
-        measurementPoint:
-          nominalHasValue
-            ? { value: variableNominal.value, unit: defaultUnit }
-            : baseInstance?.measurementPoint ||
-              (masterTmde.measurementPoint?.value
-                ? masterTmde.measurementPoint
-                : { value: "", unit: defaultUnit }),
-      };
-    };
-    const variableNominalPatchFor = (assignedInstance, previousInstance = null) => {
-      if (!variableSymbol) return {};
-      const nextUnit = assignedInstance?.measurementPoint?.unit || "";
-      if (!nextUnit) return {};
-      if (!shouldApplyTmdeUnitDefault(previousInstance)) return {};
-      return {
-        variableNominals: {
-          ...(testPointData.variableNominals || {}),
-          [variableSymbol]: {
-            ...savedVariableNominal,
-            value: savedVariableNominal.value ?? variableNominal?.value ?? "",
-            unit: nextUnit,
-          },
-        },
-      };
-    };
 
-    if (!variableType) {
-      onUpdateTestPoint({
-        tmdeTolerances: tmdeTolerancesData.filter(
-          (tmde) =>
-            String(tmde.id) !== String(masterTmde.id) &&
-            String(tmde.sourceId) !== String(masterTmde.id),
-        ),
-      });
-      return;
-    }
 
-    if (existing) {
-      const updatedInstance = buildAssignedInstance(existing, existing);
-      onUpdateTestPoint({
-        tmdeTolerances: tmdeTolerancesData.map((tmde) =>
-          tmde.id === existing.id
-            ? updatedInstance
-            : tmde,
-        ),
-        ...variableNominalPatchFor(updatedInstance, existing),
-      });
-      return updatedInstance.id;
-    }
-
-    const replaceInstance = options.replaceInstanceId
-      ? tmdeTolerancesData.find(
-          (tmde) => String(tmde.id) === String(options.replaceInstanceId),
-        )
-      : null;
-    const newInstance = buildAssignedInstance(null, replaceInstance);
-
-    if (replaceInstance) {
-      onUpdateTestPoint({
-        tmdeTolerances: tmdeTolerancesData.map((tmde) =>
-          tmde.id === replaceInstance.id ? newInstance : tmde,
-        ),
-        ...variableNominalPatchFor(newInstance, replaceInstance),
-      });
-      return newInstance.id;
-    }
-
-    onUpdateTestPoint({
-      tmdeTolerances: [
-        ...tmdeTolerancesData,
-        newInstance,
-      ],
-      ...variableNominalPatchFor(newInstance),
-    });
-    return newInstance.id;
-  };
-
-  // Per-SOURCE measurement point update (additive composition): each source on a
-  // variable carries its own value, and the variable is their sum. Edits one
-  // source by id rather than broadcasting to every source of the variable type.
-  const handleSourceNominalUpdate = (tmdeId, field, value) => {
-    const nextTolerances = tmdeTolerancesData.map((tmde) =>
-      tmde.id === tmdeId
-        ? {
-            ...tmde,
-            measurementPoint: {
-              ...(tmde.measurementPoint || { value: "", unit: "" }),
-              [field]: value,
-            },
-          }
-        : tmde,
-    );
-    onUpdateTestPoint({ tmdeTolerances: nextTolerances });
-  };
-
-  const warnIfTmdeAccuracyIncomplete = (activeRange) => {
-    const readiness = getTmdeAccuracyReadiness(activeRange);
-    if (readiness.ready || readiness.reason === "distribution") return false;
-    setNotification?.({
-      title:
-        readiness.reason === "distribution"
-          ? "Distribution Not Set"
-          : "Tolerance Not Set",
-      message:
-        readiness.reason === "distribution"
-          ? "Set a distribution for this TMDE accuracy before adding it to the budget. The distribution is required to convert the tolerance limit into standard uncertainty."
-          : "Set a tolerance for this TMDE range before adding its accuracy to the budget. Without a tolerance, uncertainty and risk cannot be calculated.",
-    });
-    return true;
-  };
-
-  const handleToggleTmdeUsage = (tmdeId, isChecked, functionKey = null) => {
-    if (isChecked) {
-      const sourceTmde = sessionData.tmdes.find((t) => t.id === tmdeId);
-      if (sourceTmde) {
-        // Auto-select the range that covers this point (Priority C) rather than
-        // defaulting to range 0 — otherwise a multi-range TMDE whose first range
-        // doesn't cover the point would be rejected as "Incompatible".
-        const resolution = resolveUutRangeHelper(
-          sourceTmde,
-          tmdeRangeIndices,
-          null,
-          isDerived ? null : uutNominal,
-          null,
-        );
-        const activeRange = resolution.activeRange || {};
-        if (warnIfTmdeAccuracyIncomplete(activeRange)) return;
-        const { id: rangeId, ...rangeSpecs } = activeRange;
-
-        const newInstance = {
-          ...sourceTmde,
-          ...rangeSpecs,
-          id: sourceTmde.id,
-          sourceId: sourceTmde.id,
-          tolerance: rangeSpecs,
-          quantity: 1,
-        };
-
-        const newTolerances = [...tmdeTolerancesData, newInstance];
-        onUpdateTestPoint({ tmdeTolerances: newTolerances });
-      }
-    } else {
-      const newTolerances = tmdeTolerancesData.filter(
-        (t) => t.id !== tmdeId && t.sourceId !== tmdeId,
-      );
-      onUpdateTestPoint({ tmdeTolerances: newTolerances });
-    }
-  };
 
   const handleTmdeRangeChange = (tmde, newIndex, ranges, instance = null) => {
     const targetId = instance?.id || tmde.id;
@@ -14827,7 +13696,6 @@ function DetailedView({
             name &&
             String(t.variableType).trim() === String(name).trim(),
         );
-        const assignedTmde = assignedTmdes[0];
         const nominal = getVariableNominal(symbol, name);
 
         return {
@@ -14992,18 +13860,6 @@ function DetailedView({
       // folded into a quantity on the original row.
       const resolutionOption = resolutionDetail || null;
 
-      // A TMDE's own measuring resolution can also feed the budget. Offer it for
-      // each TMDE already contributing to THIS scope (the whole point for a
-      // direct measurement; just this variable for a derived one, so a TMDE's
-      // resolution lands in that variable's own budget table — e.g. L's). Only
-      // TMDEs with a usable resolution that isn't already opted in are listed.
-      const scopeVariableType =
-        scope?.variableType || scope?.label || null;
-      const contributingTmdeInstances = isDerived
-        ? tmdeTolerancesData.filter(
-            (t) => t.variableType === scopeVariableType,
-          )
-        : tmdeTolerancesData;
       const resolutionNominal = isDerived ? scope?.nominalPoint || uutNominal : uutNominal;
       const tmdeResolutionOptions = getBudgetTmdeResolutionOptions(areaTmdes, resolutionNominal);
 
@@ -15100,7 +13956,6 @@ function DetailedView({
 
     {
       const scope = budgetTmdePicker.scope || {};
-      const variableType = scope.variableType || scope.label || "";
       const nominalPoint = isDerived ? scope.nominalPoint || null : uutNominal;
       // Budget usage is independent from an instrument assignment. Every click
       // creates a uniquely-addressable component instead of incrementing a
@@ -15880,11 +14735,6 @@ function DetailedView({
       uutNominal.value !== undefined &&
       uutNominal.value !== "" &&
       uutNominal.value !== null);
-  const isBackendMappingError =
-    calculationError &&
-    (calculationError.includes("Variable mappings are missing") ||
-      calculationError.includes("Input data missing") ||
-      calculationError.includes("Internal error"));
   // Once an equation defines inputs, users can build their budgets before
   // entering nominals. Incomplete calculations retain their source rows.
   const canShowBudgetSection =
@@ -16416,7 +15266,7 @@ function DetailedView({
                                     openRangeToleranceDetail("uut", uut, range)
                                   }
                                   onAdvanceRange={() => handleAddBlankRangeDetail("uut", uut, rangeIdOf(range), { focusNew: true })}
-                                  actionsVisible={lastSelectionTarget === "range" && (selectedRangeIds[itemStateKey("uut", uut.id)] || []).some(id => sameId(id, rangeKey))}
+                                  actionsVisible={lastSelectionTarget === "range" && (selectedRangeIds[itemStateKey("uut", uut.id)] || []).some(id => sameId(id, rangeIdOf(range)))}
                                   onAddRange={() => handleAddBlankRangeDetail("uut", uut, rangeIdOf(range))}
                                   onRequestEditAfterExpand={() =>
                                     requestRangeEditAfterExpandDetail("uut", uut, range)

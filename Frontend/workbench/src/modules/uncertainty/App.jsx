@@ -105,19 +105,15 @@ import { TableSizeHistoryContext, TABLE_SIZE_RESET_EVENT } from "./hooks/useTabl
 import { preserveTableTextSelection } from "./utils/tableTextSelection";
 import "./App.css";
 
-// --- Icons ---
-import appLogo from "./assets/icon.svg";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faExclamationTriangle,
   faPlus,
   faTools,
-  faEdit,
   faTrashAlt,
   faBug,
   faQuestionCircle,
   faLayerGroup,
-  faMicroscope,
   faBookOpen,
   faHistory,
   faRightLeft,
@@ -125,11 +121,7 @@ import {
   faCopy,
   faCut,
   faPaste,
-  faCheckCircle,
-  faSlidersH,
-  faArrowsLeftRight,
   faChevronDown,
-  faChevronUp,
   faChevronRight,
   faExpandArrowsAlt,
   faCompressArrowsAlt,
@@ -146,7 +138,6 @@ import {
   getTmdeAbsoluteLimits,
   getTmdeAbsoluteLimitEntries,
   getUnitDisplayLabel,
-  unitSystem,
 } from "./utils/uncertaintyMath";
 import {
   getInstrumentRangeRows,
@@ -2700,16 +2691,6 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     ],
   );
 
-  const moveSidebarColumn = useCallback((key, direction) => {
-    setSidebarColumnOrder((current) => {
-      const next = normalizeSidebarColumnOrder(current);
-      const index = next.indexOf(key);
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= next.length) return current;
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
-  }, []);
 
   const [isGlobalExpanded, setIsGlobalExpanded] = useState(false);
 
@@ -3059,24 +3040,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     [showNotification]
   );
 
-  const handleExpandAll = () => {
-    const allFunctionIds = new Set(sidebarData.map((fn) => fn.id));
-    const allUutKeys = new Set();
 
-    sidebarData.forEach((fn) => {
-      fn.uutGroups.forEach((group) => {
-        allUutKeys.add(`${fn.id}::${group.id}`);
-      });
-    });
-
-    setExpandedFunctions(allFunctionIds);
-    setExpandedUuts(allUutKeys);
-  };
-
-  const handleCollapseAll = () => {
-    setExpandedFunctions(new Set());
-    setExpandedUuts(new Set());
-  };
 
   const returnToInstrumentOverview = useCallback(() => {
     setSelectedTestPointId(null);
@@ -3975,40 +3939,6 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     });
   };
 
-  // --- NEW HANDLERS to Open Modal in Correct Mode ---
-  const handleEditUut = (uut = null, options = {}) => {
-    let dataWithColor = uut;
-
-    // FIX: If editing an existing UUT, look up its area color so the modal
-    // initializes with the correct color instead of defaulting to Blue.
-    if (uut && uut.measurementAreaId && currentSessionData?.measurementAreas) {
-      const area = currentSessionData.measurementAreas.find(
-        (a) => a.id === uut.measurementAreaId,
-      );
-      if (area) {
-        dataWithColor = { ...uut, measurementAreaColor: area.color };
-      }
-    } else if (
-      uut &&
-      uut.measurementArea &&
-      currentSessionData?.measurementAreas
-    ) {
-      // Fallback: Lookup by name if ID is missing
-      const area = currentSessionData.measurementAreas.find(
-        (a) => a.name === uut.measurementArea,
-      );
-      if (area) {
-        dataWithColor = { ...uut, measurementAreaColor: area.color };
-      }
-    }
-
-    setInstrumentModalConfig({
-      mode: "uut",
-      data: dataWithColor,
-      associateToPointId: uut ? null : options.associateToPointId || null,
-    });
-    setIsInstrumentBuilderOpen(true);
-  };
 
   // handleAddTmde / handleEditTmde removed: TMDE create/edit is now fully inline
   // in the Session Overview and measurement-point tables. The UniversalInstrument

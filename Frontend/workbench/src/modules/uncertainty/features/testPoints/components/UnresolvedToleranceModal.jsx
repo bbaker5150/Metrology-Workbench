@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCheck, faInfoCircle } from "@fortawesome/free-solid-svg-icons";
+import { faInfoCircle } from "@fortawesome/free-solid-svg-icons";
 import { getToleranceSummary } from "../../../utils/uncertaintyMath";
 
 const UnresolvedToleranceModal = ({ isOpen, matches, onSelect, onClose, instrumentName }) => {
