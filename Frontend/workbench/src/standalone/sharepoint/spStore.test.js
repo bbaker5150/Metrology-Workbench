@@ -1402,6 +1402,18 @@ describe("user-scoped instrument records", () => {
 });
 
 
+describe('session library folder', () => {
+  it('is requested once by sessions that load together, and again after a failure', async()=>{
+    let reply={status:500};
+    http.on(/RootFolder/,()=>reply);
+    await expect(Promise.all([store.libraryFolder(),store.libraryFolder()])).rejects.toThrow();
+    const failed=http.find(/RootFolder/).length;
+    reply={json:{ServerRelativeUrl:'/sites/X/UncertaintySessions'}};
+    expect(await Promise.all([1,2,3].map(()=>store.libraryFolder()))).toEqual(Array(3).fill('/sites/X/UncertaintySessions'));
+    expect(http.find(/RootFolder/)).toHaveLength(failed+1);
+  });
+});
+
 describe('organized application storage', () => {
   const ids = CONTAINERS.map((_, i) => `00000000-0000-4000-8000-00000000000${i}`);
   const titles = ['Uncertalytics - Sessions', 'Uncertalytics - Instruments', 'Uncertalytics - Equations', 'Uncertalytics - Bug Reports', 'Uncertalytics - Instrument Drafts', 'Uncertalytics - Published Instruments'];
@@ -1438,6 +1450,14 @@ describe('organized application storage', () => {
     const reopened=new SharePointStore({webUrl:WEB,fetchImpl:http});
     expect(await reopened.listExists('UncertaintySessions')).toBe(true);
     expect((await reopened.storageInventory()).map(r=>r.Title)).toEqual(titles);
+  });
+  it('looks up a renamed list without repeating a request', async()=>{
+    setup(); await store.organizeStorage();
+    const reopened=new SharePointStore({webUrl:WEB,fetchImpl:http});
+    const before=http.calls.length;
+    expect(await reopened.listExists('UncertaintySessions')).toBe(true);
+    const lookups=http.calls.slice(before).map(c=>decodeURIComponent(c.url.match(/getbytitle\('([^']+)'\)/)[1]));
+    expect(lookups).toEqual(['UncertaintySessions',titles[0]]);
   });
   it('upgrades hidden em-dash names from the previous release without creating containers', async()=>{
     const rows=setup(); rows.forEach((row,i)=>{row.Title=titles[i].replace(' - ',' — '); row.Hidden=true;});

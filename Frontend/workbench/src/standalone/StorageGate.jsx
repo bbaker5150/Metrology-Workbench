@@ -28,12 +28,12 @@ export default function StorageGate({ store, startupError, children }) {
       clearOwnerOverrideRef.current = setDeviceKeyOverride(
         sharePointInstrumentOwnerKey(user),
       );
-      const missing = [];
-      for (const container of CONTAINERS) {
-        const title = listTitle(store.prefix, container.key);
-        // eslint-disable-next-line no-await-in-loop
-        if (!(await store.listExists(title))) missing.push(storageDisplayTitle(store.prefix, container.key));
-      }
+      // Each check is up to four round trips on a site whose lists use their
+      // display names. The containers are independent, so check them together.
+      const found = await Promise.all(CONTAINERS.map(container =>
+        store.listExists(listTitle(store.prefix, container.key))));
+      const missing = CONTAINERS.filter((_, index) => !found[index])
+        .map(container => storageDisplayTitle(store.prefix, container.key));
       if (!missing.length) {
         try { await store.ensureInstrumentSecurity(); }
         catch (error) {
