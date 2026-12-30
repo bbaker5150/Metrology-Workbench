@@ -6364,8 +6364,8 @@ export const resolveUutRangeHelper = (
 // changing a point's budget assignments. Reuse the budget's menu and formatter;
 // only format the complete list while open (large readers have hundreds of rows).
 const instrumentRangeMenuKey = (range, index) => `${range.functionId || range.functionName || ""}:${range.rangeId ?? range.id ?? index}`;
-// Three keeps about half again as many instruments on screen as five, and the
-// rest are one click away.
+// Three keeps more instruments on screen than five, and the remaining ranges
+// are one click away.
 const LIBRARY_RANGE_LIMIT = 3;
 // Past this many rows, the end of an opened list is far from its first toggle.
 const LONG_RANGE_LIST = 20;
