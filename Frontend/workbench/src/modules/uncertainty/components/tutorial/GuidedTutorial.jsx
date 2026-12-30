@@ -4,7 +4,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowDown, faArrowLeft, faArrowRight, faArrowUp, faCheck, faListUl, faPlus, faWandMagicSparkles } from "@fortawesome/free-solid-svg-icons";
 import SymbolButton from "../common/SymbolButton";
 import { TUTORIAL_CHAPTERS, TUTORIAL_STEPS, buildExample, lengthAreaKey, stepIndexOf } from "./tutorialSteps";
-import { TUTORIAL_SESSION_NAME, examplePoint, findString } from "./tutorialExample";
+import { TUTORIAL_SESSION_NAME, examplePoint, findString, isBlankSession } from "./tutorialExample";
 import { clampCard, joinRects, placeCard, resolveTargets } from "./tutorialLayout";
 
 const PROGRESS_KEY = "uncertalytics.tutorial.v1";
@@ -128,12 +128,13 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     if (onStep && !step.isIntro) saveProgress({ stepId: step.id, sessionId });
   }, [onStep, step, sessionId]);
 
-  // Step 1.1: whichever session the user creates becomes the tutorial session.
+  // Step 1.1: the blank session the user creates becomes the tutorial session.
+  // An imported or shared session can appear here too, and must stay untouched.
   useEffect(() => {
     if (!onStep || !step.createsSession || session) return;
-    const created = app.sessions.find(item => !memo.current.knownSessions?.has(item.id));
+    const created = app.sessions.find(item => !memo.current.knownSessions?.has(item.id) && isBlankSession(item));
     if (!created) return;
-    if (/^new session/i.test(created.name || "")) app.updateSession({ ...created, name: TUTORIAL_SESSION_NAME });
+    app.updateSession({ ...created, name: TUTORIAL_SESSION_NAME });
     setSessionId(created.id);
   }, [onStep, step, session, app]);
 

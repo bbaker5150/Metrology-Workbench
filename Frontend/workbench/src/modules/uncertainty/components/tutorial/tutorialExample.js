@@ -31,6 +31,10 @@ const inMeters = (value, unit) => METERS[unit] === undefined || String(value ?? 
 const sameLength = (value, unit, meters) => Math.abs(inMeters(value, unit) - meters) < 1e-9;
 const replace = (list, item) => list.map(entry => entry.id === item.id ? item : entry);
 
+// What the "+" button makes, before anyone has worked in it.
+export const isBlankSession = session => /^new session/i.test(session?.name || "")
+  && ["uuts", "tmdes", "testPoints", "measurementAreaGroups", "measurementAreas"].every(key => !session[key]?.length);
+
 // ---- Reading the example out of a session -------------------------------
 const uuts = session => session?.uuts || [];
 const modelOf = item => item?.instrument?.model;
