@@ -1,5 +1,7 @@
 // Geometry for the tutorial's spotlight and card, kept free of React.
 const GAP = 14, EDGE = 12;
+// The part of the app a highlight belongs to, which is worth keeping readable.
+const SURROUNDINGS = ".panel-card, .budget-stack-section, .results-sidebar";
 
 const clipToScrollers = (element) => {
   const rect = element.getBoundingClientRect();
@@ -23,10 +25,19 @@ const isShown = element => {
 };
 export const shownElements = selector => selector ? Array.from(document.querySelectorAll(selector)).filter(isShown) : [];
 
-// Targets are selectors, or plain rectangles for a spot with no element of its own.
-export const resolveTargets = targets => [targets].flat().filter(Boolean).flatMap(target => typeof target === "string"
-  ? shownElements(target).map(element => ({ element, rect: clipToScrollers(element) }))
-  : [{ element: null, rect: target }]);
+const boundsOf = rects => ({ left: Math.min(...rects.map(r => r.left)), top: Math.min(...rects.map(r => r.top)),
+  right: Math.max(...rects.map(r => r.right)), bottom: Math.max(...rects.map(r => r.bottom)) });
+
+// Targets are selectors, nested lists that share one outline, or rectangles
+// beside an element for a spot with no element of its own.
+export const resolveTargets = targets => [targets].flat().filter(Boolean).flatMap(target => {
+  if (typeof target === "string") return shownElements(target).map(element => ({ element, rect: clipToScrollers(element) }));
+  if (!Array.isArray(target)) return [{ element: target.beside, rect: clipToScrollers(target.beside) && boundsOf([target]) }];
+  const parts = resolveTargets(target), rects = parts.map(part => part.rect).filter(Boolean);
+  return parts.length ? [{ element: parts[0].element, rect: rects.length ? boundsOf(rects) : null }] : [];
+});
+export const surroundingsOf = (targets, selector) => [...new Set(selector ? shownElements(selector)
+  : targets.map(target => target.element?.closest(SURROUNDINGS)).filter(Boolean))].map(clipToScrollers).filter(Boolean);
 
 // Rows of one instrument read as one highlight, not a stack of outlines.
 export const joinRects = rects => rects.reduce((joined, rect) => {
@@ -45,19 +56,17 @@ export const clampCard = (position, card, viewport) => ({
   top: Math.max(EDGE, Math.min(position.top, viewport.height - card.height - EDGE)),
 });
 
-// Beside the highlight when there is room, otherwise wherever it covers least.
+// Beside the highlight when there is room, otherwise wherever it covers least:
+// first the highlights themselves, then `around`, the panels they belong to.
 // `previous` is kept while it stays clear, so the card does not hop about as
 // editors and menus open.
-export const placeCard = (rects, card, viewport, previous) => {
-  const covered = position => rects.reduce((sum, rect) => sum + overlap(
+export const placeCard = (rects, card, viewport, previous, around = []) => {
+  const covered = (position, areas) => areas.reduce((sum, rect) => sum + overlap(
     { left: position.left - 6, top: position.top - 6, right: position.left + card.width + 6, bottom: position.top + card.height + 6 }, rect), 0);
-  if (previous) {
-    const kept = clampCard(previous, card, viewport);
-    if (!covered(kept)) return kept;
-  }
-  if (!rects.length) return clampCard({ left: (viewport.width - card.width) / 2, top: (viewport.height - card.height) / 2 }, card, viewport);
-  const box = { left: Math.min(...rects.map(r => r.left)), top: Math.min(...rects.map(r => r.top)),
-    right: Math.max(...rects.map(r => r.right)), bottom: Math.max(...rects.map(r => r.bottom)) };
+  const cost = position => covered(position, rects) * 100 + covered(position, around);
+  const kept = previous && clampCard(previous, card, viewport);
+  if (!rects.length) return kept || clampCard({ left: (viewport.width - card.width) / 2, top: (viewport.height - card.height) / 2 }, card, viewport);
+  const box = boundsOf(rects), panel = boundsOf([...around, ...rects]);
   const right = viewport.width - card.width - EDGE, bottom = viewport.height - card.height - EDGE;
   const below = { left: box.left, top: box.bottom + GAP };
   const candidates = [
@@ -65,7 +74,56 @@ export const placeCard = (rects, card, viewport, previous) => {
     ...(box.bottom - box.top < 60 ? [below] : []),
     { left: box.right + GAP, top: box.top }, { left: box.left - card.width - GAP, top: box.top },
     below, { left: box.left, top: box.top - card.height - GAP },
+    { left: panel.left - card.width - GAP, top: box.top }, { left: panel.right + GAP, top: box.top },
+    { left: box.left, top: panel.bottom + GAP }, { left: box.left, top: panel.top - card.height - GAP },
     { left: right, top: bottom }, { left: EDGE, top: bottom }, { left: right, top: EDGE }, { left: EDGE, top: EDGE },
   ].map(position => clampCard(position, card, viewport));
-  return candidates.reduce((best, position) => covered(position) < covered(best) - 1 ? position : best);
+  const best = candidates.reduce((chosen, position) => cost(position) < cost(chosen) - 1 ? position : chosen);
+  return kept && !covered(kept, rects) && cost(kept) <= cost(best) + card.width * card.height / 5 ? kept : best;
+};
+
+// ---- Scrolling -----------------------------------------------------------
+const MARGIN = 12;
+// How far a pane must move so that start..end fits between its own two edges.
+const shift = (start, end, from, to, align) => {
+  if (align === "start") return start - from > (to - from) / 8 || start < from ? start - from - MARGIN : 0;
+  if (start >= from - 1 && end <= to + 1) return 0;
+  return end - start > (to - from) * 0.6 ? start - from - MARGIN : (start + end - from - to) / 2;
+};
+// The app's own panes to scroll, and by how much, to bring `element` into view.
+// scrollIntoView would also move the SharePoint page that frames the app.
+const scrollPlan = (element, align) => {
+  let { left, top, right, bottom } = element.getBoundingClientRect();
+  const plan = [];
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const style = getComputedStyle(node), isPage = node === document.scrollingElement;
+    const box = isPage ? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight } : node.getBoundingClientRect();
+    const scale = isPage ? 1 : box.width / node.offsetWidth || 1;
+    const move = (overflow, distance, position, range) => !isPage && !/(auto|scroll)/.test(overflow) ? 0
+      : Math.max(-position, Math.min(distance / scale, range - position));
+    const x = move(style.overflowX, shift(left, right, box.left, box.right), node.scrollLeft, node.scrollWidth - node.clientWidth);
+    const y = move(style.overflowY, shift(top, bottom, box.top, box.bottom, align), node.scrollTop, node.scrollHeight - node.clientHeight);
+    if (Math.abs(x) > 1 || Math.abs(y) > 1) plan.push({ node, x, y });
+    left -= x * scale; right -= x * scale; top -= y * scale; bottom -= y * scale;
+    if (style.position === "fixed") break;
+  }
+  return plan;
+};
+export const reveal = (element, align) => {
+  const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  if (element) scrollPlan(element, align).forEach(({ node, x, y }) => node.scrollBy({ left: x, top: y, behavior }));
+};
+
+// The first target that is mostly out of view, though small enough to be seen
+// whole, and which way to scroll for it.
+export const findHidden = (targets, viewport) => {
+  const anyShown = targets.some(target => target.rect);
+  for (const { element, rect } of targets) {
+    if (!element) continue;
+    const full = element.getBoundingClientRect();
+    if (anyShown && (full.height > viewport.height / 2 || (rect && rect.bottom - rect.top >= full.height / 2))) continue;
+    const plan = scrollPlan(element), y = plan.reduce((sum, item) => sum + item.y, 0), x = plan.reduce((sum, item) => sum + item.x, 0);
+    if (plan.length) return { element, away: Math.abs(y) > 1 ? (y > 0 ? "down" : "up") : x > 0 ? "right" : "left" };
+  }
+  return null;
 };

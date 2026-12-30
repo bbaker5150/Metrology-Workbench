@@ -25,7 +25,7 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
   }));
   const sessionPicker = frame.getByRole('combobox', { name: 'Analysis Session' });
   const originalName = saved().name;
-  const original = JSON.stringify(saved().testPoints);
+  const original = JSON.stringify(saved());
 
   await frame.getByRole('button', { name: 'Open walkthrough', exact: true }).click();
   check('tutorial opens on its welcome card', await stepIs('welcome'));
@@ -39,6 +39,14 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
       await action.click();
       check(`tutorial ${id}: waits for its action, then unlocks Continue`, waits && await until(() => button('Continue').isEnabled()));
     }
+    // Its body invites a double-click on the splitter, which parks it at an edge.
+    if (id === 'splitter-bar') {
+      const box = await frame.locator('.tutorial-highlight').first().boundingBox();
+      await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 3);
+      await page.waitForTimeout(300);
+    }
+    if (id === 'uut-creation') check('tutorial makes room for the instrument tables whatever the splitter was left at',
+      await until(async () => (await frame.locator('[data-tour="uut-table"]').boundingBox())?.width > 600));
     if (!id.startsWith('chapter-')) {
       played.push(id);
       check(`tutorial ${id}: highlights its part of the app`, await until(async () => await frame.locator('.tutorial-highlight').count() > 0)
@@ -50,9 +58,16 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
   check('tutorial plays all 34 steps to the end', played.length === 34 && await stepIs('finish'));
   await button('Finish').click();
   check('tutorial closes when finished', await until(async () => await card.count() === 0));
-  check('tutorial leaves the user\'s own session alone', JSON.stringify(saved().testPoints) === original);
+  check('tutorial leaves the user\'s own session alone', JSON.stringify(saved()) === original);
 
   await frame.getByRole('button', { name: 'Open walkthrough', exact: true }).click();
+  await button('Start Over').click();
+  await button('Continue').click();
+  check('Start Over begins again with nothing done yet', await stepIs('analysis-sessions') && await until(() => button('Continue').isDisabled()));
+  await button('Chapter selection').click();
+  await button('Back').click();
+  check('Back leaves chapter selection for the step it was opened from', await stepIs('analysis-sessions'));
+
   await jump('3.3 Error Sources', 'error-sources');
   const menu = frame.locator('[data-tour="budget-component-menu"]');
   check('tutorial opens the error source menu when returning to it', await until(async () => await menu.count() === 1));
@@ -64,7 +79,9 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
   const cell = frame.locator('[data-tour="tmde-table"] tr[data-instrument-id] .cell-distribution').first();
   const aligned = () => cell.evaluate(node => {
     const target = node.getBoundingClientRect(), box = document.querySelector('.tutorial-highlight')?.getBoundingClientRect();
-    return Boolean(box) && ['left', 'top', 'right', 'bottom'].every(side => Math.abs(Math.abs(box[side] - target[side]) - 5) < 2.5);
+    // The outline stays 5 px outside its target, but always inside the window.
+    return Boolean(box) && [['left', -5, innerWidth], ['top', -5, innerHeight], ['right', 5, innerWidth], ['bottom', 5, innerHeight]].every(
+      ([side, gap, size]) => Math.abs(box[side] - Math.max(2, Math.min(size - 2, target[side] + gap))) < 2.5);
   });
   for (const zoom of [1.25, 0.8, 1]) {
     await frame.locator('html').evaluate((node, value) => { node.style.zoom = String(value); }, zoom);

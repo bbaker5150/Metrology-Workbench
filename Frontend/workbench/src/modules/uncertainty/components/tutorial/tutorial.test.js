@@ -1,5 +1,5 @@
 import { TUTORIAL_CHAPTERS, TUTORIAL_STEPS, buildExample, stepIndexOf } from "./tutorialSteps";
-import { apply, check, examplePoint, findString, findStringSet, pointsOf, rangesOf } from "./tutorialExample";
+import { apply, check, examplePoint, findString, findStringSet, isTutorialName, pointsOf, rangesOf, repeatabilityOf, tutorialName } from "./tutorialExample";
 import { joinRects, placeCard } from "./tutorialLayout";
 
 const empty = () => ({ id: 1, name: "Tutorial Session", uuts: [], tmdes: [], testPoints: [], uncReq: {} });
@@ -48,6 +48,48 @@ test("accepts equivalent entries and rejects a value typed in the wrong row", ()
   expect(check.area({ measurementAreaGroups: [{ name: " length " }] })).toBe(true);
 });
 
+test("a value typed in the wrong row gets a hint", () => {
+  const step = TUTORIAL_STEPS[stepIndexOf("tolerance")], session = built("tolerance");
+  expect(step.hint({ session })).toBeFalsy();
+  const wrong = structuredClone(session);
+  rangesOf(findString(wrong))[0].tolerances = { reading: { high: "50", low: "-50", unit: "%" } };
+  expect(step.hint({ session: wrong })).toMatch(/Floor/);
+});
+
+test("wrong readings are replaced, never added to the budget a second time", () => {
+  const step = TUTORIAL_STEPS[stepIndexOf("repeatability")], session = built();
+  const wrong = structuredClone(session), [saved] = repeatabilityOf(wrong);
+  saved.savedInputs.readings = saved.savedInputs.readings.slice(1);
+  expect(check.repeatability(wrong)).toBe(false);
+  expect(step.hint({ session: wrong })).toBeTruthy();
+  const repaired = apply.repeatability(wrong);
+  expect(repeatabilityOf(repaired)).toHaveLength(1);
+  expect(examplePoint(repaired).components).toHaveLength(4);
+  expect(check.repeatability(repaired)).toBe(true);
+});
+
+test("undo always has a deleted test point to bring back", () => {
+  const step = TUTORIAL_STEPS[stepIndexOf("undo-redo")], memo = {}, session = built();
+  const api = { updateSession: vi.fn() };
+  step.enter({ api, memo, session, stepDone: false });
+  const [shorter] = api.updateSession.mock.calls[0];
+  expect(pointsOf(shorter)).toHaveLength(pointsOf(session).length - 1);
+  expect(step.goals[0].done({ session: shorter, memo })).toBe(false);
+  expect(step.goals[0].done({ session, memo })).toBe(true);
+
+  // Coming from the step before, the user's own deletion is the one to undo.
+  const played = { updateSession: vi.fn() };
+  step.enter({ api: played, memo: { pointCount: 4 }, session: shorter, stepDone: false });
+  expect(played.updateSession).not.toHaveBeenCalled();
+});
+
+test("each tutorial session has its own name", () => {
+  expect(tutorialName([])).toBe("Tutorial Session");
+  expect(tutorialName([{ name: "Tutorial Session" }])).toBe("Tutorial Session 2");
+  expect(isTutorialName("Tutorial Session 2")).toBe(true);
+  expect(isTutorialName("Tutorial Session for the lab")).toBe(false);
+});
+
 test("the copy keeps its own ranges and the budget has the document's four sources", () => {
   const session = built();
   expect(rangesOf(findStringSet(session)).map(range => range.value)).toEqual(["5", "6", "7"]);
@@ -69,4 +111,11 @@ test("the card sits beside the highlight and stays put while it is clear", () =>
   expect(placeCard([{ ...cell, bottom: 500 }], card, viewport, first)).toEqual(first);
   expect(placeCard([{ ...cell, right: 1000 }], card, viewport, first)).not.toEqual(first);
   expect(joinRects([cell, { ...cell, top: 401, bottom: 500 }])).toHaveLength(1);
+});
+
+test("the card leaves the highlighted table readable when there is room beside it", () => {
+  const viewport = { width: 1600, height: 900 }, card = { width: 400, height: 400 };
+  const table = { left: 586, top: 150, right: 1570, bottom: 580 }, cell = { left: 1010, top: 280, right: 1230, bottom: 365 };
+  const position = placeCard([cell], card, viewport, null, [table]);
+  expect(position.left + card.width).toBeLessThanOrEqual(table.left);
 });

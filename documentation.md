@@ -787,7 +787,10 @@ passed as a prop only in the workbench, so the standalone build never bundles it
 - Tools: `UnitConverter`, `ReverseTraceabilityTool`, `AcShuntImportTool`.
 - `components/tutorial`: the in-app tutorial. `tutorialSteps.js` holds the copy and
   steps, `tutorialExample.js` the worked example behind "Do it for me", and
-  `GuidedTutorial.jsx` the spotlight and card.
+  `GuidedTutorial.jsx` the card. `TutorialSpotlight.jsx` (highlights) and
+  `TutorialScale.jsx` (progress) are drawn with Motion (`motion`); every
+  movement is set in `tutorialMotion.js`, which also switches them off for
+  people who have "reduce motion" on.
 - `utils/fileIo.js`: import and export of session files.
 - `utils/submitOnEnter.js`: Enter-to-commit without `<form>` (required by the
   SharePoint host).
