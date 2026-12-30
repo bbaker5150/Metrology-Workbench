@@ -79,6 +79,9 @@ const EMPTY = { rects: [], editors: [], done: [], entered: [], hint: null, posit
 const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const [screen, setScreen] = useState("welcome");
   const [index, setIndex] = useState(0);
+  // Each arrival at a step, and the last one whose workspace has been set up.
+  const [visit, setVisit] = useState(0);
+  const [enteredVisit, setEnteredVisit] = useState(null);
   const [sessionId, setSessionId] = useState(() => readProgress().sessionId ?? null);
   const [completed, setCompleted] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
@@ -98,7 +101,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const lostSession = needsSession && !session;
   const otherSession = needsSession && session && app.session?.id !== session.id;
 
-  latest.current = { app, session, screen, step, index, onStep, stepDone, completed, lostSession, otherSession, busy };
+  latest.current = { app, session, screen, step, index, onStep, stepDone, completed, lostSession, otherSession, busy, isEntered: step.createsSession || enteredVisit === visit };
   const context = useCallback(() => {
     const { app: api, session: current } = latest.current;
     return { api, session: current, view: api.view, selectedPointIds: api.selectedPointIds, memo: memo.current };
@@ -135,6 +138,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     direction.current = latest.current.screen !== "finish" && next >= latest.current.index ? 1 : -1;
     setLayout(previous => ({ ...previous, done: [], hint: null, entered: [], missing: false, away: null }));
     setIndex(next);
+    setVisit(count => count + 1);
     setScreen("step");
   }, []);
 
@@ -172,13 +176,14 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     if (step.createsSession) memo.current.knownSessions = new Set(api.sessions.map(item => item.id));
     if (current && index > stepIndexOf("analysis-sessions") && api.session?.id !== current.id) api.selectSession(current.id);
     entering.current = true;
-  }, [onStep, step, index]);
+  }, [onStep, step, index, visit]);
   useEffect(() => {
     if (!onStep || !ready || !entering.current) return;
     entering.current = false;
     showWorkspace(step, latest.current.session);
     step.enter?.({ ...context(), stepDone: latest.current.stepDone });
-  }, [onStep, step, ready, context, showWorkspace]);
+    setEnteredVisit(visit);
+  }, [onStep, step, visit, ready, context, showWorkspace]);
   useEffect(() => {
     if (onStep && !step.isIntro) saveProgress({ stepId: step.id, sessionId });
   }, [onStep, step, sessionId]);
@@ -212,9 +217,13 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     if (now.screen === "welcome" || now.screen === "finish") targets = resolveTargets(HELP_BUTTON);
     else if (now.onStep && !now.lostSession && !now.otherSession && !now.step.isIntro && (ctx.session || now.step.createsSession)) {
       targets = resolveTargets(now.step.targets(ctx));
-      done = (now.step.goals || []).map(goal => Boolean(goal.done(ctx)));
-      if (now.step.goals && !now.busy && done.every(Boolean)) complete(now.step.id);
-      else hint = now.step.hint?.(ctx) || null;
+      // Until then the workspace is as the step before left it, which could
+      // look like this step's work already done.
+      if (now.isEntered) {
+        done = (now.step.goals || []).map(goal => Boolean(goal.done(ctx)));
+        if (now.step.goals && !now.busy && done.every(Boolean)) complete(now.step.id);
+        else hint = now.step.hint?.(ctx) || null;
+      }
     }
     const first = targets.find(target => target.element);
     if (first && scrolledTo.current !== first.element && now.onStep) {
@@ -276,7 +285,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
       layer.hidePopover?.();
     };
   }, [isOpen, measure]);
-  useLayoutEffect(() => { if (isOpen) measure(); }, [isOpen, measure, screen, index, app, stepDone]);
+  useLayoutEffect(() => { if (isOpen) measure(); }, [isOpen, measure, screen, index, enteredVisit, app, stepDone]);
 
   // Using the card must not count as clicking away from the budget menu.
   useEffect(() => {

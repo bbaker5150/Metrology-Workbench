@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import GuidedTutorial from "./GuidedTutorial";
@@ -105,4 +105,24 @@ test("Rebuild it replaces a tutorial session deleted during chapter 1", async ()
   show([{ ...tutorial, id: 99 }]);
   expect(screen.queryByRole("button", { name: "Rebuild it" })).not.toBeInTheDocument();
   expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "session-info");
+});
+
+test("a panel left collapsed earlier does not count as this step's work", async () => {
+  const tutorial = { ...blank, name: "Tutorial Session" };
+  localStorage.setItem("uncertalytics.tutorial.v1", JSON.stringify({ stepId: "session-info", sessionId: tutorial.id }));
+  const app = makeApp([tutorial]);
+  const Workspace = () => {
+    const [view, setView] = useState({ ...app.view, isSessionInfoOpen: false });
+    const editView = patch => setView(previous => ({ ...previous, ...patch }));
+    return <>
+      <GuidedTutorial isOpen onClose={() => {}} app={{ ...app, view, editView }} />
+      <button type="button" onClick={() => editView({ isSessionInfoOpen: false })}>Collapse</button>
+    </>;
+  };
+  render(<Workspace />);
+  fireEvent.click(screen.getByText("Resume where you left off"));
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
 });
