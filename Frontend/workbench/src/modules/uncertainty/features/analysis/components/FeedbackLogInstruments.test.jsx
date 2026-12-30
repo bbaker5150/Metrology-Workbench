@@ -51,6 +51,38 @@ it.each(['session', 'point'])('deletes every selected range from the menu in %s 
   expect(saved().functions[0].ranges.map(range => range.id)).toEqual(['r3']);
 });
 
+it.each(['session', 'point'])('offers every highlighted row, whichever cells highlighted them, in %s view', viewMode => {
+  render(<Harness viewMode={viewMode} />);
+  const expand = screen.queryByRole('button', { name: 'Edit ranges' });
+  if (expand) fireEvent.click(expand);
+  fireEvent.mouseDown(row('r1').querySelector('.cell-tolerance'));
+  fireEvent.mouseDown(row('r2').querySelector('.cell-tolerance'), { ctrlKey: true });
+  fireEvent.mouseDown(sourceRows()[0].querySelector('.cell-tolerance'), { ctrlKey: true });
+  fireEvent.contextMenu(row('r2').querySelector('[data-range-cell]'));
+  expect(screen.getByText('Copy 3 Selected Rows')).toBeInTheDocument();
+  expect(screen.getByText('Cut 3 Selected Rows')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Delete 3 Selected Rows'));
+  expect(saved().functions[0].ranges.map(range => range.id)).toEqual(['r3']);
+  expect(saved().tmdeSecondaryUncertainties).toEqual([]);
+});
+
+it('deletes every range when each was highlighted on its own', () => {
+  render(<Harness viewMode="session" />);
+  fireEvent.mouseDown(row('r1').querySelector('.cell-tolerance'));
+  for (const target of [row('r2'), row('r3'), sourceRows()[0]]) fireEvent.mouseDown(target.querySelector('.cell-tolerance'), { ctrlKey: true });
+  fireEvent.contextMenu(row('r1').querySelector('[data-range-cell]'));
+  expect(screen.getByText('Delete 4 Selected Rows')).toBeInTheDocument();
+});
+
+it('keeps the range menu to one range when the whole instrument is selected', () => {
+  render(<Harness viewMode="session" />);
+  fireEvent.mouseDown(row('r1').querySelector('.cell-description'));
+  expect(document.querySelectorAll('[data-range-selected="true"]')).toHaveLength(4);
+  fireEvent.contextMenu(row('r2').querySelector('[data-range-cell]'));
+  fireEvent.click(screen.getByText('Delete Range'));
+  expect(saved().functions[0].ranges.map(range => range.id)).toEqual(['r1', 'r3']);
+});
+
 it('copies an uncertainty between instruments without sharing its identity', () => {
   const from = uut(), to = { ...uut(), id: 'u2' };
   to.instrument.tmdeSecondaryUncertainties = [];

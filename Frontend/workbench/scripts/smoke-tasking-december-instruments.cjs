@@ -516,7 +516,7 @@ app.whenReady().then(async () => {
 
       await page.goto(page.url().replace('?followup=1','?empty=1'));
       const hint=page.locator('.results-sidebar .measurement-area-empty-hint');await hint.waitFor();
-      const sidebar=page.locator('.results-sidebar'),divider=page.getByRole('separator',{name:'Resize measurement point list'});
+      const sidebar=page.locator('.results-sidebar'),divider=page.getByRole('separator',{name:'Resize test point list'});
       const viewportWidth=await page.evaluate(()=>innerWidth);
       for(const width of [300,610,860,300]){
         const side=await sidebar.boundingBox(),handle=await divider.boundingBox();

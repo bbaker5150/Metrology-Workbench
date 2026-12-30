@@ -65,10 +65,10 @@ it('shows three ranges per instrument until its range column is expanded',()=>{
  render(<Harness initial={[withRanges('A',9),withRanges('B',4),withRanges('C',3)]} save={save}/>);
  expect(['A','B','C'].map(id=>rangeRows(id).length)).toEqual([3,3,3]);
  const toggle=screen.getByRole('button',{name:/^Show all ranges for .*A$/});
- expect(toggle).toHaveTextContent('6 more ranges');
+ expect(toggle).toHaveTextContent('6 more');
  expect(toggle).toHaveAttribute('aria-expanded','false');
  expect(rangeRows('A')[2].querySelector('[data-range-cell]')).toContainElement(toggle);
- expect(screen.getByRole('button',{name:/^Show all ranges for .*B$/})).toHaveTextContent('1 more range');
+ expect(screen.getByRole('button',{name:/^Show all ranges for .*B$/})).toHaveTextContent('1 more');
  expect(screen.queryByRole('button',{name:/ranges for .*C$/})).toBeNull();
  expect(rangeRows('A')[0].querySelector('.cell-description')).toHaveAttribute('rowspan','3');
  fireEvent.click(toggle);
@@ -76,13 +76,56 @@ it('shows three ranges per instrument until its range column is expanded',()=>{
  expect(rangeRows('A')[0].querySelector('.cell-description')).toHaveAttribute('rowspan','9');
  const fewer=screen.getByRole('button',{name:/^Show fewer ranges for .*A$/});
  expect(fewer).toHaveAttribute('aria-expanded','true');
- expect(rangeRows('A')[8].querySelector('[data-range-cell]')).toContainElement(fewer);
+ // In the same cell, so that a second click undoes the first.
+ expect(rangeRows('A')[2].querySelector('[data-range-cell]')).toContainElement(fewer);
  fireEvent.click(fewer);
  expect(rangeRows('A')).toHaveLength(3);
  fireEvent.click(screen.getByRole('button',{name:/^Show all ranges for .*A$/}));
  fireEvent.keyDown(window,{key:'Escape'});
  expect(rangeRows('A')).toHaveLength(3);
  expect(save).not.toHaveBeenCalled();
+});
+it('can close a long list of ranges from its end',()=>{
+ render(<Harness initial={[withRanges('A',30)]}/>);
+ fireEvent.click(screen.getByRole('button',{name:/^Show all ranges for .*A$/}));
+ const [first,last]=screen.getAllByRole('button',{name:/^Show fewer ranges for .*A$/});
+ expect(rangeRows('A')[2]).toContainElement(first);
+ expect(rangeRows('A')[29]).toContainElement(last);
+ fireEvent.click(last);
+ expect(rangeRows('A')).toHaveLength(3);
+});
+const withUnit = (id, unit, scope) => {
+ const item=definition(id,scope);
+ item.functions=[{...item.functions[0],name:'',unit,ranges:item.functions[0].ranges.map(range=>({...range,unit}))}];
+ return item;
+};
+const areaRows = () => [...document.querySelectorAll('tr.instrument-area-section-row, tr[data-instrument-id]')]
+ .map(row=>row.dataset.instrumentId||`# ${row.querySelector('.function-header-name').textContent}`);
+it('groups instruments under the measurement area bands of the session tables, by what they measure',async()=>{
+ const save=vi.fn(async()=>{});
+ render(<Harness save={save} initial={[withUnit('P1','psi'),withUnit('L1','in'),withUnit('P2','kPa','validated'),{...withUnit('L2','m'),measurementArea:'Fixtures'}]}/>);
+ expect(areaRows()).toEqual(['# Fixtures','L2','# Length','L1','# Pressure','P1','P2']);
+ const pressure=document.querySelector('tr.instrument-area-section-row[data-measurement-area="pressure"]');
+ expect(pressure).toHaveTextContent('psi, kPa');
+ // The library names its own areas: nothing to rename, recolor or delete.
+ expect(within(pressure).queryByRole('textbox')).toBeNull();
+ expect(within(pressure).queryByRole('button',{name:/delete/i})).toBeNull();
+ expect(pressure.querySelector('input[type="color"]')).toBeNull();
+ fireEvent.click(within(pressure).getByRole('button',{name:'Collapse measurement area instruments'}));
+ expect(areaRows()).toEqual(['# Fixtures','L2','# Length','L1','# Pressure']);
+ // A search shows what it finds, and an area name finds its instruments.
+ fireEvent.change(screen.getByLabelText('Search instruments'),{target:{value:'pressure p1'}});
+ expect(areaRows()).toEqual(['# Pressure','P1']);
+ fireEvent.change(screen.getByLabelText('Search instruments'),{target:{value:''}});
+ fireEvent.click(within(document.querySelector('tr[data-measurement-area="length"]')).getByRole('button',{name:'Add Length instrument'}));
+ expect(areaRows().slice(2,5)).toEqual(['# Length',expect.not.stringMatching(/^(#|L1)/),'L1']);
+ // Editing a unit keeps the row in place, and the area is never saved.
+ openInstrument('L1');
+ fireEvent.click(document.querySelector('tr[data-instrument-id="L1"] .inline-desc-combined'));
+ const name=document.querySelector('tr[data-instrument-id="L1"] .inline-desc-fields input:last-of-type');
+ fireEvent.change(name,{target:{value:'Caliper'}});fireEvent.blur(name);
+ await waitFor(()=>expect(save).toHaveBeenCalled());
+ expect(Object.keys(save.mock.calls[0][0]).filter(key=>/area/i.test(key))).toEqual([]);
 });
 it('selects an instrument from its description and leaves dragging to the pointer handler',()=>{
  render(<Harness/>);

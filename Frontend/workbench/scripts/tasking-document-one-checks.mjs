@@ -5,7 +5,7 @@ export async function audit({page,frame,check,until}) {
   await frame.locator('.instrument-equipment-table').first().waitFor();
   const sidebar=frame.locator('.results-sidebar'),list=frame.locator('.measurement-point-list');
   const actions=frame.locator('.sidebar-global-actions'),add=frame.locator('.function-point-add-button').first();
-  const divider=frame.getByRole('separator',{name:'Resize measurement point list'});
+  const divider=frame.getByRole('separator',{name:'Resize test point list'});
   for(const theme of ['light','dark']) {
     await frame.locator('body').evaluate((b,t)=>{b.classList.toggle('light-mode',t==='light');b.classList.toggle('dark-mode',t==='dark');},theme);
     const header=frame.locator('.instrument-equipment-table th.instrument-resizable-header').first();

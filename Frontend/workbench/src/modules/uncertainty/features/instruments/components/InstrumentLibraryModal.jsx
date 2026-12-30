@@ -14,6 +14,7 @@ import UncertaintyPanel from "../../analysis/components/UncertaintyPanel";
 import NotificationModal from "../../../components/modals/NotificationModal";
 import { useFloatingWindow } from "../../../hooks/useFloatingWindow";
 import { instrumentMatchesSearch } from "../../../utils/functionGrouping";
+import { libraryAreaGroups, libraryInstrumentArea } from "../../../utils/libraryMeasurementAreas";
 import { formatInstrumentIdentity } from "../../../utils/instrumentIdentity";
 import { journalSession, acknowledgeSession } from "../../../utils/sessionRecovery";
 import "./InstrumentLibraryModal.css";
@@ -25,7 +26,7 @@ const libraryEntries = instruments => {
   const pendingSources = new Set(instruments.filter(item => item.scope === "pending" && item[INSTRUMENT_NOTES_REVIEW]?.version === 1 && item.sourceId).map(item => String(item.sourceId)));
   return instruments.filter(item => item.scope !== "session" && !(["shared", "validated"].includes(item.scope) && pendingSources.has(String(item.id))));
 };
-const rowFor = instrument => ({ id: instrument.id, name: instrument.description || "", nickname: instrument.nickname || "", instrument,
+const rowFor = (instrument, measurementAreaNames = [libraryInstrumentArea(instrument)]) => ({ id: instrument.id, name: instrument.description || "", nickname: instrument.nickname || "", instrument, measurementAreaNames,
   customFields: instrument.customFields, rangeCustomFields: instrument.rangeCustomFields });
 const definitionFor = row => ({ ...row.instrument, description: row.name || "", nickname: row.nickname || "",
   ...(row.ranges ? { ranges: row.ranges } : {}),
@@ -34,6 +35,7 @@ const definitionFor = row => ({ ...row.instrument, description: row.name || "", 
 });
 const emptyInstruments = [];
 const tableSession = (id, tmdes) => ({ id, tmdes, uuts: [], testPoints: [], measurementAreas: [], measurementAreaGroups: [] });
+const noCollapsedAreas = new Set();
 const libraryPoint = { id: "instrument-library", viewMode: "session" };
 const submissionId = review => String(review.reviewId ?? review.id);
 const reviewRowId = review => `review-${submissionId(review)}`;
@@ -45,12 +47,13 @@ function useLibraryBrowseState() {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState({});
   const [sort, setSort] = useState({ field: "name", direction: "asc" });
-  return { selection, setSelection, expandedIds, setExpandedIds, activeId, setActiveId, query, setQuery, filters, setFilters, sort, setSort };
+  const [collapsedAreas, setCollapsedAreas] = useState(noCollapsedAreas);
+  return { selection, setSelection, expandedIds, setExpandedIds, activeId, setActiveId, query, setQuery, filters, setFilters, sort, setSort, collapsedAreas, setCollapsedAreas };
 }
 
 // The library is an adapter around the actual overview instrument table. Range
 // rendering, editors, selection, clipboard and creation all stay in that table.
-export default function InstrumentLibraryModal({ isOpen, onClose, instruments = emptyInstruments, onSaveToLibrary, onDelete, onInstrumentSynced, flushLibraryRef, libraryDraftRows, onChangeDrafts, loadError = "", onRefresh, zoom = 1 }) {
+export default function InstrumentLibraryModal({ isOpen, onClose, instruments = emptyInstruments, onSaveToLibrary, onDelete, onInstrumentSynced, flushLibraryRef, libraryDraftRows, onChangeDrafts, loadError = "", onRefresh, zoom = 1, measurementAreaColors }) {
   const confirmRecordDeletes = useConfirmRecordDeletes();
   const [reviewState, setReviewState] = useState({ canValidate: false, reviews: [] });
   const currentReviews = useRef(reviewState);
@@ -83,7 +86,7 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
     if (!reviewState.canValidate || !reviewState.reviews.length) setInboxOpen(false);
   }, [reviewState.canValidate, reviewState.reviews.length]);
   const dragSelection = useRef(null);
-  const [session, setSession] = useState(() => tableSession("instrument-library", libraryEntries(instruments).map(rowFor)));
+  const [session, setSession] = useState(() => tableSession("instrument-library", libraryEntries(instruments).map(instrument => rowFor(instrument))));
   const current = useRef(session);
   // New definitions stay session-only drafts until the user promotes them.
   // Escape may discard an untouched blank, but preserves a draft after editing.
@@ -92,12 +95,16 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
   const libraryBrowse = useLibraryBrowseState();
   const inboxBrowse = useLibraryBrowseState();
   const reviewing = inboxOpen && reviewState.canValidate;
-  const { selection, setSelection, expandedIds, setExpandedIds, activeId, setActiveId, query, setQuery, filters, setFilters, sort, setSort } = reviewing ? inboxBrowse : libraryBrowse;
+  const { selection, setSelection, expandedIds, setExpandedIds, activeId, setActiveId, query, setQuery, filters, setFilters, sort, setSort, collapsedAreas, setCollapsedAreas } = reviewing ? inboxBrowse : libraryBrowse;
   const reviewSession = useMemo(() => tableSession("instrument-review-inbox",
     // A SharePoint submission has its own item ID. Two authors may submit the same instrument ID.
     reviewState.reviews.map(review => ({ ...rowFor(review), id: reviewRowId(review) })),
   ), [reviewState.reviews]);
-  const displayedSession = reviewing ? reviewSession : session;
+  const areaColors = useRef(new Map());
+  const displayedSession = useMemo(() => {
+    const shown = reviewing ? reviewSession : session;
+    return { ...shown, measurementAreaGroups: libraryAreaGroups(shown.tmdes, measurementAreaColors, areaColors.current) };
+  }, [reviewing, reviewSession, session, measurementAreaColors]);
   const [notification, setNotification] = useState(null);
   const showLoadError = (title, message) => setNotification({ title, message, copyable: true });
   const [saving, setSaving] = useState(0);
@@ -180,6 +187,16 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
     return () => { observer.disconnect(); window.removeEventListener("resize", keepVisible); };
   }, [isOpen, setPosition, zoom]);
   const replace = next => { current.current = next; setSession(next); };
+  // Units edited last time decide the area again the next time it is opened.
+  useEffect(() => {
+    if (!isOpen) return;
+    const rows = current.current.tmdes.map(row => {
+      if (newRows.current.has(row.id)) return row;
+      const area = libraryInstrumentArea(row.instrument);
+      return row.measurementAreaNames?.length === 1 && row.measurementAreaNames[0] === area ? row : { ...row, measurementAreaNames: [area] };
+    });
+    if (rows.some((row, index) => row !== current.current.tmdes[index])) replace({ ...current.current, tmdes: rows });
+  }, [isOpen]);
   useEffect(() => {
     if (saving || error || (lastLibrary.current === instruments && lastDrafts.current === libraryDraftRows)) return;
     lastLibrary.current = instruments;
@@ -200,7 +217,8 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
     replace({ ...current.current, tmdes: [...entries.map(instrument => {
       const prior = old.get(String(instrument.id));
       const collision = prior && ids.has(String(prior.id)) && String(prior.id) !== String(instrument.id);
-      return { ...rowFor(instrument), id: !collision && prior?.id || instrument.id };
+      // An instrument stays where it is while its units are edited.
+      return { ...rowFor(instrument, prior?.measurementAreaNames), id: !collision && prior?.id || instrument.id };
     }), ...drafts] });
   }, [instruments, libraryDraftRows, saving, error]);
   const enqueue = definition => {
@@ -225,6 +243,9 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
   };
   const updateSession = (next, { newLibraryRowId, skipLibrarySave = false } = {}) => {
     const previous = new Map(current.current.tmdes.map(row => [row.id, row]));
+    // A pasted instrument is filed by what it measures, not by where it came from.
+    next = { ...next, tmdes: next.tmdes.map(row => previous.has(row.id) || row.id === newLibraryRowId ? row
+      : { ...row, measurementAreaNames: [libraryInstrumentArea(row.instrument)] }) };
     const nextIds = new Set(next.tmdes.map(row => row.id));
     const removedDrafts = current.current.tmdes.filter(row => newRows.current.has(row.id) && !nextIds.has(row.id));
     if (removedDrafts.length) {
@@ -297,7 +318,7 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
         } else {
           replace({ ...current.current, tmdes: current.current.tmdes
             .filter(item => item.id === rowId || String(item.instrument.id) !== String(data.id))
-            .map(item => item.id === rowId ? { ...rowFor(data), id: rowId } : item) });
+            .map(item => item.id === rowId ? { ...rowFor(data, item.measurementAreaNames), id: rowId } : item) });
           onInstrumentSynced?.(data, instrument.scope === "pending" ? instrument.id : undefined);
           if (!onInstrumentSynced) onRefresh?.();
         }
@@ -313,7 +334,7 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
     return pending;
   };
   const visibleIds = useMemo(() => displayedSession.tmdes.map(row => ({ row, instrument: definitionFor(row) }))
-    .filter(({ instrument }) => (!query || instrumentMatchesSearch(instrument, query)) && matchesLibraryFilters(instrument, filters))
+    .filter(({ row, instrument }) => (!query || instrumentMatchesSearch(instrument, query, row.measurementAreaNames)) && matchesLibraryFilters(instrument, filters))
     .sort((a, b) => compareLibraryRows(a.instrument, b.instrument, sort))
     .map(({ row }) => row.id), [displayedSession.tmdes, query, filters, sort]);
   useEffect(() => {
@@ -531,6 +552,7 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
       libraryExpandedIds={expandedIds} libraryActiveId={activeId} onLibraryExpand={id => { setActiveId(id); setExpandedIds(previous => previous.includes(id) ? previous : [...previous, id]); }}
       onLibraryToggleRanges={id => { setActiveId(id); setExpandedIds(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]); }}
       onReviewSubmission={reviewing ? requestValidation : reviewState.canValidate ? reviewFromLibrary : undefined}
+      collapsedFunctionKeys={collapsedAreas} setCollapsedFunctionKeys={setCollapsedAreas}
       libraryVisibleIds={visibleIds} libraryQueryKey={JSON.stringify([reviewing, query, filters, sort])} instruments={instruments}
       libraryRenderColumnHeader={(columnKey, label) => <InstrumentLibraryColumnFilter columnKey={columnKey} label={label}
         instruments={displayedSession.tmdes.map(definitionFor)} filters={filters} onFiltersChange={setFilters} sort={sort} onSort={setSort} />}
@@ -549,9 +571,9 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
           aria-label="Validation inbox" aria-pressed={inboxOpen} onClick={() => setInboxOpen(open => !open)}><FontAwesomeIcon icon={faInbox} /></button>}
         <div className="instrument-library-search">
           <FontAwesomeIcon icon={faSearch} />
-          <input aria-label="Search instruments" placeholder="Search instruments" value={query} onChange={event => setQuery(event.target.value)} />
+          <input aria-label="Search instruments" placeholder="Search instruments" value={query} onChange={event => { setQuery(event.target.value); setCollapsedAreas(noCollapsedAreas); }} />
           {query && <SymbolButton aria-label="Clear instrument search" onClick={() => setQuery("")} />}
-          {!inboxOpen && <button type="button" className="btn-add-item btn-add-column function-header-action-btn" aria-label="Add instrument" title="Add instrument" onClick={() => { setQuery(""); setFilters({}); add(); }}><FontAwesomeIcon icon={faPlus} /><FontAwesomeIcon icon={faTools} /></button>}
+          {!inboxOpen && <button type="button" className="btn-add-item btn-add-column function-header-action-btn" aria-label="Add instrument" title="Add instrument" onClick={() => { setQuery(""); setFilters({}); setCollapsedAreas(noCollapsedAreas); add(); }}><FontAwesomeIcon icon={faPlus} /><FontAwesomeIcon icon={faTools} /></button>}
         </div>
         <SymbolButton className="icon-btn-ghost" aria-label="Close instrument library" onClick={close} />
         </div>

@@ -1,5 +1,7 @@
 import { isTableDragBlockedTarget } from './tableTextSelection';
 
+const LIBRARY_FADE_DISTANCE = 40;
+
 /** Instrument transfers stay in this document. In particular, no native
  * DataTransfer is created and no instrument JSON is handed to the OS drag
  * service when the pointer leaves a table/window. Existing React drop handlers
@@ -9,6 +11,7 @@ import { isTableDragBlockedTarget } from './tableTextSelection';
  */
 export function attachInstrumentPointerDrag(table) {
   const doc = table.ownerDocument, win = doc.defaultView;
+  const libraryWindow = table.closest('.instrument-library-window');
   let gesture = null, suppressClick = false, clickTimer = null;
   const emit = (target, type, point, dataTransfer) => {
     const event = new win.Event(type, { bubbles: true, cancelable: true });
@@ -27,6 +30,7 @@ export function attachInstrumentPointerDrag(table) {
     if (current.row.hasPointerCapture?.(current.pointerId)) current.row.releasePointerCapture(current.pointerId);
     win.cancelAnimationFrame(current.frame);
     current.preview?.remove();
+    libraryWindow?.removeAttribute('data-dragging-out');
     if (current.started) {
       doc.body.style.cursor = current.cursor;
       doc.body.style.userSelect = current.userSelect;
@@ -102,6 +106,9 @@ export function attachInstrumentPointerDrag(table) {
       current.preview.textContent = payload.items.length > 1 ? `${payload.items.length} instruments` : payload.source === 'library' ? 'Add instrument' : 'Move instrument';
       doc.body.append(current.preview);
     }
+    // The library covers the tables its instruments are dropped on, so it fades
+    // out of the way. A slip of the hand on a row leaves it as it is.
+    if (libraryWindow && Math.hypot(event.clientX - current.x, event.clientY - current.y) > LIBRARY_FADE_DISTANCE) libraryWindow.setAttribute('data-dragging-out', '');
     event.preventDefault();
     if (current.frame === null) current.frame = win.requestAnimationFrame(paint);
   };

@@ -1830,7 +1830,7 @@ describe("UncertaintyApp", () => {
     expect(pointRow.querySelector('[data-sidebar-column="value"] .point-value-number')).not.toBeNull();
     expect(pointRow.querySelector('[data-sidebar-column="section"]')).toHaveClass('point-section');
     // Full-width point lists distribute spare width across automatic columns.
-    const divider = screen.getByRole("separator", { name: "Resize measurement point list" });
+    const divider = screen.getByRole("separator", { name: "Resize test point list" });
     fireEvent.doubleClick(divider);
     fireEvent.doubleClick(divider);
     expect(divider).toHaveAttribute("aria-valuetext", "Test points only");
@@ -2333,7 +2333,7 @@ test("previews a workspace resize without laying out the point list until releas
   apiMock.state.sessions = [{ id: 950, name: "Resize workspace", testPoints: [], uuts: [], tmdes: [], uncReq: {} }];
   render(<ThemeProvider><NotificationProvider><MemoryRouter><UncertaintyApp /></MemoryRouter></NotificationProvider></ThemeProvider>);
   await screen.findByTitle("Delete Session");
-  const divider = screen.getByRole("separator", { name: "Resize measurement point list" });
+  const divider = screen.getByRole("separator", { name: "Resize test point list" });
   const container = divider.parentElement;
   const sidebar = container.querySelector(".results-sidebar");
   const startWidth = parseFloat(sidebar.style.width);
@@ -2366,7 +2366,7 @@ test("cycles through point fit, full points and instrument fit while collapsing 
   apiMock.state.sessions = [{ id: 906, name: "Fit modes", measurementAreas: [], uuts: [], tmdes: [], testPoints: [], uncReq: {} }];
   render(<ThemeProvider><NotificationProvider><MemoryRouter><UncertaintyApp /></MemoryRouter></NotificationProvider></ThemeProvider>);
   await screen.findByTitle("Delete Session");
-  const divider = screen.getByRole('separator', { name: 'Resize measurement point list' });
+  const divider = screen.getByRole('separator', { name: 'Resize test point list' });
   fireEvent.doubleClick(divider);
   expect(divider).toHaveAttribute('aria-valuetext', 'Auto-fit test points');
   fireEvent.doubleClick(divider);

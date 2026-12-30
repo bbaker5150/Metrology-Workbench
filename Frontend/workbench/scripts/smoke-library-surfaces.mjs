@@ -124,14 +124,15 @@ try {
     await app.evaluate(dark => { document.body.classList.toggle('dark-mode', dark); document.body.classList.toggle('light-mode', !dark); }, dark);
     await page.mouse.click(5, 5);
     const resting = await color(other.locator('.cell-description'));
-    if (!dark) assert.deepEqual(resting, [255, 255, 255, 255], 'Unselected library instruments start white');
+    // Like the workspace tables: a light tint of the measurement area's colour.
+    if (!dark) assert.ok(resting.slice(0, 3).every(value => value > 215), 'Unselected library instruments keep a light surface');
     else assert.ok(resting.slice(0, 3).every(value => value < 80), 'Dark library instruments keep a dark neutral surface');
     await first.locator('.cell-description').hover();
-    assert.notDeepEqual(await color(first.locator('.cell-description')), resting, 'Hovered instrument receives the blue cue');
-    assert.deepEqual(await color(other.locator('.cell-description')), resting, 'Hovering a column does not tint another instrument');
+    assert.notDeepEqual(await color(first.locator('.cell-description')), resting, 'Hovered instrument receives the area cue');
+    assert.notDeepEqual(await color(other.locator('.cell-description')), await color(first.locator('.cell-description')), 'The hovered cell stands out from the rest of its column');
     await first.locator('.cell-description').click({ position: { x: 3, y: 3 } });
     await page.mouse.move(5, 5);
-    assert.notDeepEqual(await color(first.locator('.cell-description')), resting, 'Selected instrument retains the blue cue');
+    assert.notDeepEqual(await color(first.locator('.cell-description')), resting, 'Selected instrument retains the area cue');
     assert.deepEqual(await color(other.locator('.cell-description')), resting);
     await page.screenshot({ path: path.join(output, `library-${dark ? 'dark' : 'light'}.png`) });
     await first.getByRole('button', { name: 'View note', exact: true }).click();

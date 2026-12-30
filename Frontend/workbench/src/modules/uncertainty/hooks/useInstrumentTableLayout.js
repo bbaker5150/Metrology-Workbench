@@ -13,10 +13,16 @@ import { createInstrumentFloatingScrollbar } from "../utils/instrumentFloatingSc
 import { measureQualifierColumnWidths } from "../utils/measureQualifierColumnWidths";
 
 const EDITORS = ".inline-desc-fields, .inline-range-editor.is-editing, .qualifier-range-cell .inline-range-editor, .inline-tolerance-editor, .inline-resolution-editor, .inline-distribution-editor, .instrument-custom-field-input";
+const OPEN_EDITORS = ".inline-desc-fields, .inline-range-editor.is-editing, .inline-tolerance-editor, .inline-resolution-editor, .inline-distribution-editor";
 export const qualifierColumnKey = cell => {
   const depth = Number(cell.getAttribute('data-qualifier-cell')) || 1;
   return depth > 1 ? `qualifier${depth}` : 'qualifier';
 };
+// Library text wraps inside these widths, so one long name or qualifier never
+// pushes the uncertainty, notes and status columns out of view.
+const LIBRARY_WRAP_WIDTHS = { description: 210, qualifier: 104, tolerance: 200, notes: 180 };
+// On a small screen these give way first, so that Status stays in view.
+const LIBRARY_SMALL_WIDTHS = { notes: 130, description: 160 };
 const HOVER_CLASSES = new Set(['row-hovered', 'col-hovered', 'hovered-spec-row']);
 const SELECTION_CLASSES = new Set(['instrument-selected', 'is-selected-range', 'is-active-range']);
 const layoutClasses = value => (value || '').split(/\s+/).filter(name => name && !HOVER_CLASSES.has(name) && !SELECTION_CLASSES.has(name)).sort().join(' ');
@@ -94,6 +100,8 @@ export default function useInstrumentTableLayout(containerRef) {
     const library = container.closest('.instrument-library-window');
     const floatingScrollbar = createInstrumentFloatingScrollbar(container);
     let contentWidths = null;
+    let widestTable = 0;
+    let authoredWidths = {};
     const qualifierWidths = new WeakMap();
     let actionPointer = null;
     let headerFollow = null;
@@ -204,7 +212,7 @@ export default function useInstrumentTableLayout(containerRef) {
     const sync = () => {
       // Hidden tables (and non-layout test renderers) have no geometry to
       // synchronize. ResizeObserver will schedule again when they are shown.
-      if (!container.getClientRects().length) { floatingScrollbar.sync(); return; }
+      if (!container.getClientRects().length) { floatingScrollbar.sync(); widestTable = 0; return; }
       const cols = [...table.querySelectorAll(":scope > colgroup > col")];
       const absolute = cols.every(col => col.style.width.endsWith("px"));
       // Editor requirements grow only their own columns. The panel fills the
@@ -219,18 +227,16 @@ export default function useInstrumentTableLayout(containerRef) {
         [...table.tHead.rows[0].cells].forEach((header, index) => {
           const key = header.dataset.instrumentColumn;
           const measured = contentWidths[key] || 0;
-          // Qualifier prose wraps instead of dictating the whole column width.
           // Respect a narrower authored width while retaining a usable default.
-          requirements[index] = /^qualifier\d*$/.test(key)
-            ? Math.min(measured, absolute ? parseFloat(cols[index]?.style.width) || 220 : 220)
-            : measured;
+          const wrapped = LIBRARY_WRAP_WIDTHS[key.replace(/^(qualifier)\d+$/, '$1')];
+          requirements[index] = wrapped ? Math.min(measured, absolute ? parseFloat(cols[index]?.style.width) || wrapped : wrapped) : measured;
         });
       }
       const headers = [...(table.tHead?.rows[0]?.cells || [])];
-      const automaticQualifiers = headers.filter((header, index) => cols[index]?.dataset.qualifierAuto === 'true').map(header => header.dataset.instrumentColumn);
+      const automaticQualifiers = library ? [] : headers.filter((header, index) => cols[index]?.dataset.qualifierAuto === 'true').map(header => header.dataset.instrumentColumn);
       const qualifierRequirements = measureQualifierColumnWidths(table, automaticQualifiers, qualifierWidths);
       headers.forEach((header, index) => {
-        if (header.dataset.instrumentColumn?.startsWith('qualifier')) {
+        if (!library && header.dataset.instrumentColumn?.startsWith('qualifier')) {
           const automatic = cols[index]?.dataset.qualifierAuto === 'true';
           requirements[index] = Math.max(automatic ? 220 : 48, requirements[index] || 0, automatic ? qualifierRequirements[header.dataset.instrumentColumn] || 0 : 0);
         }
@@ -290,17 +296,32 @@ export default function useInstrumentTableLayout(containerRef) {
       const fillIndex = cols.findIndex(col => col.dataset.fill === "true");
       const naturalWidths = expandedInstrumentWidths(cols.map(col => parseFloat(col.style.width) || 1), parseFloat(table.style.minWidth) || 1200, requirements, absolute, fillIndex < 0 ? cols.length - 1 : fillIndex);
       setProperty(table, "--instrument-natural-table-width", `${naturalWidths.reduce((sum, width) => sum + width, 0)}px`);
+      let libraryChrome = 0;
+      if (library) {
+        const scroller = container.closest('.instrument-table-scroll') || container;
+        libraryChrome = (parseFloat(viewport && getComputedStyle(viewport).paddingRight) || 0) + scroller.offsetWidth - scroller.clientWidth + 2;
+        const room = (window.innerWidth - 32) / (parseFloat(getComputedStyle(library).getPropertyValue('--instrument-library-scale')) || 1) - libraryChrome;
+        const indexOf = key => headers.findIndex(header => header.dataset.instrumentColumn === key);
+        const total = () => naturalWidths.reduce((sum, width) => sum + width, 0);
+        if (!absolute) for (const [key, smallest] of Object.entries(LIBRARY_SMALL_WIDTHS)) {
+          const index = indexOf(key), over = total() - room;
+          if (over > 0 && index >= 0) naturalWidths[index] = Math.max(Math.min(smallest, naturalWidths[index]), naturalWidths[index] - over);
+        }
+        // The window follows the table, but not while a search or a collapsed
+        // area hides rows: the box being typed in would slide away. Notes takes
+        // up the difference. Closing the window, or resizing a column, starts over.
+        const authored = absolute ? Object.fromEntries(headers.map((header, index) => [header.dataset.instrumentColumn, cols[index]?.style.width])) : {};
+        if (Object.keys(authored).some(key => authoredWidths[key] && authoredWidths[key] !== authored[key])) widestTable = 0;
+        authoredWidths = authored;
+        if (!table.querySelector(OPEN_EDITORS)) widestTable = Math.max(widestTable, total());
+        const notes = indexOf('notes');
+        if (notes >= 0) naturalWidths[notes] += Math.max(0, Math.min(widestTable, room) - total());
+      }
       const widths = library ? naturalWidths : expandedInstrumentWidths(cols.map(col => parseFloat(col.style.width) || 1), baseline, requirements, absolute, fillIndex < 0 ? cols.length - 1 : fillIndex);
       cols.forEach((col, index) => setProperty(col, "--instrument-live-column-width", `${widths[index]}px`));
       const tableWidth = widths.reduce((sum, width) => sum + width, 0);
       setProperty(table, "--instrument-live-table-width", `${tableWidth}px`);
-      if (library) {
-        const scroller = container.closest('.instrument-table-scroll') || container;
-        const gutter = scroller.offsetWidth - scroller.clientWidth;
-        const viewportStyle = viewport && getComputedStyle(viewport);
-        const actions = parseFloat(viewportStyle?.paddingRight) || 0;
-        setProperty(library, '--instrument-library-width', `${Math.ceil(tableWidth * zoom + actions + gutter + 2)}px`);
-      }
+      if (library) setProperty(library, '--instrument-library-width', `${Math.ceil(tableWidth * zoom + libraryChrome)}px`);
       card?.style.removeProperty("--instrument-panel-width");
 
       // Area hints sit beside the scroller: their add button extends over the

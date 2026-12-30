@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getRemainingCutPoints,
   hasDerivedNominalMismatch,
+  pointHomeInSession,
   preparePointForPaste,
 } from "./pointClipboard";
 
@@ -11,6 +12,19 @@ const point = {
   associatedUutIds: ["uut-1"],
   uutTolerance: { max: 10 },
 };
+
+describe("pointHomeInSession", () => {
+  const session = { uuts: [{ id: "uut-1" }, { id: "uut-2" }], measurementAreas: [{ id: "area-1" }] };
+
+  it("keeps the point's own UUT and area", () => {
+    expect(pointHomeInSession({ ...point, associatedUutIds: ["gone", "uut-2"] }, session))
+      .toEqual({ uut: session.uuts[1], uutId: "uut-2", areaId: "area-1" });
+  });
+
+  it("leaves the UUT open when the session does not have it", () => {
+    expect(pointHomeInSession(point, { uuts: [{ id: "other" }] })).toEqual({ uut: null, uutId: null, areaId: null });
+  });
+});
 
 describe("preparePointForPaste", () => {
   it("removes the ID when copying a point", () => {
