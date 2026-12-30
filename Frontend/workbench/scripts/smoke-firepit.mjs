@@ -133,7 +133,8 @@ try {
   }, document);
   const outer = page.frameLocator('#app');
   const frame = sourceDir ? outer.frameLocator('#firepit-app') : outer;
-  await frame.getByTitle('Add New Session', { exact: true }).waitFor({ timeout: 15000 })
+  // The real host guard reviews the whole bundle before the app can start.
+  await frame.getByTitle('Add New Session', { exact: true }).waitFor({ timeout: sourceDir ? 60000 : 15000 })
     .catch(error => { throw new Error(`App startup failed: ${errors.join('\n') || error.message}`); });
   assert.equal(await page.frames().at(-1).evaluate(() => globalThis.origin), 'null');
   await frame.getByTitle('Add New Session', { exact: true }).click();
