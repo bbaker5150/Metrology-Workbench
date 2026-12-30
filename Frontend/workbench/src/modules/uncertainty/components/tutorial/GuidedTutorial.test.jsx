@@ -126,3 +126,14 @@ test("a panel left collapsed earlier does not count as this step's work", async 
   fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
 });
+
+test("the page names the step being shown, so styles need not search for the card", () => {
+  const app = makeApp([]);
+  const view = render(<GuidedTutorial isOpen onClose={() => {}} app={app} />);
+  expect(document.body.dataset.tutorialStep).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Chapter Selection" }));
+  fireEvent.click(screen.getByRole("button", { name: "4.3 Reorder Instruments" }));
+  expect(document.body.dataset.tutorialStep).toBe("reorder-instruments");
+  view.rerender(<GuidedTutorial isOpen={false} onClose={() => {}} app={app} />);
+  expect(document.body.dataset.tutorialStep).toBeUndefined();
+});

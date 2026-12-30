@@ -65,6 +65,9 @@ function buildRoutes(store) {
  * would make a 30-session site painfully slow to open.
  */
 async function listFullSessions(store, concurrency = 6) {
+  // Every session file is addressed through the library folder. Fetch it
+  // alongside the list; a failure surfaces when a session needs it.
+  store.libraryFolder?.().catch(() => {});
   const summaries = await store.listSessions();
   const results = new Array(summaries.length);
   let cursor = 0;

@@ -131,12 +131,24 @@ export default function PointSelectionOutline() {
     };
     // Ignore our own SVG mutations: observing the outline itself creates an
     // unnecessary repaint loop, the same class of issue as table hover jitter.
+    const relevant = records => records.filter(record => !overlay.contains(record.target) && pointMutationAffectsOutline(record));
+    let changes = null;
     const mutations = new MutationObserver(records => {
+      const found = relevant(records);
+      if (!found.length) return;
+      if (changes) { changes.push(...found); return; }
+      changes = found;
       // Editor/column handoffs must move the outline in the same paint as the
       // cells, rather than showing the previous geometry for another frame.
-      const changes = records.filter(record => !overlay.contains(record.target) && pointMutationAffectsOutline(record));
-      if (changes.length) sync(changes.every(selectionOnly)
-        ? new Set(changes.map(record => record.target.closest('.point-grid-item'))) : null);
+      // The column widths follow the same edit from their own observer. Let
+      // them settle first, so that one edit lays the session out only once.
+      queueMicrotask(() => {
+        const settled = [...changes, ...relevant(mutations.takeRecords())];
+        changes = null;
+        if (!overlay.isConnected) return;
+        sync(settled.every(selectionOnly)
+          ? new Set(settled.map(record => record.target.closest('.point-grid-item'))) : null);
+      });
     });
     mutations.observe(content, { childList: true, characterData: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "style"] });
     const theme = new MutationObserver(schedule);

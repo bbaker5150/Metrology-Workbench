@@ -276,6 +276,7 @@ export class SharePointStore {
     this.prefix = prefix;
     this.fetchImpl = fetchImpl;
     this._folderCache = null;
+    this._folderPromise = null;
     this._storageTitles = new Map();
     this._currentUser = currentUser ? normalizeUser(currentUser) : null;
     this._currentUserPromise = null;
@@ -295,8 +296,11 @@ export class SharePointStore {
       catch (error) {
         if (error.status !== 404 || known) throw error;
         // A missing item must never redirect a write to another container.
-        let missingContainer = false;
-        try { await spGet(this.webUrl, `${original}?$select=Id`, this.fetchImpl); }
+        // A request that is itself this probe already has its answer.
+        const probe = `${original}?$select=Id`;
+        const isProbe = path === probe;
+        let missingContainer = isProbe;
+        if (!isProbe) try { await spGet(this.webUrl, probe, this.fetchImpl); }
         catch (lookupError) { if (lookupError.status === 404) missingContainer = true; else throw lookupError; }
         if (!missingContainer) throw error;
         // Support both previous display names and the common App - Content
@@ -306,10 +310,11 @@ export class SharePointStore {
         const aliases = [currentTitle, currentTitle.replace(' - ', ' — ')];
         for (const title of aliases) {
           const api = `/_api/web/lists/getbytitle('${encodeURIComponent(title)}')`;
-          try { await spGet(this.webUrl, `${api}?$select=Id`, this.fetchImpl); }
+          let found;
+          try { found = await spGet(this.webUrl, `${api}?$select=Id`, this.fetchImpl); }
           catch (lookupError) { if (lookupError.status === 404) continue; throw lookupError; }
           this._storageTitles.set(container.key, title);
-          return send(path.replace(original, api));
+          return isProbe ? found : send(path.replace(original, api));
         }
         throw error;
       }
@@ -663,9 +668,11 @@ export class SharePointStore {
 
   async libraryFolder() {
     if (this._folderCache) return this._folderCache;
-    const body = await this.get(`${listApi(this.prefix, 'sessions')}/RootFolder?$select=ServerRelativeUrl`);
-    this._folderCache = body.ServerRelativeUrl;
-    return this._folderCache;
+    // Sessions load several at a time and all need the folder: ask once.
+    this._folderPromise ||= this.get(`${listApi(this.prefix, 'sessions')}/RootFolder?$select=ServerRelativeUrl`)
+      .then(body => { this._folderCache = body.ServerRelativeUrl; return this._folderCache; })
+      .finally(() => { this._folderPromise = null; });
+    return this._folderPromise;
   }
 
   fileName = (id, userId) => `session-${userId}-${id}.json`;
@@ -831,9 +838,12 @@ export class SharePointStore {
 
   async ensureInstrumentSecurity() {
     if (this._instrumentSecurityReady) return;
-    await this.checkInstrumentAccess();
-    const [catalogFields, draftFields] = await Promise.all(['publishedInstruments','instrumentDrafts'].map(key =>
+    const fields = Promise.all(['publishedInstruments','instrumentDrafts'].map(key =>
       this.fieldNames(listTitle(this.prefix, key))));
+    // An access problem is reported first, whichever request answers first.
+    fields.catch(() => {});
+    await this.checkInstrumentAccess();
+    const [catalogFields, draftFields] = await fields;
     if (!catalogFields.includes(migrationMarker.name) || !draftFields.includes('SubmittedJson')) {
       throw new SharePointError('Ask a site owner to finish migrating the shared instrument library.', 403);
     }

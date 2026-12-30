@@ -1,7 +1,8 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import StorageGate from './StorageGate';
+import { CONTAINERS } from './sharepoint/spStore';
 import { getDeviceKey } from '../modules/uncertainty/utils/deviceKey';
 
 const readyStore = (overrides = {}) => ({
@@ -65,6 +66,17 @@ describe('SharePoint storage gate authentication', () => {
     fireEvent.click(finish);
     await screen.findByText('Private workspace');
     expect(store.ensureInstrumentSecurity).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks every list at once and opens only when all have answered', async () => {
+    const answers = [];
+    const store = readyStore({ listExists: vi.fn(() => new Promise(resolve => answers.push(resolve))) });
+    render(<StorageGate store={store}><div>Private workspace</div></StorageGate>);
+    await waitFor(() => expect(answers).toHaveLength(CONTAINERS.length));
+    await act(async () => answers.slice(1).forEach(answer => answer(true)));
+    expect(screen.queryByText('Private workspace')).toBeNull();
+    answers[0](true);
+    await screen.findByText('Private workspace');
   });
 
   it('shows the Site contents names for both missing instrument lists', async () => {

@@ -12,6 +12,7 @@ import { instrumentForRole } from './utils/acShuntInstrumentRole';
 import InstrumentLibraryModal from "./features/instruments/components/InstrumentLibraryModal";
 import { buildSidebarCellGroups } from "./utils/sidebarCellGroups";
 import { updatePointRowHover } from "./utils/pointRowHover";
+import afterRowCommit from "./utils/afterRowCommit";
 import memoizedPointRow from "./components/common/memoizedPointRow";
 import { newMeasurementAreaColor } from "./utils/measurementAreaGrouping";
 import { measurementAreaAccent } from "./utils/measurementAreaColors";
@@ -889,13 +890,16 @@ export const SidebarPointItem = ({
     cells.forEach((cell, index) => {
       const key = renderedKeys[index];
       if (!key) return;
-      cell.style.gridArea = key;
-      cell.dataset.sidebarColumn = key;
-      cell.dataset.sidebarColumnLast = String(
-        key === orderedVisibleColumns[orderedVisibleColumns.length - 1],
-      );
+      // Rewriting an unchanged value still wakes every table observer.
+      if (cell.dataset.sidebarColumn !== key) {
+        cell.style.gridArea = key;
+        cell.dataset.sidebarColumn = key;
+      }
+      const last = String(key === orderedVisibleColumns[orderedVisibleColumns.length - 1]);
+      if (cell.dataset.sidebarColumnLast !== last) cell.dataset.sidebarColumnLast = last;
     });
-    row.dataset.valueLeading = String(orderedVisibleColumns[0] === "value");
+    const valueLeading = String(orderedVisibleColumns[0] === "value");
+    if (row.dataset.valueLeading !== valueLeading) row.dataset.valueLeading = valueLeading;
   }, [editingField, orderedVisibleColumnsKey, visibleColumns, tmdeColumns]);
 
   // Consume both mount-time and later focus requests. Pre-created blank rows
@@ -1118,8 +1122,8 @@ export const SidebarPointItem = ({
       );
     };
 
-    measure();
-    if (typeof ResizeObserver === "undefined") return undefined;
+    const cancelMeasure = afterRowCommit(measure);
+    if (typeof ResizeObserver === "undefined") return cancelMeasure;
     const observer = new ResizeObserver(measure);
     ["uut", "section", "qualifier"].forEach((column) => {
       const group = cellGroups[column];
@@ -1131,7 +1135,7 @@ export const SidebarPointItem = ({
         row = row.nextElementSibling;
       }
     });
-    return () => observer.disconnect();
+    return () => { cancelMeasure(); observer.disconnect(); };
   }, [
     cellGroups.uut?.isStart,
     cellGroups.uut?.span,
