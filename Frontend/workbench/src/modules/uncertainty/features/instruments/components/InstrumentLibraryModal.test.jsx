@@ -94,38 +94,12 @@ it('can close a long list of ranges from its end',()=>{
  fireEvent.click(last);
  expect(rangeRows('A')).toHaveLength(3);
 });
-const withUnit = (id, unit, scope) => {
- const item=definition(id,scope);
- item.functions=[{...item.functions[0],name:'',unit,ranges:item.functions[0].ranges.map(range=>({...range,unit}))}];
- return item;
-};
-const areaRows = () => [...document.querySelectorAll('tr.instrument-area-section-row, tr[data-instrument-id]')]
- .map(row=>row.dataset.instrumentId||`# ${row.querySelector('.function-header-name').textContent}`);
-it('groups instruments under the measurement area bands of the session tables, by what they measure',async()=>{
- const save=vi.fn(async()=>{});
- render(<Harness save={save} initial={[withUnit('P1','psi'),withUnit('L1','in'),withUnit('P2','kPa','validated'),{...withUnit('L2','m'),measurementArea:'Fixtures'}]}/>);
- expect(areaRows()).toEqual(['# Fixtures','L2','# Length','L1','# Pressure','P1','P2']);
- const pressure=document.querySelector('tr.instrument-area-section-row[data-measurement-area="pressure"]');
- expect(pressure).toHaveTextContent('psi, kPa');
- // The library names its own areas: nothing to rename, recolor or delete.
- expect(within(pressure).queryByRole('textbox')).toBeNull();
- expect(within(pressure).queryByRole('button',{name:/delete/i})).toBeNull();
- expect(pressure.querySelector('input[type="color"]')).toBeNull();
- fireEvent.click(within(pressure).getByRole('button',{name:'Collapse measurement area instruments'}));
- expect(areaRows()).toEqual(['# Fixtures','L2','# Length','L1','# Pressure']);
- // A search shows what it finds, and an area name finds its instruments.
- fireEvent.change(screen.getByLabelText('Search instruments'),{target:{value:'pressure p1'}});
- expect(areaRows()).toEqual(['# Pressure','P1']);
- fireEvent.change(screen.getByLabelText('Search instruments'),{target:{value:''}});
- fireEvent.click(within(document.querySelector('tr[data-measurement-area="length"]')).getByRole('button',{name:'Add Length instrument'}));
- expect(areaRows().slice(2,5)).toEqual(['# Length',expect.not.stringMatching(/^(#|L1)/),'L1']);
- // Editing a unit keeps the row in place, and the area is never saved.
- openInstrument('L1');
- fireEvent.click(document.querySelector('tr[data-instrument-id="L1"] .inline-desc-combined'));
- const name=document.querySelector('tr[data-instrument-id="L1"] .inline-desc-fields input:last-of-type');
- fireEvent.change(name,{target:{value:'Caliper'}});fireEvent.blur(name);
- await waitFor(()=>expect(save).toHaveBeenCalled());
- expect(Object.keys(save.mock.calls[0][0]).filter(key=>/area/i.test(key))).toEqual([]);
+it('lists instruments without measurement areas, which belong to sessions',()=>{
+ render(<Harness initial={[{...definition('A'),measurementArea:'Voltage'},definition('B')]}/>);
+ const library=screen.getByRole('dialog',{name:'Instrument library'});
+ expect(library.querySelectorAll('tr[data-instrument-id="A"], tr[data-instrument-id="B"]').length).toBeGreaterThan(1);
+ expect(library.querySelector('.instrument-area-section-row, [aria-label*="easurement area" i]')).toBeNull();
+ expect(within(library).queryAllByRole('button',{name:/^Add .*(area|Voltage)/i})).toEqual([]);
 });
 it('selects an instrument from its description and leaves dragging to the pointer handler',()=>{
  render(<Harness/>);

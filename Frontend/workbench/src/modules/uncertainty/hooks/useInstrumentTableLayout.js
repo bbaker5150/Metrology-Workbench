@@ -307,9 +307,9 @@ export default function useInstrumentTableLayout(containerRef) {
           const index = indexOf(key), over = total() - room;
           if (over > 0 && index >= 0) naturalWidths[index] = Math.max(Math.min(smallest, naturalWidths[index]), naturalWidths[index] - over);
         }
-        // The window follows the table, but not while a search or a collapsed
-        // area hides rows: the box being typed in would slide away. Notes takes
-        // up the difference. Closing the window, or resizing a column, starts over.
+        // The window follows the table, but not while a search hides rows: the
+        // box being typed in would slide away. Notes takes up the difference.
+        // Closing the window, or resizing a column, starts over.
         const authored = absolute ? Object.fromEntries(headers.map((header, index) => [header.dataset.instrumentColumn, cols[index]?.style.width])) : {};
         if (Object.keys(authored).some(key => authoredWidths[key] && authoredWidths[key] !== authored[key])) widestTable = 0;
         authoredWidths = authored;

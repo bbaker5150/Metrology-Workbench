@@ -21850,7 +21850,8 @@ body.light-mode .uncertainty-module :is(.content-area, .results-content, .result
 
 /* Insertion buttons sit across the top rule and light headers retain columns. */
 .uncertainty-module .instrument-column-insert-button { top: -16px; right: -8px; }
-.uncertainty-module .instrument-panel-table-container { padding-top: 0; }
+/* The panel rounds its own corners; rounding here cut the header rule of an empty table. */
+.uncertainty-module .instrument-panel-table-container { padding-top: 0; border-radius: 0; }
 body.light-mode .uncertainty-module :is(.instrument-equipment-table, .instrument-table-viewport) {
   --instrument-header-divider-color: #dbe3ee;
 }

@@ -174,10 +174,10 @@ const formatFunctionDependencyList = (dependencies = {}) => {
 };
 
 // Library lookup uses instrument capabilities, independently of session areas.
-export const instrumentMatchesSearch = (source, query = "", extraText = []) => {
+export const instrumentMatchesSearch = (source, query = "") => {
   const instrument = getInstrumentDefinition(source);
   const text = [instrument.manufacturer, instrument.model, instrument.description,
-    ...instrumentFunctions(instrument).map(fn => fn.name), ...extraText].filter(Boolean).join(" ").toLowerCase();
+    ...instrumentFunctions(instrument).map(fn => fn.name)].filter(Boolean).join(" ").toLowerCase();
   return String(query).trim().toLowerCase().split(/\s+/).filter(Boolean)
     .every(token => text.includes(token));
 };

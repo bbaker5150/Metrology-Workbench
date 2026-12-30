@@ -7996,9 +7996,6 @@ const SummaryDashboard = ({
   };
 
   const handleInstrumentDropOnFunction = (kind, targetFunction, targetId = null) => (event) => {
-    // The library groups its instruments by what they measure. There is
-    // nothing to move them into.
-    if (libraryMode) return;
     if (event.dataTransfer.types?.includes(BUDGET_COMPONENT_MIME)) {
       event.preventDefault(); event.stopPropagation();
       if (targetId == null) return;
@@ -8323,7 +8320,7 @@ const SummaryDashboard = ({
       verticalAlign: "middle",
       backgroundColor: measurementAreaAccent(fn.color) || "#888888",
     };
-    if (!onSessionSave || libraryMode) return <span style={dotStyle} />;
+    if (!onSessionSave) return <span style={dotStyle} />;
     return (
       <label
         title="Change measurement area color"
@@ -8360,8 +8357,8 @@ const SummaryDashboard = ({
   };
 
   const renderFunctionNameEditor = (fn) => {
-    if (!onSessionSave || libraryMode) {
-      return <span className={libraryMode ? "function-header-name" : undefined} style={{ color: measurementAreaAccent(fn.color) }}>{fn.name}</span>;
+    if (!onSessionSave) {
+      return <span style={{ color: measurementAreaAccent(fn.color) }}>{fn.name}</span>;
     }
     return (
       <span
@@ -8406,14 +8403,13 @@ const SummaryDashboard = ({
   // tidy look across every table.
   const renderFunctionAddButton = (kind, fn) => {
     if (!onSessionSave) return null;
-    const addLabel = libraryMode ? `Add ${fn.name} instrument` : `Add ${kind === "uut" ? "UUT" : "TMDE"} to this measurement area`;
     return (
       <button
         type="button"
         className="btn-add-item btn-add-column function-header-action-btn"
-        data-tour={libraryMode ? undefined : `${kind}-add-instrument`}
-        title={addLabel}
-        aria-label={addLabel}
+        data-tour={`${kind}-add-instrument`}
+        title={`Add ${kind === "uut" ? "UUT" : "TMDE"} to this measurement area`}
+        aria-label={`Add ${kind === "uut" ? "UUT" : "TMDE"} to this measurement area`}
         onClick={(e) => {
           e.stopPropagation();
           handleAddInstrumentToFunction(kind, fn);
@@ -8447,7 +8443,7 @@ const SummaryDashboard = ({
 
   // Per-subsection delete (only acts on an unused function).
   const renderFunctionDeleteButton = (fn) => {
-    if (!onSessionSave || libraryMode) return null;
+    if (!onSessionSave) return null;
     return (
       <SymbolButton
         type="button"
@@ -8522,9 +8518,9 @@ const SummaryDashboard = ({
         if (event.target.closest('button, input, [contenteditable="true"]')) return;
         selectInstrumentArea(event, kind, fn);
       }}
-      onContextMenuCapture={(e) => { if (onSessionSave) openAreaRowMenu(e, kind, fn); }}
+      onContextMenuCapture={(e) => openAreaRowMenu(e, kind, fn)}
       style={functionRowStyle(fn.key)}
-      onDragOver={libraryMode ? undefined : handleInstrumentDragOverFunction(kind, fn)}
+      onDragOver={handleInstrumentDragOverFunction(kind, fn)}
       onDragLeave={() => setDragOverFunctionTarget(null)}
       onDrop={handleInstrumentDropOnFunction(kind, fn)}
     >
@@ -8543,7 +8539,7 @@ const SummaryDashboard = ({
             {renderFunctionAddButton(kind, fn)}
           </div>
         </div>
-        {!libraryMode && showFirstInstrumentHint(sessionData, kind, fn.key, (kind === "uut" ? groupedUutRows : groupedTmdeRows).filter(row => row.type === "function").map(row => row.fn.key)) && (
+        {showFirstInstrumentHint(sessionData, kind, fn.key, (kind === "uut" ? groupedUutRows : groupedTmdeRows).filter(row => row.type === "function").map(row => row.fn.key)) && (
           <div className="instrument-first-hint">Click <FontAwesomeIcon icon={faPlus} /> <FontAwesomeIcon icon={faTools} /> to add an instrument <span aria-hidden="true">↑</span></div>
         )}
       </td>
@@ -9153,7 +9149,7 @@ const SummaryDashboard = ({
       filteredTmdes: tmdes,
       title: displayTitle,
       subtitle: displaySubtitle,
-      showAreaColumn: isSessionView,
+      showAreaColumn: isSessionView && !libraryMode,
     };
   }, [viewMode, contextId, sessionData, rangeData, uutId, libraryMode]);
 
@@ -9180,9 +9176,9 @@ const SummaryDashboard = ({
         return [...pinnedRows, ...groupedItems];
       }
 
-      return [...pinnedRows, ...buildFunctionGroupedRows(groupedItems, sessionData, kind, { includeEmptyGroups: !libraryMode })];
+      return [...pinnedRows, ...buildFunctionGroupedRows(groupedItems, sessionData, kind)];
     },
-    [sessionData, showAreaColumn, libraryMode],
+    [sessionData, showAreaColumn],
   );
 
   const groupedUutRows = useMemo(
@@ -9436,10 +9432,10 @@ const SummaryDashboard = ({
 
   const areaInstrumentEntries = (kind, area) =>
     (latestSessionDataRef.current[kind === "uut" ? "uuts" : "tmdes"] || [])
-      .filter(item => instrumentHasMeasurementArea(item, area.key) && (!libraryMode || !libraryVisibleIds || libraryVisibleIds.includes(item.id)))
+      .filter(item => instrumentHasMeasurementArea(item, area.key))
       .map(item => ({ kind, item, sourceFunctionKey: area.key }));
   const selectInstrumentArea = (event, kind, area) => {
-    claimWorkspaceSelection(libraryMode ? "library" : "instruments");
+    claimWorkspaceSelection("instruments");
     const entries = areaInstrumentEntries(kind, area);
     pasteDestinationRef.current = { kind, areaKey: area.key, targetId: null };
     setSelectedInstrumentArea(`${kind}:${area.key}`);
@@ -9465,11 +9461,10 @@ const SummaryDashboard = ({
   const openAreaRowMenu = (event, kind, area) => {
     event.preventDefault(); event.stopPropagation();
     selectInstrumentArea(event, kind, area);
-    const entries = areaInstrumentEntries(kind, area), empty = !entries.length;
-    const locked = libraryMode && !canDemoteSharedInstruments && entries.some(entry => ["shared", "validated"].includes(entry.item.instrument?.scope));
+    const empty = !areaInstrumentEntries(kind, area).length;
     setRowMenu({ x: event.clientX, y: event.clientY, items: [
       { label: "Copy Instruments", icon: faCopy, disabled: empty, action: () => copyInstrumentArea(kind, area, "copy") },
-      { label: "Cut Instruments", icon: faScissors, disabled: empty || locked, action: () => copyInstrumentArea(kind, area, "cut") },
+      { label: "Cut Instruments", icon: faScissors, disabled: empty, action: () => copyInstrumentArea(kind, area, "cut") },
       { label: "Paste Instruments", icon: faPaste, disabled: !currentInstrumentClipboard(), action: () => pasteInstrument(kind, area.key) },
     ] });
   };

@@ -34,10 +34,15 @@
 .instrument-library-search button { border: 0; background: transparent; color: var(--text-color-muted); padding: 2px 3px; cursor: pointer; border-radius: 4px; }
 .instrument-library-search button:hover, .instrument-library-search button[aria-pressed="true"], .instrument-library-search button.is-active { background: var(--input-background); color: var(--primary-color); }
 
-/* The library floats over the workspace, so its rows need a solid base under the
-   measurement area tint that they share with the session tables. */
+/* Measurement areas belong to sessions, so library entries are neutral at rest.
+   Only the hovered or selected instrument receives the shared table's blue cue;
+   column hover must not tint other rows. */
 body :is(.uncertainty-module.instrument-library-window) :is(.instrument-equipment-table, .instrument-table-viewport) {
   --content-background: var(--content-background-solid, #fff);
+  --instrument-base-tint: 0%; --instrument-column-tint: 0%;
+}
+body.dark-mode :is(.uncertainty-module.instrument-library-window) :is(.instrument-equipment-table, .instrument-table-viewport) {
+  --instrument-base-tint: 0%; --instrument-column-tint: 0%;
 }
 
 .instrument-library-save-error { display: flex; align-items: center; gap: 10px; padding: 8px 16px; color: var(--danger-color, #e76b6b); font-size: .8rem; }
@@ -106,13 +111,6 @@ body :is(.uncertainty-module.instrument-library-window) :is(.instrument-equipmen
 .uncertainty-module.instrument-library-window .instrument-equipment-table > tbody :is(.range-row-cell, .range-stack-row, .inline-range-editor, .inline-tolerance-summary, .inline-resolution-summary, .inline-desc-combined, .inline-distribution-summary, .uut-description-content, .instrument-row-tools):not(.is-editing) {
   min-height: 0; padding-block: 0; font-size: inherit; line-height: inherit;
 }
-/* Measurement area bands, at the same reading size as the rows below them. */
-.uncertainty-module.instrument-library-window .instrument-equipment-table > tbody > tr.instrument-area-section-row > td { padding: 1px 4px !important; }
-.uncertainty-module.instrument-library-window .function-header-row { gap: 4px; }
-.uncertainty-module.instrument-library-window .function-header-identity { font-size: 11.5px; }
-.uncertainty-module.instrument-library-window .function-header-name { padding: 0 2px; cursor: inherit; }
-.uncertainty-module.instrument-library-window .function-header-collapse-btn { width: 18px; height: 18px; flex-basis: 18px; }
-.uncertainty-module.instrument-library-window .function-header-row .function-header-action-btn.btn-add-item { height: 18px; padding: 0 4px; gap: 3px; }
 /* Columns follow their contents instead of keeping room for the range editor. */
 .uncertainty-module.instrument-library-window .instrument-equipment-table > tbody > tr > td[data-range-cell] { min-width: 0; max-width: none; }
 /* Qualifier names are longer than their values, so their headings wrap. */

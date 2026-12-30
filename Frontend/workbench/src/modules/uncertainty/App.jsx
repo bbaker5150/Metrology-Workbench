@@ -4759,13 +4759,6 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     event.target.value = null;
   };
 
-  // Function colors come from the same shared source the instrument-table
-  // subsections use, so a recolor/rename in one surface shows in the others.
-  // Keyed by content: editing a session must not redraw the open library.
-  const areaColorEntries = useMemo(() => JSON.stringify(currentSessionData
-    ? resolveSessionMeasurementAreas(currentSessionData).map(area => [area.key, area.color]) : []), [currentSessionData]);
-  const measurementAreaColors = useMemo(() => new Map(JSON.parse(areaColorEntries)), [areaColorEntries]);
-
   // --- DATA PROCESSING: Sidebar Hierarchy ---
   const sidebarData = useMemo(() => {
     if (!currentSessionData) return [];
@@ -4773,6 +4766,11 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     const uuts = currentSessionData.uuts || [];
     const points = currentTestPoints;
     const uutById = new Map(uuts.map((u) => [String(u.id), u]));
+    // Function colors come from the same shared source the instrument-table
+    // subsections use, so a recolor/rename in one surface shows in the other.
+    const functionColorByKey = new Map(
+      resolveSessionMeasurementAreas(currentSessionData).map((fn) => [fn.key, fn.color]),
+    );
 
     // functionKey -> { id, name, unit, units, uutMap: Map(uutId -> { ...uut, points }) }
     const functionMap = new Map();
@@ -4842,7 +4840,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         name: node.name,
         unit: node.unit,
         units: node.units || (node.unit ? [node.unit] : []),
-        color: measurementAreaColors.get(node.id) || null,
+        color: functionColorByKey.get(node.id) || null,
         points: node.points || [],
         uutGroups: Array.from(node.uutMap.values()),
       }));
@@ -4867,7 +4865,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     }
 
     return result;
-  }, [currentSessionData, currentTestPoints, measurementAreaColors]);
+  }, [currentSessionData, currentTestPoints]);
 
   useEffect(() => {
     if (!selectedSessionId) {
@@ -5862,7 +5860,6 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
           instruments={instruments} flushLibraryRef={flushLibraryRef}
           loadError={instrumentLibraryError} onRefresh={refreshInstrumentLibrary}
           libraryDraftRows={libraryDraftRows} onChangeDrafts={changeLibraryDrafts}
-          measurementAreaColors={measurementAreaColors}
           onSaveToLibrary={(instrument, options) => saveInstrument(instrument, { ...options, syncSessionId: currentSessionData?.id })}
           onDelete={deleteInstrument} onBatchAdd={handleBatchAddInstruments}
           onInstrumentSynced={reconcileSyncedInstrument}
