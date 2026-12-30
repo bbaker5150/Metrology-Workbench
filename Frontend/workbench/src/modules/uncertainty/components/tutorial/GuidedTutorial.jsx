@@ -175,6 +175,14 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     if (isOpen && screen === "welcome" && session && !isTutorialName(session.name)) setSessionId(null);
   }, [isOpen, screen, session]);
 
+  // Lets the workspace style itself for a step. The stylesheet must not look
+  // for the card with body:has(): that restyles the app on every DOM change.
+  useLayoutEffect(() => {
+    if (!onStep) return undefined;
+    document.body.dataset.tutorialStep = step.id;
+    return () => { delete document.body.dataset.tutorialStep; };
+  }, [onStep, step]);
+
   // Entering a step: bring its part of the workspace into view. A session that
   // was just opened first restores its own saved view, so wait for that.
   const ready = Boolean(session) && app.session?.id === session.id && app.viewReady;

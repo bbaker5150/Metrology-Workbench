@@ -16814,7 +16814,7 @@ body.theme-cyberpunk .industry-table tr.selected-row {
 .tutorial-pulse.is-complete { stroke: #22c55e; }
 
 /* The reorder arrows normally wait for a hover; the step about them shows them. */
-body:has(.tutorial-card[data-step="reorder-instruments"]) .instrument-order-controls { opacity: 1; pointer-events: auto; }
+body[data-tutorial-step="reorder-instruments"] .instrument-order-controls { opacity: 1; pointer-events: auto; }
 
 .tutorial-scroll-cue {
   position: absolute;
@@ -19057,6 +19057,7 @@ body.theme-cyberpunk .uncertainty-module .point-grid-item.active-point {
 }
 
 .uncertainty-module .measurement-group-container .point-grid-item {
+  --sidebar-point-row-fill: var(--sidebar-point-surface) !important;
   background: var(--sidebar-point-surface) !important;
   border-color: transparent !important;
   color: var(--text-color) !important;
@@ -19067,6 +19068,7 @@ body.theme-cyberpunk .uncertainty-module .point-grid-item.active-point {
 .uncertainty-module
   .measurement-group-container
   .point-grid-item.table-highlight:not(.active) {
+  --sidebar-point-row-fill: var(--sidebar-point-surface-hover) !important;
   background: var(--sidebar-point-surface-hover) !important;
 }
 
@@ -19075,30 +19077,33 @@ body.theme-cyberpunk .uncertainty-module .point-grid-item.active-point {
 .uncertainty-module
   .measurement-group-container
   .point-grid-item.active-point:hover {
+  --sidebar-point-row-fill: var(--sidebar-point-surface-selected) !important;
   background: var(--sidebar-point-surface-selected) !important;
   color: var(--sidebar-function-color, var(--primary-color)) !important;
   box-shadow: none !important;
 }
 
+/* The frozen Value cell paints its row's fill. It reads the fill by name: with
+   `inherit`, any style change on a row restyled every element inside it. */
 .uncertainty-module
   .measurement-group-container
   .point-grid-item
   > .sidebar-value-sticky {
-  background-color: inherit !important;
+  background-color: var(--sidebar-point-row-fill) !important;
 }
 
 .uncertainty-module
   .measurement-group-container
   .point-grid-item:hover
   > .sidebar-value-sticky {
-  background-color: inherit !important;
+  background-color: var(--sidebar-point-row-fill) !important;
 }
 
 .uncertainty-module
   .measurement-group-container
   :is(.point-grid-item.active, .point-grid-item.active-point)
   > .sidebar-value-sticky {
-  background-color: inherit !important;
+  background-color: var(--sidebar-point-row-fill) !important;
 }
 
 /* Selection is already communicated by the row surface and left rail. Keep
@@ -19530,6 +19535,7 @@ body.dark-mode
   .uncertainty-module
   .measurement-group-container
   .point-grid-item.active-point:hover {
+  --sidebar-point-row-fill: var(--sidebar-point-surface-selected) !important;
   background: var(--sidebar-point-surface-selected) !important;
   border-color: transparent !important;
   color: var(--sidebar-function-color, var(--primary-color)) !important;
@@ -19542,7 +19548,7 @@ body.dark-mode
   .measurement-group-container
   .point-grid-item:is(.active, .active-point)
   > .sidebar-value-sticky {
-  background-color: inherit !important;
+  background-color: var(--sidebar-point-row-fill) !important;
 }
 
 body.dark-mode
@@ -19599,26 +19605,8 @@ body.dark-mode
   visibility: visible;
 }
 
-/* Vertical rules sit in the center of the existing column gap and use the
-   same one-pixel divider token as horizontal row rules. Their layer is above
-   grouped-cell fills but below content and resize handles. */
-.uncertainty-module .point-grid-item > :not(:last-child)::before {
-  content: "";
-  position: absolute;
-  right: calc(-1 * var(--sidebar-point-column-gap) / 2);
-  width: 1px;
-  background: var(--table-divider-color);
-  pointer-events: none;
-  z-index: 2;
-}
-
 .uncertainty-module .point-grid-item > :not(:last-child) {
   position: relative;
-}
-
-.uncertainty-module .point-grid-item > :not(:last-child)::before {
-  top: calc(-1 * var(--sidebar-point-row-inset));
-  bottom: calc(-1 * var(--sidebar-point-row-inset));
 }
 
 /* Selected rows and every shared cell they intersect get one function-colored
@@ -19712,17 +19700,6 @@ body.dark-mode
 .uncertainty-module .measurement-input-summary {
   min-height: 32px;
   font-size: 0.9rem;
-}
-
-/* Follow-up: the horizontal point-row seam is the sticky surface showing
-   through the one-pixel row gap. Use that exact surface for vertical rules so
-   the grid reads as one consistent set of dividers in every theme. */
-.uncertainty-module .measurement-group-container {
-  --sidebar-point-divider-color: var(--sidebar-sticky-surface);
-}
-
-.uncertainty-module .point-grid-item > :not(:last-child)::before {
-  background: var(--sidebar-point-divider-color, var(--sidebar-sticky-surface));
 }
 
 /* The first implementation outlined each per-row slice of a merged cell.
@@ -19842,43 +19819,6 @@ body.dark-mode
   .point-grouped-cell--editing-member {
   z-index: 5;
   background: inherit;
-}
-
-/* Column reordering changes visual order without changing the feature-grouped
-   JSX order. Suppress the old DOM-last divider rule and use the visual-last
-   marker assigned before paint instead. */
-.uncertainty-module .point-grid-item > :not(:last-child)::before {
-  content: none;
-}
-
-.uncertainty-module
-  .point-grid-item
-  > [data-sidebar-column]:not([data-sidebar-column-last="true"])::before {
-  content: "";
-  position: absolute;
-  top: calc(-1 * var(--sidebar-point-row-inset));
-  right: calc(-1 * var(--sidebar-point-column-gap) / 2);
-  bottom: calc(-1 * var(--sidebar-point-row-inset));
-  width: 1px;
-  background: var(--sidebar-point-divider-color, var(--sidebar-sticky-surface));
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* A divider occupies the center of the column gap. When either the point row
-   or a shared cell is selected, paint that strip with the same selected
-   surface instead of leaving a light seam through the highlight. */
-.uncertainty-module
-  .measurement-group-container
-  .point-grid-item:is(.active, .active-point)
-  > [data-sidebar-column]:not([data-sidebar-column-last="true"])::before,
-.uncertainty-module
-  .measurement-group-container
-  .point-grid-item
-  > .point-grouped-cell--highlighted[data-sidebar-column]:not(
-    [data-sidebar-column-last="true"]
-  )::before {
-  background: var(--sidebar-point-surface-selected);
 }
 
 /* Qualifier tracks may be resized down to the general column minimum. Let the
@@ -21475,10 +21415,6 @@ body.point-columns-dragging .point-column-menu-body .point-column-add > span:las
 .uncertainty-module .measurement-points-zoom-surface > .scoped-zoom-content { display: flex; flex-direction: column; flex: 0 0 auto; min-height: 0; overflow: visible; }
 .uncertainty-module .measurement-points-table { flex: 0 0 auto; min-height: 0; overflow: visible; }
 .uncertainty-module .measurement-points-zoom-surface .sidebar-global-actions { position: sticky; left: 10px; }
-/* Reuse the existing gap divider and visual-last marker, including reordered
-   and selected columns; adding cell borders would create duplicate seams. */
-.uncertainty-module .measurement-group-container { --sidebar-point-divider-color: color-mix(in srgb, #94a3b8 35%, transparent); }
-.uncertainty-module .point-grid-item > [data-sidebar-column]:not([data-sidebar-column-last="true"])::before { background: var(--sidebar-point-divider-color) !important; }
 .uncertainty-module .area-header-sticky[data-area-selected="true"] { outline: 1px solid var(--sidebar-function-color, var(--primary-color)); outline-offset: -1px; }
 
 .uncertainty-module .measurement-points-zoom-surface > .scoped-zoom-content { padding-bottom: 4px; }
@@ -21566,11 +21502,9 @@ body.dark-mode .uncertainty-module .measurement-group-container .point-grid-item
 
 /* Continuous column rules are painted once per area, independent of row
    height, clipped metric text, merged cells, selection, and visual order. */
-.uncertainty-module .point-grid-item > [data-sidebar-column]::before,
-.uncertainty-module .point-grid-item > [data-sidebar-column]:not([data-sidebar-column-last="true"])::before { content: none; }
 .point-column-guide { stroke: color-mix(in srgb, #94a3b8 35%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
 /* Keep column context while the pointed row gets its own subtle highlight. */
-.uncertainty-module .measurement-group-container .point-grid-item.is-point-row-hovered:not(.active):not(.active-point):not(.table-highlight) { background-color: var(--sidebar-point-surface-hover) !important; }
+.uncertainty-module .measurement-group-container .point-grid-item.is-point-row-hovered:not(.active):not(.active-point):not(.table-highlight) { --sidebar-point-row-fill: var(--sidebar-point-surface-hover) !important; background-color: var(--sidebar-point-surface-hover) !important; }
 .uncertainty-module .measurement-group-container .point-grid-item > .is-cell-hovered {
   background: var(--sidebar-point-surface-hover) !important;
   --sidebar-point-cell-fill: var(--sidebar-point-surface-hover);
@@ -21588,13 +21522,24 @@ body.dark-mode .uncertainty-module .measurement-group-container .point-grid-item
 
 /* Tint the full column band through row padding as well as its cells. The
    gradient paints only; its bounds never change table or editor geometry. */
+/* The pointer rewrites the band's bounds on the list. Pass them down to the rows
+   only: an inherited variable would restyle every cell in the session. */
+@property --point-hover-left { syntax: "*"; inherits: false; }
+@property --point-hover-right { syntax: "*"; inherits: false; }
+.sidebar-points-scroll-wrapper :is(.measurement-points-table-content, .measurement-group-container, .tree-branch, .measurement-area-points, .point-grid-item) {
+  --point-hover-left: inherit;
+  --point-hover-right: inherit;
+}
 .uncertainty-module .measurement-group-container .point-grid-item:has(> .is-cell-hovered) {
+  --sidebar-point-row-fill: var(--sidebar-point-surface) !important;
   background: linear-gradient(to right, transparent var(--point-hover-left), var(--sidebar-point-surface-hover) var(--point-hover-left), var(--sidebar-point-surface-hover) var(--point-hover-right), transparent var(--point-hover-right)) border-box var(--sidebar-point-surface) !important;
 }
 .uncertainty-module .measurement-group-container .point-grid-item:is(.active, .active-point):has(> .is-cell-hovered) {
+  --sidebar-point-row-fill: var(--sidebar-point-surface-selected) !important;
   background: linear-gradient(to right, transparent var(--point-hover-left), var(--sidebar-point-surface-selected-hover) var(--point-hover-left), var(--sidebar-point-surface-selected-hover) var(--point-hover-right), transparent var(--point-hover-right)) border-box var(--sidebar-point-surface-selected) !important;
 }
 .uncertainty-module .measurement-group-container .point-grid-item.is-point-row-hovered:has(> .is-cell-hovered):not(.active):not(.active-point):not(.table-highlight) {
+  --sidebar-point-row-fill: var(--sidebar-point-surface-hover) !important;
   background-color: var(--sidebar-point-surface-hover) !important;
 }
 /* Paint separators through individual cells; merged-cell fills remain continuous. */
@@ -22737,9 +22682,11 @@ button.uncertainty-symbol-button:is(:hover, :focus-visible):not(:disabled) {
 }
 /* Physical row hover also works beneath labels spanning several DOM rows. */
 .uncertainty-module .measurement-group-container .point-grid-item:not(.is-point-row-hovered):not(.active):not(.active-point):not(.table-highlight) {
+  --sidebar-point-row-fill: var(--sidebar-point-surface) !important;
   background-color: var(--sidebar-point-surface) !important;
 }
 .uncertainty-module .measurement-group-container .point-grid-item.is-point-row-hovered:not(.active):not(.active-point):not(.table-highlight) {
+  --sidebar-point-row-fill: var(--sidebar-point-surface-hover) !important;
   background-color: var(--sidebar-point-surface-hover) !important;
 }
 .uncertainty-module .measurement-group-container .point-grid-item::before {
