@@ -510,7 +510,7 @@ if (/not set up yet/i.test(frameText)) {
   const reloaded = page.frameLocator('iframe#app');
   await reloaded.getByRole('button', { name: 'Instrument Library', exact: true }).click();
   check('archived instruments stay absent after reload', await reloaded.getByRole('dialog', { name: 'Instrument library', exact: true }).locator('tr[data-instrument-id="instrument-301"], tr[data-instrument-id="instrument-302"]').count() === 0);
-  check('records remain recoverable in SharePoint', sessions.size === 2 && selectedLibraryRecords.every(item => JSON.parse(item.PayloadJson).description === 'Archive smoke instrument') && retainedLibraryRecordsUnchanged());
+  check('records remain recoverable in SharePoint', sessions.size === (process.env.TUTORIAL_SMOKE ? 3 : 2) && selectedLibraryRecords.every(item => JSON.parse(item.PayloadJson).description === 'Archive smoke instrument') && retainedLibraryRecordsUnchanged());
 }
 
 check('no delete, recycle, bulk, or mutation override requests', destructiveCalls.length === 0, destructiveCalls.join('\n'));
