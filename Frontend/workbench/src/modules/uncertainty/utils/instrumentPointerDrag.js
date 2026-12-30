@@ -39,8 +39,8 @@ export function attachInstrumentPointerDrag(table) {
     }
   };
   const down = event => {
-    if (event.button !== 0 || event.pointerType === 'touch' || (isTableDragBlockedTarget(event.target) && !event.target.closest('.instrument-library-name'))) return;
-    const row = event.target.closest('tr.instrument-function-row, tr.instrument-library-name-row');
+    if (event.button !== 0 || event.pointerType === 'touch' || isTableDragBlockedTarget(event.target)) return;
+    const row = event.target.closest('tr.instrument-function-row');
     if (!row || row.closest('table') !== table) return;
     clear();
     const values = new Map();

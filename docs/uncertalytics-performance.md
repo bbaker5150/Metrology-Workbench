@@ -41,6 +41,13 @@ ranges when the measurement point moves outside its selected range.
 - Batch width measurements. Content edits, theme/font changes, visible columns,
   and zoom invalidate measurements; unrelated rerenders should not replace
   observers or remeasure every column.
+- Sidebar point rows render only when their own data changes
+  (`components/common/memoizedPointRow.jsx`). Pass rows stable definitions, not
+  the whole session, and pass functions only as event handlers: rows call the
+  newest handler, but a function read during render would go stale.
+- A measurement that writes a style must settle. Browsers snap layout to
+  fractions of a pixel, so ignore sub-half-pixel differences instead of rewriting
+  them, or an observer can repeat a full layout every frame while the app is idle.
 - Compare changed session records instead of serializing unchanged collections.
   Clone undo snapshots only when retained, and skip normalization/synchronization
   for unchanged instrument definitions.

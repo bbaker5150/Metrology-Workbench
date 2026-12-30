@@ -784,8 +784,7 @@ passed as a prop only in the workbench, so the standalone build never bundles it
   workspace (~17,000 lines, the largest file in the repo).
 - `SessionNotesWorkspace.jsx`: the DOCX notes editor
   (`@heyirisai/docx-editor-*`, pinned in `package.json`, runs locally).
-- Tools: `UnitConverter`, `ReverseTraceabilityTool`, `FloatingNotepad`,
-  `FloatingImagesPanel`, `AcShuntImportTool`.
+- Tools: `UnitConverter`, `ReverseTraceabilityTool`, `AcShuntImportTool`.
 - `components/tutorial`: the in-app tutorial. `tutorialSteps.js` holds the copy and
   steps, `tutorialExample.js` the worked example behind "Do it for me", and
   `GuidedTutorial.jsx` the spotlight and card.

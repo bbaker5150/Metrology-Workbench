@@ -10,6 +10,7 @@ from django.test import TestCase
 from api.models import Shunt, ShuntReport, ShuntCorrection, CalibrationSession, TestPointSet, TestPoint
 from .ac_shunt_instruments import catalog_record, seed_ac_shunt_references, shunt_catalog, standard_type
 from .ac_shunt_roles import consolidate_library_roles, default_ti_functions
+from .fluke5790_instrument import GENERIC_5790_ID
 from .management.commands.import_ac_shunt_library import prepare_definitions
 from .models import Instrument, Session, Uut
 from .serializers import instrument_to_dict, save_instrument
@@ -73,7 +74,9 @@ class ShuntManualRoleTests(TestCase):
         for _ in range(2):
             call_command('seed_ac_shunt_references', stdout=StringIO())
         item.refresh_from_db()
-        self.assertEqual(Instrument.objects.count(), 1)
+        # The command also seeds one generic 5790B, which is not a shunt entry.
+        self.assertEqual(Instrument.objects.exclude(pk=GENERIC_5790_ID).count(), 1)
+        self.assertEqual(Instrument.objects.filter(pk=GENERIC_5790_ID).count(), 1)
         self.assertEqual(item.id, old_id)
         self.assertEqual(item.description, '450274742 5 A CHECK STD')
         self.assertEqual(item.functions, old_functions)
@@ -140,7 +143,9 @@ class ShuntManualRoleTests(TestCase):
         Uut.objects.create(session=session, cid='saved', instrument=ti)
         call_command('seed_ac_shunt_references', stdout=StringIO())
         call_command('seed_ac_shunt_references', stdout=StringIO())
-        self.assertEqual(Instrument.objects.count(), 1)
+        # The command also seeds one generic 5790B, which is not a shunt entry.
+        self.assertEqual(Instrument.objects.exclude(pk=GENERIC_5790_ID).count(), 1)
+        self.assertEqual(Instrument.objects.filter(pk=GENERIC_5790_ID).count(), 1)
         ref.refresh_from_db()
         self.assertEqual(ref.functions[0]['ranges'][0]['tolerances']['reading']['high'], 22)
         self.assertEqual(ref.column_metadata['acShuntIdentity']['uutFunctions'][0]['ranges'][0]['tolerances']['reading']['high'], 100)
@@ -152,7 +157,7 @@ class ShuntManualRoleTests(TestCase):
         ti['functions'][0]['ranges'][0]['tolerances']['reading']['high'] = 95
         synced = save_instrument(ti)
         self.assertEqual(synced.id, ref.id)
-        self.assertEqual(Instrument.objects.count(), 1)
+        self.assertEqual(Instrument.objects.exclude(pk=GENERIC_5790_ID).count(), 1)
         self.assertEqual(synced.functions[0]['ranges'][0]['tolerances']['reading']['high'], 22)
         self.assertEqual(synced.column_metadata['acShuntIdentity']['uutFunctions'][0]['ranges'][0]['tolerances']['reading']['high'], 95)
 

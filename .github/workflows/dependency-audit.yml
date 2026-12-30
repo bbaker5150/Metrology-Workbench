@@ -1,0 +1,28 @@
+# Runs the release's dependency audit once a week, so that a newly published
+# advisory shows up on a Monday morning instead of on the push that needs to ship.
+# GitHub emails the owner when a scheduled run fails.
+
+name: Weekly dependency audit
+
+on:
+  schedule:
+    - cron: '0 12 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Audit
+        working-directory: Frontend/workbench
+        # Same threshold as the release gate in uncertainty-singlefile.yml.
+        run: npm audit --audit-level=high

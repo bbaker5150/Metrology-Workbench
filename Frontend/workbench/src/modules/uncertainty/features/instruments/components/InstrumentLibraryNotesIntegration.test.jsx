@@ -116,7 +116,7 @@ it('lets a general user append a pending shared note while retaining the canonic
   expect(canonical.find(item => item.id === published.id)).toEqual(original);
   expect(canonical.find(item => item.id === 'notes-draft')).toEqual(pending);
   expect(published).toEqual(original);
-  expect(document.querySelectorAll('.instrument-library-name-row')).toHaveLength(1);
+  expect(document.querySelectorAll('.instrument-library-window tr[data-instrument-id]')).toHaveLength(1);
   expect(screen.getByText('Connect the shield at the source only.', { selector: '.instrument-library-note p' })).toBeVisible();
   expect(noteEntry(firstNote.text).closest('.instrument-library-notes')).toHaveClass('is-readonly');
   expect(screen.queryByRole('button', { name: 'Edit note' })).toBeNull();
@@ -187,23 +187,23 @@ it('edits review notes with the submission ID and current version without adding
   expect(libraryRow('review-71')).toBeNull();
 });
 
-it('keeps notes in collapsed rows and a single full-height cell across expanded specification ranges', async () => {
+it('keeps one full-height notes cell while ranges expand and collapse', async () => {
   const instrument = definition();
-  instrument.functions[0].ranges = [0, 1, 2].map(index => ({ ...instrument.functions[0].ranges[0], id: `range-${index}`, max: 10 * (index + 1) }));
+  instrument.functions[0].ranges = [0, 1, 2, 3, 4].map(index => ({ ...instrument.functions[0].ranges[0], id: `range-${index}`, max: 10 * (index + 1) }));
   await act(async () => { render(<Library initial={[instrument, definition('other')]} />); });
-  expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Description', 'Notes', 'Status']);
-  expect(notesCell('meter')).toHaveAttribute('rowspan', '1');
-  expect(notesCell('meter')).toHaveTextContent(firstNote.text);
-  fireEvent.click(libraryRow('meter').querySelector('.instrument-library-specifications'));
-  const rows = [...document.querySelectorAll('tr[data-range-group="tmde:meter"]')];
-  expect(rows).toHaveLength(3);
-  expect(rows.flatMap(row => [...row.querySelectorAll('.cell-library-notes')])).toHaveLength(1);
-  expect(rows[0].querySelector('.cell-library-notes')).toHaveAttribute('rowspan', '3');
-  expect(rows[0].querySelector('.cell-library-notes')).toHaveTextContent(firstNote.text);
-  expect(notesCell('other')).toHaveTextContent(firstNote.text);
-  fireEvent.click(rows[0].querySelector('.instrument-library-specifications'));
-  expect(notesCell('meter')).toHaveAttribute('rowspan', '1');
-  expect(notesCell('meter')).toHaveTextContent(firstNote.text);
+  const rows = () => [...document.querySelectorAll('tr[data-range-group="tmde:meter"]')];
+  const expectOneCell = count => {
+    expect(rows()).toHaveLength(count);
+    expect(rows().flatMap(row => [...row.querySelectorAll('.cell-library-notes')])).toHaveLength(1);
+    expect(rows()[0].querySelector('.cell-library-notes')).toHaveAttribute('rowspan', String(count));
+    expect(notesCell('meter')).toHaveTextContent(firstNote.text);
+    expect(notesCell('other')).toHaveTextContent(firstNote.text);
+  };
+  expectOneCell(3);
+  fireEvent.click(screen.getByRole('button', { name: /^Show all ranges for/ }));
+  expectOneCell(5);
+  fireEvent.click(screen.getByRole('button', { name: /^Show fewer ranges for/ }));
+  expectOneCell(3);
   expect(axios.post).not.toHaveBeenCalled();
 });
 

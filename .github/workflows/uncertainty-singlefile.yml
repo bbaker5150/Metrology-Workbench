@@ -19,6 +19,13 @@ on:
     branches: [main]
     paths:
       - 'Frontend/workbench/**'
+      - '.github/actions/setup-workbench/**'
+      - '.github/workflows/uncertainty-singlefile.yml'
+  pull_request:
+    # Same gates before merging. Pull requests never publish.
+    paths:
+      - 'Frontend/workbench/**'
+      - '.github/actions/setup-workbench/**'
       - '.github/workflows/uncertainty-singlefile.yml'
   workflow_dispatch:
 
@@ -27,7 +34,7 @@ permissions:
   contents: read
 
 concurrency:
-  # A newer commit on main makes an in-flight build obsolete.
+  # A newer commit on the same ref makes an in-flight run obsolete.
   group: uncertainty-singlefile-${{ github.ref }}
   cancel-in-progress: true
 
@@ -35,30 +42,20 @@ defaults:
   run:
     working-directory: Frontend/workbench
 
+# The gates run side by side so that one failure does not hide the others: a new
+# advisory still blocks the release, but no longer skips the tests. `publish`
+# needs every one of them.
 jobs:
-  build:
+  audit:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write   # only to create the release at the end
     steps:
       - uses: actions/checkout@v5
         with:
           # 3demblem.glb lives in LFS, and this build stubs the 3D emblem out
-          # entirely — pulling it would cost bandwidth for a file nothing reads.
+          # entirely, so pulling it would cost bandwidth for an unread file.
           lfs: false
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: Frontend/workbench/package-lock.json
-
-      - name: Install
-        run: npm ci
-        env:
-          # Electron is a devDependency for the workbench build and its
-          # postinstall pulls a ~100 MB binary this job never launches.
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - uses: ./.github/actions/setup-workbench
 
       - name: Audit
         # Everything is reported, but only high and critical stop a release.
@@ -77,8 +74,33 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           npm audit --audit-level=high
 
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # 3demblem.glb lives in LFS, and this build stubs the 3D emblem out
+          # entirely, so pulling it would cost bandwidth for an unread file.
+          lfs: false
+
+      - uses: ./.github/actions/setup-workbench
+
       - name: Test
         run: npm test
+
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.checksum.outputs.sha256 }}
+      bytes: ${{ steps.checksum.outputs.bytes }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # 3demblem.glb lives in LFS, and this build stubs the 3D emblem out
+          # entirely, so pulling it would cost bandwidth for an unread file.
+          lfs: false
+
+      - uses: ./.github/actions/setup-workbench
 
       - name: Build
         # BUILD_STAMP is baked into the page. The file is overwritten in place
@@ -89,48 +111,7 @@ jobs:
           echo "Building $BUILD_STAMP"
           npm run build:singlefile
         env:
-          COMMIT: ${{ github.sha }}
-
-      - name: Install a browser for the smoke test
-        timeout-minutes: 5
-        run: |
-          # The hosted runner's Azure HTTP mirror can stall apt for minutes.
-          # Keep dependency installation and every smoke gate, using the
-          # official HTTPS mirror that remains reachable during that outage.
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
-          fi
-          npx playwright install --with-deps chromium
-
-      - name: Verify Firepit isolation and forbidden link creation
-        # This source-free fixture keeps the installed Navy host private while
-        # blocking link creation and external requests in an opaque CSP frame.
-        # It also verifies Notes persistence and deferred optional reads.
-        run: node scripts/smoke-firepit.mjs
-
-      - name: Smoke test the built file in an iframe srcdoc
-        # The unit tests cannot see this: whether the finished single file
-        # actually boots with no URL to resolve against, finds its SharePoint
-        # web from the parent frame, and provisions. A bundle that fails here
-        # must not become a release.
-        run: node scripts/smoke-forge-srcdoc.mjs
-        env:
-          STORAGE_ADMIN_SMOKE: '1'
-
-      - name: Verify sidebar scrolling, column menus and incompatible units
-        run: node scripts/smoke-forge-srcdoc.mjs
-        env:
-          SEPTEMBER22_SMOKE: '1'
-
-      - name: Verify session recovery and reusable instrument components
-        run: node scripts/smoke-forge-srcdoc.mjs
-        env:
-          TASKING_TYPE_B_SMOKE: '1'
-
-      - name: Verify workspace divider, pickers and bias layout
-        run: node scripts/smoke-forge-srcdoc.mjs
-        env:
-          WORKSPACE_POLISH_SMOKE: '1'
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Checksum
         id: checksum
@@ -145,7 +126,90 @@ jobs:
         with:
           name: uncertainty-budget
           path: Frontend/workbench/build-singlefile/uncertainty-budget.html*
+          if-no-files-found: error
           retention-days: 90
+
+  smoke:
+    # The unit tests cannot see this: whether the finished single file actually
+    # boots with no URL to resolve against, finds its SharePoint web from the
+    # parent frame, and provisions. A bundle that fails here must not become a
+    # release. Every entry runs against the exact file that would be published.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Source-free fixture: keeps the installed Navy host private while
+          # blocking link creation and external requests in an opaque CSP frame.
+          # It also verifies Notes persistence and deferred optional reads.
+          - name: Firepit isolation and forbidden link creation
+            script: smoke-firepit.mjs
+          - name: Built file in an iframe srcdoc
+            script: smoke-forge-srcdoc.mjs
+            flag: STORAGE_ADMIN_SMOKE
+          - name: Sidebar scrolling, column menus and incompatible units
+            script: smoke-forge-srcdoc.mjs
+            flag: SEPTEMBER22_SMOKE
+          - name: Session recovery and reusable instrument components
+            script: smoke-forge-srcdoc.mjs
+            flag: TASKING_TYPE_B_SMOKE
+          - name: Workspace divider, pickers and bias layout
+            script: smoke-forge-srcdoc.mjs
+            flag: WORKSPACE_POLISH_SMOKE
+    name: smoke (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # 3demblem.glb lives in LFS, and this build stubs the 3D emblem out
+          # entirely, so pulling it would cost bandwidth for an unread file.
+          lfs: false
+
+      - uses: ./.github/actions/setup-workbench
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: uncertainty-budget
+          path: Frontend/workbench/build-singlefile
+
+      - name: Install a browser for the smoke test
+        timeout-minutes: 5
+        run: |
+          # The hosted runner's Azure HTTP mirror can stall apt for minutes.
+          # Keep dependency installation and every smoke gate, using the
+          # official HTTPS mirror that remains reachable during that outage.
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+          fi
+          npx playwright install --with-deps chromium
+
+      - name: Run the check
+        run: |
+          if [ -n "$FLAG" ]; then export "$FLAG=1"; fi
+          node "scripts/$SCRIPT"
+        env:
+          SCRIPT: ${{ matrix.script }}
+          FLAG: ${{ matrix.flag }}
+
+  publish:
+    needs: [audit, test, build, smoke]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only to create the release
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: false
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: uncertainty-budget
+          path: Frontend/workbench/build-singlefile
+
+      - name: Verify the file is the one that was tested
+        run: cd build-singlefile && sha256sum --check uncertainty-budget.html.sha256
 
       - name: Publish
         # `gh` is preinstalled on GitHub runners, so this needs no third-party
@@ -154,8 +218,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ github.sha }}
-          BYTES: ${{ steps.checksum.outputs.bytes }}
-          SHA256: ${{ steps.checksum.outputs.sha256 }}
+          BYTES: ${{ needs.build.outputs.bytes }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
           TAG="build-$(echo "$COMMIT" | cut -c1-7)"
           cat > release-notes.md <<'NOTES'
@@ -177,6 +241,15 @@ jobs:
             echo "| Size | $BYTES bytes |"
             echo "| SHA-256 | \`$SHA256\` |"
           } >> release-notes.md
+          # Re-running a commit that already published refreshes its files
+          # instead of failing on the existing tag.
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" --clobber \
+              build-singlefile/uncertainty-budget.html \
+              build-singlefile/uncertainty-budget.html.sha256
+            gh release edit "$TAG" --notes-file release-notes.md
+            exit 0
+          fi
           gh release create "$TAG" \
             build-singlefile/uncertainty-budget.html \
             build-singlefile/uncertainty-budget.html.sha256 \
@@ -189,7 +262,7 @@ jobs:
           {
             echo "### Uncertainty single-file build"
             echo ""
-            echo "- **Size**: ${{ steps.checksum.outputs.bytes }} bytes"
-            echo "- **SHA-256**: \`${{ steps.checksum.outputs.sha256 }}\`"
+            echo "- **Size**: ${{ needs.build.outputs.bytes }} bytes"
+            echo "- **SHA-256**: \`${{ needs.build.outputs.sha256 }}\`"
             echo "- **Latest**: \`${{ github.server_url }}/${{ github.repository }}/releases/latest/download/uncertainty-budget.html\`"
           } >> "$GITHUB_STEP_SUMMARY"

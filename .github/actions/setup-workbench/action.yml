@@ -1,0 +1,22 @@
+name: Set up the Workbench frontend
+description: Node plus the committed lockfile, without downloading Electron.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: Frontend/workbench/package-lock.json
+
+    - name: Install
+      shell: bash
+      working-directory: Frontend/workbench
+      # The project's postinstall fetches a ~100 MB Electron binary no CI job
+      # launches, and current Electron no longer honours
+      # ELECTRON_SKIP_BINARY_DOWNLOAD. Skip install scripts and run the one
+      # repair that matters.
+      run: |
+        npm ci --ignore-scripts
+        node scripts/repair-node-gyp-tar.mjs

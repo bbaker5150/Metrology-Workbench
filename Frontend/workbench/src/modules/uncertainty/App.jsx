@@ -12,6 +12,7 @@ import { instrumentForRole } from './utils/acShuntInstrumentRole';
 import InstrumentLibraryModal from "./features/instruments/components/InstrumentLibraryModal";
 import { buildSidebarCellGroups } from "./utils/sidebarCellGroups";
 import { updatePointRowHover } from "./utils/pointRowHover";
+import memoizedPointRow from "./components/common/memoizedPointRow";
 import { newMeasurementAreaColor } from "./utils/measurementAreaGrouping";
 import { measurementAreaAccent } from "./utils/measurementAreaColors";
 import MeasurementAreaEmptyHint from "./components/common/MeasurementAreaEmptyHint";
@@ -19,6 +20,7 @@ import { UnitSelect, getCollapsedSpecRows, formatRangeToleranceDetail } from "./
 import { getTmdePointColumns, isTmdePointColumn, availableTmdePointColumns, getPointTmdeSpecifications } from "./utils/pointTmdeColumns";
 import { getUutBiasDefault, getPointBiasSources } from "./utils/measurementBias";
 import useSidebarAutoWidths from "./hooks/useSidebarAutoWidths";
+import { useSessionDefinitions, useStableChoices } from "./hooks/useStableRowInputs";
 import usePageExitRecovery from "./hooks/usePageExitRecovery";
 import useWorkspaceScrollRecovery from "./hooks/useWorkspaceScrollRecovery";
 import { scrollPointViewport } from "./utils/pointViewportScroll";
@@ -81,7 +83,8 @@ import GuidedTutorial from "./components/tutorial/GuidedTutorial";
 import MeasurementAreaPopover from "./components/common/MeasurementAreaPopover";
 import SidebarColumnPopover from "./components/common/SidebarColumnPopover";
 import InlineMenuSelect from "./components/common/InlineMenuSelect";
-import SessionExportMenu from "./components/common/SessionExportMenu";
+import SessionExportButton from "./components/common/SessionExportButton";
+import { isFirepitHosted } from "../../standalone/sharepoint/spContext";
 
 // --- Brand emblem (shared 3D medallion recipe) ---
 import HeaderEmblem from "./components/HeaderEmblem";
@@ -104,19 +107,15 @@ import { TableSizeHistoryContext, TABLE_SIZE_RESET_EVENT } from "./hooks/useTabl
 import { preserveTableTextSelection } from "./utils/tableTextSelection";
 import "./App.css";
 
-// --- Icons ---
-import appLogo from "./assets/icon.svg";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faExclamationTriangle,
   faPlus,
   faTools,
-  faEdit,
   faTrashAlt,
   faBug,
   faQuestionCircle,
   faLayerGroup,
-  faMicroscope,
   faBookOpen,
   faHistory,
   faRightLeft,
@@ -124,11 +123,7 @@ import {
   faCopy,
   faCut,
   faPaste,
-  faCheckCircle,
-  faSlidersH,
-  faArrowsLeftRight,
   faChevronDown,
-  faChevronUp,
   faChevronRight,
   faExpandArrowsAlt,
   faCompressArrowsAlt,
@@ -145,7 +140,6 @@ import {
   getTmdeAbsoluteLimits,
   getTmdeAbsoluteLimitEntries,
   getUnitDisplayLabel,
-  unitSystem,
 } from "./utils/uncertaintyMath";
 import {
   getInstrumentRangeRows,
@@ -772,8 +766,12 @@ export const getUutReassignmentPointIds = ({
 };
 
 // --- HELPER COMPONENT: Sidebar Point Item (Supports Inline Editing) ---
+const getPointRowGridTemplate = ({ visibleColumns, valueColumnWidth, columnWidths, columnOrder, fillWidth, authoredColumnWidths }) =>
+  getSidebarGridTemplate(normalizeSidebarColumns(visibleColumns), valueColumnWidth, columnWidths, columnOrder, fillWidth, authoredColumnWidths);
+
 export const SidebarPointItem = ({
   point,
+  rowRef,
   uutName = "Unassigned",
   currentUutId = "",
   currentUut,
@@ -851,7 +849,8 @@ export const SidebarPointItem = ({
     autoEditValue ? point.testPointInfo?.parameter?.value ?? "" : "",
   );
   const groupedCellRefs = useRef({});
-  const pointRowRef = useRef(null);
+  const localRowRef = useRef(null);
+  const pointRowRef = rowRef || localRowRef;
   const valueEditorRef = useRef(null);
   const sharedFieldPressRef = useRef(null);
   const [groupedCellGeometry, setGroupedCellGeometry] = useState({});
@@ -1430,14 +1429,9 @@ export const SidebarPointItem = ({
       onMouseMove={(e) => setRunHover(e.currentTarget, e.target, e.clientX, e.clientY)}
       onMouseLeave={(e) => setRunHover(e.currentTarget, e.relatedTarget, e.clientX, e.clientY)}
       style={{
-        gridTemplateColumns: getSidebarGridTemplate(
-          visibleColumns,
-          valueColumnWidth,
-          columnWidths,
-          columnOrder,
-          fillWidth,
-          authoredColumnWidths,
-        ),
+        gridTemplateColumns: getPointRowGridTemplate({
+          visibleColumns, valueColumnWidth, columnWidths, columnOrder, fillWidth, authoredColumnWidths,
+        }),
         gridTemplateAreas: `"${orderedVisibleColumns.join(" ")}"`,
       }}
       onClick={(e) => {
@@ -2056,6 +2050,7 @@ export const SidebarPointItem = ({
     </div>
   );
 };
+const SidebarPointRow = memoizedPointRow(SidebarPointItem, getPointRowGridTemplate);
 
 // --- HELPER: Extract All Ranges from UUT ---
 const getAllUutRanges = (uut) => {
@@ -2587,12 +2582,12 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
   const sidebarRenderedColumnWidths = useMemo(
     () => ({
       ...sidebarAutoWidths,
-      ...getSidebarRiskColumnWidths(sidebarColumnWidths, pointRiskMap),
+      ...getSidebarRiskColumnWidths(sidebarColumnWidths),
       // A pinned width must still accommodate an open value editor. Auto sizing
       // is transient, so closing it restores the saved or collapsed width.
       value: Math.max(sidebarAutoWidths.value || 0, sidebarColumnWidths.value || 0),
     }),
-    [sidebarAutoWidths, sidebarColumnWidths, pointRiskMap],
+    [sidebarAutoWidths, sidebarColumnWidths],
   );
 
   // Measurement-point chronology is authored by the user. Never reorder it as
@@ -2675,16 +2670,6 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     ],
   );
 
-  const moveSidebarColumn = useCallback((key, direction) => {
-    setSidebarColumnOrder((current) => {
-      const next = normalizeSidebarColumnOrder(current);
-      const index = next.indexOf(key);
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= next.length) return current;
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
-  }, []);
 
   const [isGlobalExpanded, setIsGlobalExpanded] = useState(false);
 
@@ -2808,7 +2793,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
   useEffect(() => {
     const deselectArea = event => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector('.instrument-library-window:not([hidden])[data-specifications-expanded="true"]')) return;
+      if (document.querySelector('.instrument-library-window:not([hidden])[data-library-escape="true"]')) return;
       // Instrument tables collapse expanded specifications on Escape. Keep
       // the current point/context mounted until that workspace handles it.
       if (document.querySelector('[data-budget-instrument-specifications-expanded="true"], [data-overview-instrument-specifications-expanded="true"]')) return;
@@ -2997,7 +2982,11 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     };
 
     applyZoomLevels();
-    const observer = new MutationObserver(applyZoomLevels);
+    // The instrument table repaints its action strip and selection outline
+    // while scrolling and hovering. Neither can contain a zoomed table.
+    const observer = new MutationObserver(records => {
+      if (records.some(({ target }) => !target.closest?.(".instrument-action-surfaces, .instrument-selection-outline, .point-selection-outline"))) applyZoomLevels();
+    });
     observer.observe(root, { childList: true, subtree: true });
     return () => { releaseTextSelection(); observer.disconnect(); };
   }, [scopedZoomLevels]);
@@ -3030,24 +3019,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     [showNotification]
   );
 
-  const handleExpandAll = () => {
-    const allFunctionIds = new Set(sidebarData.map((fn) => fn.id));
-    const allUutKeys = new Set();
 
-    sidebarData.forEach((fn) => {
-      fn.uutGroups.forEach((group) => {
-        allUutKeys.add(`${fn.id}::${group.id}`);
-      });
-    });
-
-    setExpandedFunctions(allFunctionIds);
-    setExpandedUuts(allUutKeys);
-  };
-
-  const handleCollapseAll = () => {
-    setExpandedFunctions(new Set());
-    setExpandedUuts(new Set());
-  };
 
   const returnToInstrumentOverview = useCallback(() => {
     setSelectedTestPointId(null);
@@ -3946,40 +3918,6 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     });
   };
 
-  // --- NEW HANDLERS to Open Modal in Correct Mode ---
-  const handleEditUut = (uut = null, options = {}) => {
-    let dataWithColor = uut;
-
-    // FIX: If editing an existing UUT, look up its area color so the modal
-    // initializes with the correct color instead of defaulting to Blue.
-    if (uut && uut.measurementAreaId && currentSessionData?.measurementAreas) {
-      const area = currentSessionData.measurementAreas.find(
-        (a) => a.id === uut.measurementAreaId,
-      );
-      if (area) {
-        dataWithColor = { ...uut, measurementAreaColor: area.color };
-      }
-    } else if (
-      uut &&
-      uut.measurementArea &&
-      currentSessionData?.measurementAreas
-    ) {
-      // Fallback: Lookup by name if ID is missing
-      const area = currentSessionData.measurementAreas.find(
-        (a) => a.name === uut.measurementArea,
-      );
-      if (area) {
-        dataWithColor = { ...uut, measurementAreaColor: area.color };
-      }
-    }
-
-    setInstrumentModalConfig({
-      mode: "uut",
-      data: dataWithColor,
-      associateToPointId: uut ? null : options.associateToPointId || null,
-    });
-    setIsInstrumentBuilderOpen(true);
-  };
 
   // handleAddTmde / handleEditTmde removed: TMDE create/edit is now fully inline
   // in the Session Overview and measurement-point tables. The UniversalInstrument
@@ -4752,16 +4690,36 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
 
   const handleSaveToFile = async () => {
     if (!currentSessionData) return;
-    const sessionCache = sessionImageCache.get(currentSessionData.id);
     try {
+      const images = new Map(sessionImageCache.get(currentSessionData.id) || []);
+      // Firepit drops attached images, so only load missing ones where they are kept.
+      const missingImages = isFirepitHosted() ? [] : (currentSessionData.noteImages || []).filter(image => !images.has(image.id));
+      if (missingImages.length) {
+        const stored = new Map((await loadSessionImages(currentSessionData.id)).map(image => [String(image.id), image.data]));
+        for (const image of missingImages) {
+          const data = image.fileObject || stored.get(String(image.id));
+          if (data) images.set(image.id, data);
+        }
+      }
       // PDF generation is an explicit user action. Keep pdf-lib and the report
       // renderer out of the module's startup path.
       const { saveSessionToPdf } = await import("./utils/fileIo");
-      await saveSessionToPdf(currentSessionData, sessionCache, {
+      const { restorable } = await saveSessionToPdf(currentSessionData, images, {
         visibleColumns: visibleSidebarColumns,
         riskMetricsMap: pointRiskMap,
         includeGuardband: mitigationColumnsEnabled,
       });
+      if (!restorable) {
+        setAppNotification({
+          title: "Report Saved Without Session Data",
+          message: "This session is too large to include in the PDF, so the report cannot be imported. The session itself is still saved in Uncertalytics.",
+        });
+      } else if (missingImages.some(image => !images.has(image.id))) {
+        setAppNotification({
+          title: "Report Saved Without Some Images",
+          message: "One or more note images could not be loaded, so importing this PDF will not restore them.",
+        });
+      }
     } catch (error) {
       console.error("PDF Save Error:", error);
       setAppNotification({
@@ -4771,39 +4729,23 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     }
   };
 
-  const handleSaveJsonBackup = async () => {
-    if (!currentSessionData) return;
-    try {
-      const images = new Map(sessionImageCache.get(currentSessionData.id) || []);
-      const needsImages = (currentSessionData.noteImages || []).some(image =>
-        !images.has(image.id) && !images.has(String(image.id)) && !image.fileObject);
-      if (needsImages) {
-        for (const image of await loadSessionImages(currentSessionData.id)) {
-          if (!images.has(image.id) && !images.has(String(image.id))) {
-            images.set(String(image.id), image.data);
-          }
-        }
-      }
-      const { saveSessionToJson } = await import("./utils/fileIo");
-      await saveSessionToJson(currentSessionData, images);
-    } catch (error) {
-      console.error("Session Backup Error:", error);
-      setAppNotification({ title: "Save Failed", message: `Failed to save session backup: ${error.message}` });
-    }
-  };
-
   const handleLoadFromFile = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
     try {
       const { parseSessionFile } = await import("./utils/fileIo");
-      const { session, images } = await parseSessionFile(file);
+      const { session, images, omitted = [], linksChanged } = await parseSessionFile(file);
       const importedSession = await importSession(session, images);
       setSessionImageCache((prevCache) => {
         const newCache = new Map(prevCache);
         newCache.set(importedSession.id, images);
         return newCache;
       });
+      const notices = [
+        omitted.length ? `PDF reports exported in Firepit do not carry ${omitted.join(", ")}. The original session still has them.` : "",
+        linksChanged ? "Firepit changed the punctuation in web or email addresses, so check any in this session." : "",
+      ].filter(Boolean);
+      if (notices.length) setAppNotification({ title: "Session Imported", message: notices.join(" ") });
     } catch (error) {
       console.error("Session Load Error:", error);
       setAppNotification({ title: "Load Failed", message: error.message });
@@ -5273,10 +5215,11 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     const points = group.isUnassigned ? group.uutGroups[0]?.points || [] : group.points || [];
     return [group.id, buildSidebarCellGroups(points, pendingSharedFieldEdit, formatPointQualifier)];
   })), [sidebarData, pendingSharedFieldEdit]);
-  const sidebarInstrumentChoices = useMemo(() => new Map(sidebarData.map(group => [group.id, {
+  const sidebarInstrumentChoices = useStableChoices(useMemo(() => new Map(sidebarData.map(group => [group.id, {
     units: getMeasurementAreaUnits(currentSessionData, group.name),
     uuts: (group.uutGroups || []).filter(uut => !uut.isUnassigned).map(uut => ({ id: uut.id, label: formatInstrumentIdentity(uut) })),
-  }])), [sidebarData, currentSessionData]);
+  }])), [sidebarData, currentSessionData]));
+  const sidebarSessionDefinitions = useSessionDefinitions(currentSessionData);
   const sidebarUutsById = useMemo(() => new Map((currentSessionData?.uuts || []).map(uut => [String(uut.id), uut])),
     [currentSessionData?.uuts]);
   // The space below the rows is the end of the list: points pasted there follow
@@ -5309,7 +5252,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     const currentUut = sidebarUutsById.get(String(contextUutId));
     const cellGroups = sidebarCellGroups.get(fnGroup.id)?.[index] || {};
     return (
-    <SidebarPointItem
+    <SidebarPointRow
       key={tp.id}
       point={tp}
       currentUutId={contextUutId || ""}
@@ -5382,7 +5325,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       limitResolution={sidebarPointData.get(tp.id)?.resolution}
       diagnostics={pointDiagnosticsMap[tp.id]}
       riskRequirements={sidebarPointData.get(tp.id)?.requirements}
-      requirementSession={currentSessionData}
+      requirementSession={sidebarSessionDefinitions}
       isLiveRiskTarget={true}
       onSelect={(e) => handleSelectTestPoint(e, tp.id, contextUutId)}
       onShowRiskBreakdown={(key) => setPendingRiskBreakdown(key)}
@@ -6058,7 +6001,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                   className="app-chrome-meta-group app-chrome-meta-group--tools"
                   aria-label="Import and export"
                 >
-                  <SessionExportMenu onPdf={handleSaveToFile} onBackup={handleSaveJsonBackup} />
+                  <SessionExportButton onExport={handleSaveToFile} />
                   <label
                     className="app-chrome-meta-icon"
                     htmlFor="uncertainty-load-pdf"

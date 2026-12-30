@@ -465,41 +465,24 @@ if (/not set up yet/i.test(frameText)) {
   const library = frame.getByRole('dialog', { name: 'Instrument library', exact: true });
   // Once the SME group exists, owner membership alone no longer grants shared
   // removal. Check that boundary before exercising the signed-in SME path.
-  await library.locator('tr[data-instrument-id="instrument-301"]').waitFor();
+  await library.locator('tr[data-instrument-id="instrument-301"]').first().waitFor();
   check('ordinary users cannot remove shared catalog instruments', await library.getByRole('button', { name: 'Delete Instrument', exact: true }).count() === 0);
   await library.getByRole('button', { name: 'Close instrument library', exact: true }).click();
   memberships.push('Uncertalytics SME');
   await frame.getByRole('button', { name: 'Instrument Library', exact: true }).click();
-  // Open instruments from the compact names list. Ctrl-click retains the
-  // first selection and the assertion still checks exact archived identities.
-  const first = library.locator('tr[data-instrument-id="instrument-301"]');
-  const second = library.locator('tr[data-instrument-id="instrument-302"]');
+  // Select from the description padding, since its text opens the editor.
+  // Ctrl-click retains the first selection for the exact archived identities.
+  const first = library.locator('tr[data-instrument-id="instrument-301"]').first();
+  const second = library.locator('tr[data-instrument-id="instrument-302"]').first();
   await first.locator('.cell-description').hover();
-  const specs = first.locator('.instrument-library-specifications');
   const remove = first.getByRole('button', { name: 'Delete Instrument', exact: true });
   const beforeHover = await remove.boundingBox();
   await remove.hover();
   const afterHover = await remove.boundingBox();
   check('library delete button stays fixed on hover', Math.abs(beforeHover.y - afterHover.y) < 0.5);
-  await specs.hover();
-  // Hover colors transition to the area accent; assert the completed visual
-  // state rather than sampling an interpolated color on the first frame.
-  check('library specifications use the table accent highlight', await until(() => specs.evaluate(node => {
-    const style = getComputedStyle(node);
-    const reference = document.createElement('span');
-    reference.style.color = 'var(--function-input-accent, var(--primary-color))';
-    node.append(reference);
-    const accent = getComputedStyle(reference).color;
-    reference.remove();
-    return style.color === accent && style.boxShadow !== 'none';
-  })));
-  await specs.click();
-  check('library row specifications expand independently', await specs.getAttribute('aria-expanded') === 'true' && await second.locator('.instrument-library-name').count() === 1);
-  await first.locator('.cell-description').hover();
-  await specs.click();
-  check('library row specifications toggle closed', await specs.getAttribute('aria-expanded') === 'false' && await first.locator('.instrument-library-name').count() === 1);
-  // The specs toggle already selected the first instrument.
-  await second.locator('.instrument-library-name').click({ modifiers: ['Control'] });
+  check('library lists every instrument with its specifications', await first.locator('.cell-tolerance').count() > 0 && await second.locator('.cell-tolerance').count() > 0);
+  await first.locator('.cell-description').click({ position: { x: 3, y: 3 } });
+  await second.locator('.cell-description').click({ position: { x: 3, y: 3 }, modifiers: ['Control'] });
   check('library selects exactly the two requested instruments', await library.locator('tr.selected-row, tr.instrument-selected').evaluateAll(rows => new Set(rows.map(row => row.dataset.instrumentId)).size) === 2);
   await page.keyboard.press('Delete');
   check('reviewer bulk removal archives only selected records immediately', await until(() => selectedLibraryRecords.length === 2 && selectedLibraryRecords.every(item => JSON.parse(item.PayloadJson)._uncertaintyArchive)) && retainedLibraryRecordsUnchanged() && dialogs.length === 0);

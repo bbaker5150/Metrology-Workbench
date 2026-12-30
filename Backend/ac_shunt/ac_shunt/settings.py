@@ -60,7 +60,12 @@ def get_db_cred(filename):
 
 print("\n" + "="*50)
 print("DATABASE DEBUGGING MODE")
-print(f"Current OS User: {os.getlogin() if hasattr(os, 'getlogin') else os.environ.get('USERNAME')}")
+try:
+    current_os_user = os.getlogin()
+except (AttributeError, OSError):
+    # getlogin() needs a controlling terminal, which services and CI runners lack.
+    current_os_user = os.environ.get('USERNAME') or os.environ.get('USER')
+print(f"Current OS User: {current_os_user}")
 print(f"Credentials Directory: {CREDENTIALS_DIR}")
 
 MSSQL_USER = get_db_cred("SQLUSER.txt")

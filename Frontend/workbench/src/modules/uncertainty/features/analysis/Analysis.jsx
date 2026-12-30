@@ -55,7 +55,6 @@ import CorrelationMatrixModal from "./components/CorrelationMatrixModal";
 import "../testPoints/components/AddTestPointModal.css";
 
 // --- Utilities ---
-import { convertToPPM } from "../../utils/uncertaintyMath";
 import {
   reconcileTmdeInstances,
   refreshTmdeInstancesFromMasters,

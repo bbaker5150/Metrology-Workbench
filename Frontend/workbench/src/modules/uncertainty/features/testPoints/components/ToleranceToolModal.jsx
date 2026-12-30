@@ -3,7 +3,6 @@ import React, { useState, useEffect } from "react";
 import ReactDOM from "react-dom";
 import ToleranceForm from "../../../components/common/ToleranceForm";
 import ContextMenu from "../../../components/common/ContextMenu";
-import NotificationModal from '../../../components/modals/NotificationModal';
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faTrashAlt,

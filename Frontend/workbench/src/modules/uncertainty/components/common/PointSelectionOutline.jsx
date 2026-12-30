@@ -121,6 +121,14 @@ export default function PointSelectionOutline() {
       }));
     };
     const schedule = () => { geometry = null; if (frame === null) frame = requestAnimationFrame(() => sync()); };
+    // The outline scrolls with its rows. Only a horizontal scroll moves cells
+    // against each other (sticky Value), so a vertical one needs no measuring.
+    let scrollLeft = scroller.scrollLeft;
+    const scrolled = () => {
+      if (scroller.scrollLeft === scrollLeft) return;
+      scrollLeft = scroller.scrollLeft;
+      schedule();
+    };
     // Ignore our own SVG mutations: observing the outline itself creates an
     // unnecessary repaint loop, the same class of issue as table hover jitter.
     const mutations = new MutationObserver(records => {
@@ -135,13 +143,13 @@ export default function PointSelectionOutline() {
     theme.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     resize?.observe(content);
-    scroller.addEventListener("scroll", schedule, { passive: true });
+    scroller.addEventListener("scroll", scrolled, { passive: true });
     window.addEventListener("resize", schedule);
     document.fonts?.addEventListener('loadingdone', schedule);
     sync();
     return () => {
       mutations.disconnect(); theme.disconnect(); resize?.disconnect();
-      scroller.removeEventListener("scroll", schedule);
+      scroller.removeEventListener("scroll", scrolled);
       window.removeEventListener("resize", schedule);
       document.fonts?.removeEventListener('loadingdone', schedule);
       if (frame !== null) cancelAnimationFrame(frame);
