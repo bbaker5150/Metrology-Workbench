@@ -73,24 +73,21 @@ inspection confirmed the visible report remained readable. Existing app tests
 also exercise creation and import of an original PDF with its session and note
 image, and the error shown for a PDF without its session attachment.
 
-## App behavior and supported next step
+## App behavior (updated 2026-12-30)
 
-Uncertalytics continues embedding and importing session PDFs. The import control
-no longer calls them “legacy.” Outside Firepit the export menu describes the
-embedded editable session. Within the detected Firepit host, it explains that
-the host rebuilds PDF exports and offers the complete JSON backup alongside the
-readable PDF. The fallback is necessary under this reviewed policy; it does not
-fulfill the desired single-PDF workflow.
+Uncertalytics continues embedding `sessionData.json` and importing PDFs that have
+it. Within the detected Firepit host, the report also ends with labelled, readable
+**Session data** pages, and import reads the session from that text. The host's
+documented reconstruction keeps visible, searchable page text, so this needs no
+change to its policy. The pages are plain JSON text: no hidden content, opaque
+payload, renamed file or alternate upload route is used. Note images and Word
+files are not printed, because the host checks those in their own formats.
 
-The concrete upstream request is an explicit, versioned Firepit capability for a
-bounded, validated inert session attachment. Firepit would still reconstruct
-report pages and discard actions, scripts, links and unapproved embedded files,
-then attach newly serialized, validated session JSON to the reconstructed PDF.
-The contract must specify filename/MIME type, schema/version, decoded size
-limits, and preservation of note contents and images. A complete versioned
-backup envelope could carry validated image data rather than retaining arbitrary
-original binary attachments. The app should select this path only after the host
-advertises support, and verify a complete session/notes/images round trip against
-the returned output. Until that host capability exists, no opaque payload,
-renamed file, alternate upload route or hidden page content is used to evade the
-reconstruction policy.
+A round trip through the supplied `pdfReconstructionRuntime` in Chromium restored
+sessions of 28 and 224 points exactly. The deployed tenant was not checked.
+
+The separate JSON export was removed at the owner's request. JSON backups made by
+earlier versions can still be imported.
+
+A versioned Firepit capability for a validated session attachment would still be
+the way to carry note images and formatted notes in a report exported there.
