@@ -36,10 +36,10 @@ export async function checkTaskingFeedback({ frame, page, saved, until, check })
   check('dynamic editor inherits measurement units without a selector', await frame.getByRole('button', { name: 'Measurement unit', exact: true }).count() === 0);
   await frame.getByRole('button', { name: 'Edit error source name', exact: true }).click();
   await frame.getByLabel('Error source name', { exact: true }).fill('Tabular verification');
-  await frame.getByLabel('Measurement point row 1', { exact: true }).fill('3000');
+  await frame.getByLabel('Test point row 1', { exact: true }).fill('3000');
   await frame.getByLabel('Uncertainty row 1', { exact: true }).fill('3');
   await frame.getByLabel('Uncertainty row 1', { exact: true }).press('Tab');
-  await frame.getByLabel('Measurement point row 2', { exact: true }).fill('4000');
+  await frame.getByLabel('Test point row 2', { exact: true }).fill('4000');
   await frame.getByLabel('Uncertainty row 2', { exact: true }).fill('4');
   check('standard uncertainty waits for a distribution', await frame.locator('.dynamic-editor-preview').innerText().then(t => t.includes('distribution')));
   await frame.getByTitle('Asymmetric tolerance', { exact: true }).last().click();
@@ -60,7 +60,7 @@ export async function checkTaskingFeedback({ frame, page, saved, until, check })
   await frame.getByRole('button', { name: 'Edit error source name', exact: true }).last().click();
   await frame.getByLabel('Error source name', { exact: true }).fill('Equation verification');
   await frame.getByLabel('Uncertainty equation', { exact: true }).fill('x/1000');
-  await frame.getByRole('button', { name: 'Use measurement point for x', exact: true }).click();
+  await frame.getByRole('button', { name: 'Use test point for x', exact: true }).click();
   await frame.getByRole('button', { name: 'Edit error limit distribution', exact: true }).last().click();
   await frame.getByLabel('Error limit distribution', { exact: true }).selectOption('1.000');
   await frame.locator('.budget-dynamic-row').last().locator('.budget-source-cell').scrollIntoViewIfNeeded();

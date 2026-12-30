@@ -15,12 +15,12 @@ const leaf = id => document.querySelector(`[role="treeitem"][data-range-id="${id
 const bandChoice = { ...choices[0], key: "band", path: [{ id: "band", name: "Frequency", label: "10–100 Hz" }, { id: "ac", name: "Mode", label: "AC" }],
   range: { ...choices[0].range, rangeId: "band", qualifier: { name: "Frequency", min: 10, max: 100, unit: "Hz", qualifier: { name: "Mode", text: "AC" } } } };
 
-describe("measurement point qualifier picker", () => {
+describe("test point qualifier picker", () => {
   it("shows hierarchy, individual leaf specs, current chain and selected tick, then saves the exact leaf", () => {
     const selectedPoint = { ...point, testPointInfo: { ...point.testPointInfo, qualifier: { value: 100, unit: "Hz", qualifier: { value: "AC", unit: "" } } }, uutTolerance: { ...choices[0].range, includeResolutionInBudget: true } };
     const onChange = vi.fn(), onClose = vi.fn();
     render(<PointQualifierSelect choices={choices} point={selectedPoint} autoOpen onChange={onChange} onClose={onClose} />);
-    expect(screen.getByRole("button", { name: "Choose measurement point qualifier" })).toHaveTextContent("100 Hz › AC");
+    expect(screen.getByRole("button", { name: "Choose test point qualifier" })).toHaveTextContent("100 Hz › AC");
     expect(leaf("100-ac")).toHaveAttribute("aria-selected", "true");
     expect(leaf("100-ac")).toHaveFocus();
     expect(within(leaf("100-ac")).getByLabelText("Selected qualifier")).toBeInTheDocument();
@@ -103,7 +103,7 @@ describe("measurement point qualifier picker", () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledWith({ restoreFocus: true });
-    expect(screen.getByRole("button", { name: "Choose measurement point qualifier" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Choose test point qualifier" })).toHaveFocus();
     expect(screen.queryByRole("textbox", { name: "Frequency value" })).not.toBeInTheDocument();
   });
 
@@ -112,7 +112,7 @@ describe("measurement point qualifier picker", () => {
     render(<><button>Outside</button><PointQualifierSelect choices={choices} point={point} autoOpen onChange={onChange} onClose={onClose} /></>);
     fireEvent.mouseDown(screen.getByRole("button", { name: "Outside" }));
     expect(onClose).toHaveBeenLastCalledWith({ restoreFocus: false });
-    const trigger = screen.getByRole("button", { name: "Choose measurement point qualifier" });
+    const trigger = screen.getByRole("button", { name: "Choose test point qualifier" });
     fireEvent.click(trigger);
     fireEvent(window, new Event("uncertalytics:menu-open"));
     expect(onClose).toHaveBeenCalledTimes(2);
@@ -132,7 +132,7 @@ describe("measurement point qualifier picker", () => {
 
   it("explains when no authored qualifier leaf matches the primary measurement", () => {
     render(<PointQualifierSelect choices={[]} point={point} autoOpen />);
-    expect(screen.getByText(/No qualifier ranges match this measurement point/)).toBeInTheDocument();
+    expect(screen.getByText(/No qualifier ranges match this test point/)).toBeInTheDocument();
     expect(screen.queryAllByRole("treeitem")).toHaveLength(0);
   });
 });

@@ -1,3 +1,4 @@
+import { groupDigits } from "./digitGrouping";
 import { getPointUutRanges, choosePointRange } from "./pointUutRange";
 import { assessRangeCompatibility, assessQualifierCompatibility } from "./tmdeCompatibility";
 import { formatQualifierValue } from "./qualifierRanges";
@@ -21,7 +22,7 @@ export function getPointQualifierChoices(uut, pointInfo = {}) {
     const path = [];
     for (let node = range.qualifier; node; node = node.qualifier) {
       const name = String(names[path.length] || "Qualifier").trim() || "Qualifier";
-      const label = formatQualifierValue(node) || "Not Set";
+      const label = groupDigits(formatQualifierValue(node)) || "Not Set";
       path.push({ id: node.id ?? JSON.stringify([name, label]), name, label });
     }
     return [{
@@ -95,7 +96,7 @@ export function formatPointQualifierSelection(qualifier) {
     if (!value) continue;
     const displayUnit = getUnitDisplayLabel(unit);
     const alreadyIncludesUnit = [unit, displayUnit].some(suffix => suffix && value.toLowerCase().endsWith(` ${suffix.toLowerCase()}`));
-    labels.push([value, alreadyIncludesUnit ? "" : displayUnit].filter(Boolean).join(" "));
+    labels.push([groupDigits(value), alreadyIncludesUnit ? "" : displayUnit].filter(Boolean).join(" "));
   }
   return labels.join(" › ");
 }

@@ -2,6 +2,9 @@ import { getDerivedEquationPlan } from './derivedEquationCache';
 import { extractEquationVariables, stripEquationPrefix } from './equationValidation';
 import { unitSystem, validateEquationUnits } from './uncertaintyMath';
 
+// A blank unit is a plain number (a coefficient or count), not a missing unit.
+const UNITLESS = 'Units';
+
 // A numeric preview remains useful while units or budgets are being authored.
 // Invalid units never become a validated uncertainty/risk calculation.
 export function measurementPreview(point, calculatedValue) {
@@ -11,8 +14,8 @@ export function measurementPreview(point, calculatedValue) {
     const plan = getDerivedEquationPlan(expression);
     const symbols = extractEquationVariables(expression);
     const inputs = point.variableNominals || {};
-    const units = Object.fromEntries(symbols.map(symbol => [symbol, inputs[symbol]?.unit || '']));
-    const unitsMatch = validateEquationUnits(plan.node, units, target.unit).status === 'valid';
+    const units = Object.fromEntries(symbols.map(symbol => [symbol, inputs[symbol]?.unit || UNITLESS]));
+    const unitsMatch = validateEquationUnits(plan.node, units, target.unit || UNITLESS).status === 'valid';
     let value = calculatedValue;
     if (!Number.isFinite(value) || !unitsMatch) {
       const scope = {};

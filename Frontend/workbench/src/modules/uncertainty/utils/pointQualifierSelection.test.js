@@ -100,7 +100,7 @@ describe("point qualifier values and selected specifications", () => {
     expect(selected.testPointInfo.parameter.qualifier).toBe(selected.testPointInfo.qualifier);
     expect(nominal.parameter.qualifier).toBeUndefined();
     expect(formatPointQualifierSelection({ value: 0, unit: "Hz" })).toBe("0 Hz");
-    expect(formatPointQualifierSelection({ value: "1000 Hz", unit: "Hz" })).toBe("1000 Hz");
+    expect(formatPointQualifierSelection({ value: "1000 Hz", unit: "Hz" })).toBe("1,000 Hz");
     expect(formatPointQualifierSelection({ value: "", unit: "Hz" })).toBe("");
     expect(formatPointQualifierSelection()).toBe("");
   });

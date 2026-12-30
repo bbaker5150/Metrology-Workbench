@@ -33,7 +33,7 @@ test("opens instrument qualifier choices and changes only the selected member of
   }
   render(<Harness />);
   fireEvent.click(screen.getByTestId("first").querySelector('.point-qualifier [data-point-editor-trigger]'));
-  expect(within(screen.getByTestId("second")).getByRole("button", { name: "Choose measurement point qualifier" })).toBeInTheDocument();
+  expect(within(screen.getByTestId("second")).getByRole("button", { name: "Choose test point qualifier" })).toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("tree"), { key: "Escape" });
   await waitFor(() => expect(screen.getByTestId("second").querySelector('.point-grid-item')).toHaveFocus());
   expect(saved).not.toHaveBeenCalled();

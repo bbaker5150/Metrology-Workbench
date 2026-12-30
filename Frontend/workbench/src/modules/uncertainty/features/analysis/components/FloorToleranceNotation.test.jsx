@@ -21,7 +21,7 @@ it.each(['3.472e-9','3.472E-09','0.000000003472','0.00001'])('retains authored f
   fireEvent.change(input,{target:{value:raw}});fireEvent.blur(input);
   const saved=JSON.parse(screen.getByTestId('saved').textContent);
   expect(saved.floor).toMatchObject({high:raw,low:`-${raw}`,unit:'ft'});
-  expect(getSpecRows(saved,'ft')).toEqual([`± ${raw} ft`]);
+  expect(getSpecRows(saved,'ft')).toEqual([`±${raw} ft`]);
   expect(getToleranceSummary(saved)).toBe(`±${raw} ft`);
   const [entered, numeric] = [saved, {floor:{...saved.floor,high:Number(raw),low:-Number(raw)}}]
     .map(tolerance=>calculateUncertaintyFromToleranceObject(tolerance,{value:1,unit:'ft'},true));
@@ -40,7 +40,7 @@ it('replaces scientific notation with decimal when the user retypes the same mag
   fireEvent.change(input,{target:{value:'0.000000001'}});fireEvent.blur(input);
   const saved=JSON.parse(screen.getByTestId('saved').textContent);
   expect(saved.floor.high).toBe('0.000000001');
-  expect(getSpecRows(saved,'ft')).toEqual(['± 0.000000001 ft']);
+  expect(getSpecRows(saved,'ft')).toEqual(['±0.000000001 ft']);
 });
 
 it('preserves tiny asymmetric bounds, explicit zero, and notation through shape changes', () => {
@@ -51,8 +51,8 @@ it('preserves tiny asymmetric bounds, explicit zero, and notation through shape 
   const restored=applyToleranceEditorMode(symmetric,{shape:'asymmetric'});
   expect(restored.floor).toMatchObject({high:'3.472e-12',low:'-3.472e-12'});
   expect(getSpecRows({floor:{...initial.floor,high:'0',low:'-3.472e-12',symmetric:false}},'ft')).toEqual(['(+0/-3.472e-12) ft']);
-  expect(getSpecRows({floor:{...initial.floor,high:'0e-9',low:'0e-9'}},'ft')).toEqual(['± 0e-9 ft']);
-  expect(getSpecRows({floor:{...initial.floor,high:3.472e-9,low:-3.472e-9}},'ft')).toEqual(['± 0.000000003472 ft']);
+  expect(getSpecRows({floor:{...initial.floor,high:'0e-9',low:'0e-9'}},'ft')).toEqual(['±0e-9 ft']);
+  expect(getSpecRows({floor:{...initial.floor,high:3.472e-9,low:-3.472e-9}},'ft')).toEqual(['±0.000000003472 ft']);
   expect(getSpecRows({floor:{...initial.floor,high:'3.472e-13',low:'',thresholdSide:'high',symmetric:false}},'ft')).toEqual(['≤ +3.472e-13 ft']);
   expect(getSpecRows({floor:{...initial.floor,high:'',low:'-3.472e-13',thresholdSide:'low',symmetric:false}},'ft')).toEqual(['≥ −3.472e-13 ft']);
 });

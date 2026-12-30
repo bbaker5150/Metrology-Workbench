@@ -110,7 +110,7 @@ try {
     await budget.getByLabel('Low row 1', { exact: true }).fill('-0.01');
     await budget.getByLabel('High row 1', { exact: true }).fill('0.02');
     await budget.getByRole('button', { name: 'Add table row after row 1', exact: true }).click();
-    await budget.getByLabel('Measurement point row 2', { exact: true }).fill('20');
+    await budget.getByLabel('Test point row 2', { exact: true }).fill('20');
     await budget.getByLabel('Low row 2', { exact: true }).fill('-0.03');
     await budget.getByLabel('High row 2', { exact: true }).fill('0.04');
     await checkLayout();

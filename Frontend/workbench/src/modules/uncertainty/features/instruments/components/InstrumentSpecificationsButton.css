@@ -21,9 +21,6 @@
 .instrument-equipment-table .cell-description:is(:hover, :focus-within, [data-cell-hovered]) .instrument-library-specifications { opacity: 1; pointer-events: auto; }
 .instrument-equipment-table .cell-description.instrument-library-expanded-description { position: relative; padding-right: 44px; }
 .instrument-library-expanded-description > .instrument-library-specifications { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
-.instrument-library-name-and-range { min-width: 0; overflow: hidden; padding-bottom: 10px; }
-.instrument-library-name-and-range .instrument-library-name { padding-bottom: 0; }
-.instrument-library-name-and-range .instrument-range-menu { margin-left: 16px; }
 .instrument-simplified-name > .instrument-range-menu { align-self: flex-start; }
 
 /* Keep long range/qualifier paths inside the text track beside the spec action.
@@ -48,4 +45,3 @@
   white-space: nowrap;
 }
 .instrument-range-menu .inline-menu-select-trigger > svg { flex-shrink: 0; }
-.uncertainty-module .instrument-library-name-and-range .instrument-range-menu { max-width: calc(100% - 16px); }

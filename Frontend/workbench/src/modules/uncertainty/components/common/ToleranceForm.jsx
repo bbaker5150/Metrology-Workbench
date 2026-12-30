@@ -750,7 +750,7 @@ const ToleranceForm = ({
           >
             Extra Type B uncertainty sources carried with this spec (e.g.
             cal-cert uncertainty, drift). Each is resolved against the
-            measurement point where the instrument is used.
+            test point where the instrument is used.
           </small>
 
           <div className="components-container">

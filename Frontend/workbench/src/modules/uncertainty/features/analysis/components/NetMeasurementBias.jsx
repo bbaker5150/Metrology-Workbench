@@ -1,3 +1,4 @@
+import { groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import React, { useMemo, useRef, useState } from "react";
 import BiasValueEditor from "../../../components/common/BiasValueEditor";
@@ -36,7 +37,7 @@ export function NetBiasCell({ point, session, onChange, mode = "bias" }) {
     : resolved.calBias;
   const unit = mode === "percent" ? "%" : getUnitDisplayLabel(parameter.unit || "");
   const summary = resolved.error ? "Not Set" : resolved.uutOrigin === "unavailable" || !Number.isFinite(shown) ? "—"
-    : `${Number(shown.toPrecision(8))}${unit ? ` ${unit}` : ""}`;
+    : `${groupDigits(Number(shown.toPrecision(8)))}${unit ? ` ${unit}` : ""}`;
   return <div ref={root} className={manual ? "net-bias-override" : "net-bias-inherited"}
     onBlur={event => {
       // Keep the editor open when moving between its value and portaled unit
@@ -55,6 +56,6 @@ export function NetBiasCell({ point, session, onChange, mode = "bias" }) {
       {manual && <SymbolButton type="button" className="btn-add-item measurement-net-bias-remove" title="Remove Net Bias and use source biases"
         aria-label="Remove Net Bias" onClick={restoreSources} />}
     </div>{(point.measurementType === "derived" || manual) && <small className="measurement-calculated-value" title="Calculated net bias in the measurement unit">
-      Calculated {resolved.error || !Number.isFinite(resolved.calBias) ? "Not Set" : `${Number(resolved.calBias.toPrecision(8))} ${getUnitDisplayLabel(parameter.unit || "")}`}
+      Calculated {resolved.error || !Number.isFinite(resolved.calBias) ? "Not Set" : `${groupDigits(Number(resolved.calBias.toPrecision(8)))} ${getUnitDisplayLabel(parameter.unit || "")}`}
     </small>}{spec.corrected && <span className="measurement-net-bias-help">Saved as corrected; editing the bias makes it active.</span>}</div>;
 }

@@ -1,3 +1,4 @@
+import { groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import StackedToleranceSummary from "./StackedToleranceSummary";
 import { FLUSH_EDITORS } from "../../../hooks/usePageExitRecovery";
@@ -66,7 +67,10 @@ const formatNumber = (value, sigFigs = 4) => {
   if (value == null || value === "") return "N/A";
   const n = Number(value);
   if (!Number.isFinite(n)) return "N/A";
-  return n.toPrecision(sigFigs);
+  // Large magnitudes read as grouped digits ("10,000"), not as an exponent.
+  return Math.abs(n) >= 10 ** sigFigs && Math.abs(n) < 1e9
+    ? groupDigits(Number(n.toPrecision(sigFigs)))
+    : groupDigits(n.toPrecision(sigFigs));
 };
 
 // Result cards should expose useful precision without leaking floating-point
@@ -77,7 +81,7 @@ const formatCalculatedResult = (value) => {
   const n = Number(value);
   if (!Number.isFinite(n)) return "N/A";
   if (n === 0) return "0";
-  return String(Number(n.toPrecision(8)));
+  return groupDigits(Number(n.toPrecision(8)));
 };
 
 const fullPrecisionValue = (value) => {
@@ -207,6 +211,11 @@ const isStandaloneManualComponent = (component = {}) =>
       (component.originalInput && !component.isCore),
   );
 
+// Additional uncertainties belong to the instrument, not to one of its ranges.
+const isSecondaryUncertainty = (component) =>
+  component.tmdeUncertaintySourceId != null &&
+  component.tmdeUncertaintySourceId !== "primary";
+
 // The tolerance (error) limit is the half-span the spec was entered as, i.e.
 // the standard uncertainty multiplied back up by its distribution divisor:
 //   limit = uᵢ × divisor.
@@ -217,6 +226,17 @@ const getComponentToleranceLimit = (component, std) => {
     parseFloat(component.originalInput?.errorDistributionDivisor);
   if (!Number.isFinite(divisor) || divisor <= 0) divisor = 1;
   return { value: std.value == null ? NaN : std.value * divisor, unit: std.unit };
+};
+
+// A resolution is a value the author typed, so it is shown as typed in the
+// instrument table instead of being padded to the calculated precision.
+const formatResolutionLimit = (component, limit) => {
+  const resolution = Number(component.resolution);
+  if (!component.isResolution || !(resolution > 0)) return null;
+  const unit = component.resolutionUnit || limit.unit;
+  const usesFullLsd = ["3.464", "4.899"].includes(String(component.distributionDivisor));
+  const shown = Number((usesFullLsd ? resolution : resolution / 2).toPrecision(12));
+  return `±${groupDigits(rawDecimal(shown))} ${getUnitDisplayLabel(unit)}`.trim();
 };
 
 const getComponentStdUncertainty = (component, fallbackUnit) => {
@@ -329,7 +349,7 @@ const ManualValueCell = ({ component, onCommit, suffix, displayText }) => {
           borderBottom: "1px dotted var(--border-color)",
         }}
       >
-        {displayText ?? <>{original ? `± ${original}` : "—"}{suffix ? ` ${suffix}` : ""}</>}
+        {displayText ?? <>{original ? `±${groupDigits(original)}` : "—"}{suffix ? ` ${suffix}` : ""}</>}
       </span>
     );
   }
@@ -599,7 +619,7 @@ export const InlineManualComponentRow = ({
         {showDof && <td>{isRepeatabilityComponent(component) && Number.isFinite(Number(component.dof)) ? Math.round(Number(component.dof)) : formatDof(component.dof)}</td>}
         <td>
           {component.pendingReason ? <PendingUncertainty reason={component.pendingReason} /> : Number(std.value) > 0 ? (
-            `± ${formatNumber(std.value, sigFigs)} ${getUnitDisplayLabel(std.unit)}`
+            `±${formatNumber(std.value, sigFigs)} ${getUnitDisplayLabel(std.unit)}`
           ) : (
             <span className="inline-tolerance-summary is-empty budget-inline-not-set">
               Not Set
@@ -755,7 +775,7 @@ export const InlineManualComponentRow = ({
       <td>
         <span className="budget-standard-uncertainty" aria-label="Calculated standard uncertainty">{preview.pendingReason
           ? <PendingUncertainty reason={preview.pendingReason} />
-          : Number(std.value) > 0 && Number.isFinite(Number(std.value)) ? `± ${formatNumber(std.value, sigFigs)} ${getUnitDisplayLabel(std.unit)}` : "Not Set"}</span>
+          : Number(std.value) > 0 && Number.isFinite(Number(std.value)) ? `±${formatNumber(std.value, sigFigs)} ${getUnitDisplayLabel(std.unit)}` : "Not Set"}</span>
       </td>
       <td className="action-cell">{removeAction}</td>
     </tr>
@@ -1135,7 +1155,7 @@ const UncertaintyBudgetTable = ({
         { key: "source", label: "Error Source Name" },
         { key: "limit", label: "Error Limit" },
         { key: "distribution", label: "Error Limit Distribution" },
-        { key: "type", label: "Type (A/B)" },
+        { key: "type", label: "Type" },
         ...(showDof ? [{ key: "dof", label: "DOF" }] : []),
         { key: "standard", label: "Standard Uncertainty" },
         { key: "actions", label: "", accessibleLabel: "Actions" },
@@ -1216,7 +1236,7 @@ const UncertaintyBudgetTable = ({
                   title="Uses saved input voltages and sensitivities. Edit the linked TMDE uncertainties in Instrument Overview.">
                   {[...new Set(component.tmdeTransferDetails.map(source=>source.range))].join('; ')}
                 </span>}
-                {component.budgetRangeOptions?.length > 0 && !component.isManual && !component.tmdeTransferSources && (
+                {component.budgetRangeOptions?.length > 1 && !isSecondaryUncertainty(component) && !component.isManual && !component.tmdeTransferSources && (
                   <InlineMenuSelect className="budget-range-selector budget-component-range-selector" ariaLabel={`Range for ${displayName}`}
                     width="max-content" menuWidth={440} showOptionMeta={false}
                     value={String(Math.max(0, component.budgetRangeOptions.findIndex(range =>
@@ -1227,7 +1247,7 @@ const UncertaintyBudgetTable = ({
                       const min = range.min ?? range.value ?? "";
                       const max = range.max ?? range.value ?? "";
                       const single = range.isSingleValue || String(min) === String(max) || min === "" || max === "";
-                      const rangeLabel = `${single ? (min !== "" ? min : max !== "" ? max : "Not Set") : `${min} to ${max}`} ${getUnitDisplayLabel(range.unit || range.functionUnit)}`.trim();
+                      const rangeLabel = groupDigits(`${single ? (min !== "" ? min : max !== "" ? max : "Not Set") : `${min} to ${max}`} ${getUnitDisplayLabel(range.unit || range.functionUnit)}`.trim());
                       const qualifierLabel = formatQualifierPath(range, component.budgetQualifierNames);
                       return { value: String(index), rangeLabel: [rangeLabel, qualifierLabel].filter(Boolean).join(" | "),
                         label: formatRangeDetail?.(range, manualReferencePoint, component.budgetQualifierNames)
@@ -1240,7 +1260,7 @@ const UncertaintyBudgetTable = ({
               <td>
                 {isRepeatabilityComponent(component) ? (
                   <button type="button" className="inline-tolerance-summary" aria-label="Edit repeatability measurements" onClick={event => onEdit?.(event, component)}>
-                    {`± ${formatNumber(nativeStd.value, getGroupSigFigs(group))} ${getUnitDisplayLabel(nativeStd.unit)}`.trim()}
+                    {`±${formatNumber(nativeStd.value, getGroupSigFigs(group))} ${getUnitDisplayLabel(nativeStd.unit)}`.trim()}
                   </button>
                 ) : editableTolerance ? (
                   <ManualValueCell
@@ -1251,14 +1271,14 @@ const UncertaintyBudgetTable = ({
                 ) : component.authoredTolerance ? (
                   <StackedToleranceSummary text={formatToleranceSummary?.(component.authoredTolerance)?.[0] || "Pending measurement value"} />
                 ) : component.isPropagationSummary ? (
-                  `± ${formatNumber(std.value, getGroupSigFigs(group))} ${getUnitDisplayLabel(std.unit)}`
+                  `±${formatNumber(std.value, getGroupSigFigs(group))} ${getUnitDisplayLabel(std.unit)}`
                 ) : isStdEntry ? (
                   ""
-                ) : tolLimit.value == null || !Number.isFinite(Number(tolLimit.value)) ? (
+                ) : formatResolutionLimit(component, tolLimit) ?? (tolLimit.value == null || !Number.isFinite(Number(tolLimit.value)) ? (
                   "Not Set"
                 ) : (
-                  `± ${formatNumber(tolLimit.value, uiSigFigs)} ${getUnitDisplayLabel(tolLimit.unit)}`
-                )}
+                  `±${formatNumber(tolLimit.value, uiSigFigs)} ${getUnitDisplayLabel(tolLimit.unit)}`
+                ))}
               </td>
               <td>{renderDistributionCell(component)}</td>
               <td className="budget-component-type">{component.type || "B"}</td>
@@ -1269,10 +1289,10 @@ const UncertaintyBudgetTable = ({
                     component={component}
                     onCommit={commitManualValue}
                     suffix={getUnitDisplayLabel(component.manualUnit || nativeStd.unit)}
-                    displayText={`± ${formatNumber(std.value, getGroupSigFigs(group))} ${getUnitDisplayLabel(std.unit)}`}
+                    displayText={`±${formatNumber(std.value, getGroupSigFigs(group))} ${getUnitDisplayLabel(std.unit)}`}
                   />
                 ) : (
-                  `± ${formatNumber(std.value, getGroupSigFigs(group))} ${getUnitDisplayLabel(std.unit)}`
+                  `±${formatNumber(std.value, getGroupSigFigs(group))} ${getUnitDisplayLabel(std.unit)}`
                 )}
               </td>
               <td className="action-cell">{renderActions(component)}</td>
@@ -1306,7 +1326,7 @@ const UncertaintyBudgetTable = ({
             <td>{row.name}</td>
             {showDof && <td>{formatDof(row.dof)}</td>}
             <td title={fullPrecisionValue(row.standardUncertainty)}>
-              ± {formatNumber(row.standardUncertainty, getGroupSigFigs(group))}{" "}
+              ±{formatNumber(row.standardUncertainty, getGroupSigFigs(group))}{" "}
               {getUnitDisplayLabel(row.unit)}
             </td>
             <td title={fullPrecisionValue(row.sensitivityCoefficient)}>{formatNumber(row.sensitivityCoefficient, 4)}</td>
@@ -1658,7 +1678,7 @@ const UncertaintyBudgetTable = ({
                   : budgetGroupLabel(group)}</h4>
                 <div className="budget-section-title-actions">
                   {isDirect && group.kind === 'final' && !singleFileSharePoint && (
-                    <label className="budget-uncertainty-display" title={relativeAvailable ? `Relative uncertainty is referenced to |${referencePoint.value} ${getUnitDisplayLabel(referencePoint.unit)}|. Error limits retain their entered units.` : 'Relative display requires a finite, nonzero measurement point with a known unit.'}>
+                    <label className="budget-uncertainty-display" title={relativeAvailable ? `Relative uncertainty is referenced to |${referencePoint.value} ${getUnitDisplayLabel(referencePoint.unit)}|. Error limits retain their entered units.` : 'Relative display requires a finite, nonzero test point with a known unit.'}>
                       <span>Display</span>
                       <select className="mini-select" aria-label="Uncertainty display" value={uncertaintyDisplayMode === 'ppm' && !relativeAvailable ? 'absolute' : uncertaintyDisplayMode}
                         onChange={event => onUncertaintyDisplayModeChange?.(event.target.value)}>

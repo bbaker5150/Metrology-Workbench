@@ -9,7 +9,24 @@ import { ConfirmRecordDeletesContext } from '../../../contexts/RecordDeletePolic
 vi.mock('axios', () => ({default: {get: vi.fn(async () => ({data:{canValidate:false,reviews:[]}})), post: vi.fn()}}));
 vi.mock('plotly.js-dist', () => ({ default: {} }));
 const definition = (id, scope='local') => ({ id, scope, manufacturer: 'Example', model: id, description: `Meter ${id}`, functions: [{id:'f', name:'Voltage', unit:'V', ranges:[{id:'r', min:0, max:10, unit:'V', resolution:0.01, tolerances:{reading:{value:1,unit:'%'}}}]}] });
-const openInstrument = id => fireEvent.click(document.querySelector(`tr[data-instrument-id="${id}"] .instrument-library-specifications`));
+// Every instrument shows its specifications, so choosing one only selects it.
+const openInstrument = id => {
+ const cell=document.querySelector(`tr[data-instrument-id="${id}"] .cell-description`);
+ fireEvent.pointerDown(cell,{button:0});fireEvent.mouseDown(cell,{button:0});
+};
+const press = (id, options={}) => {
+ const cell=document.querySelector(`tr[data-instrument-id="${id}"] .cell-description`);
+ fireEvent.pointerDown(cell,{button:0,...options});fireEvent.mouseDown(cell,{button:0,...options});
+ fireEvent.mouseUp(cell,options);fireEvent.click(cell,{detail:1,...options});
+};
+const shownIds = (root=document) => [...new Set([...root.querySelectorAll('tr[data-instrument-id]')].map(row=>row.dataset.instrumentId))];
+const selectedIds = () => [...new Set([...document.querySelectorAll('tr.instrument-selected')].map(row=>row.dataset.instrumentId))];
+const withRanges = (id, count) => {
+ const item=definition(id), base=item.functions[0].ranges[0];
+ item.functions[0].ranges=Array.from({length:count},(_,index)=>({...base,id:`${id}-r${index}`,min:0,max:10*(index+1)}));
+ return item;
+};
+const rangeRows = id => [...document.querySelectorAll(`tr[data-range-group="tmde:${id}"]`)];
 function Harness({ save=vi.fn(), remove=vi.fn(), close=vi.fn(), confirmDeletes=false, initial=[definition('A'),definition('B','validated'),definition('C')], initialDrafts=[] }) {
  const [instruments,setInstruments]=useState(initial);
  const [drafts,setDrafts]=useState(initialDrafts);
@@ -18,89 +35,90 @@ function Harness({ save=vi.fn(), remove=vi.fn(), close=vi.fn(), confirmDeletes=f
  onSaveToLibrary={async(value,options)=>{await save(value,options);setInstruments(previous=>[...previous.filter(item=>item.id!==value.id),value]);return value;}}
  onBatchAdd={vi.fn()} onDelete={async (id,options)=>{await (options ? remove(id,options) : remove(id));setInstruments(previous=>previous.filter(item=>item.id!==id));}} /></ConfirmRecordDeletesContext.Provider>;
 }
-it('selects names without expansion and opens details from its row specifications control',()=>{
+it('lists every instrument with its specifications in one table and selects by description',()=>{
  render(<Harness/>);
  expect(document.querySelectorAll('.instrument-equipment-table')).toHaveLength(1);
  // Portals need the same scope as the overview for live column widths and
  // expanded-editor rules to apply.
  expect(screen.getByRole('dialog', { name: 'Instrument library' })).toHaveClass('uncertainty-module');
- expect(document.querySelectorAll('.instrument-library-name')).toHaveLength(3);
- expect(document.querySelector('.cell-tolerance')).toBeNull();
+ expect(shownIds()).toEqual(['A','B','C']);
+ expect(document.querySelectorAll('.cell-tolerance')).toHaveLength(3);
  expect(screen.getByRole('heading',{name:'Instrument Library'})).toBeInTheDocument();
  expect(screen.queryByText('All changes saved')).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Remove selected'})).not.toBeInTheDocument();
- fireEvent.click(document.querySelector('tr[data-instrument-id="A"] .instrument-library-name'));
- expect(document.querySelector('tr[data-instrument-id="A"]')).toHaveClass('selected-row');
+ press('A');
+ expect(selectedIds()).toEqual(['A']);
  expect(screen.queryByText('1 selected')).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Use as UUT'})).not.toBeInTheDocument();
  expect(document.querySelector('.instrument-library-footer')).toBeNull();
- expect(document.querySelector('.cell-tolerance')).toBeNull();
- expect(document.querySelectorAll('.instrument-equipment-table colgroup col')).toHaveLength(3);
- expect(screen.getAllByRole('columnheader').map(node=>node.textContent)).toEqual(['Description','Notes','Status']);
- openInstrument('A');
- expect(document.querySelector('tr[data-instrument-id="A"] .cell-tolerance')).not.toBeNull();
- expect(document.querySelectorAll('.instrument-library-name')).toHaveLength(2);
- expect(screen.queryByRole('button',{name:'Back to names'})).not.toBeInTheDocument();
- expect(screen.queryByText(/of 3 instruments/)).not.toBeInTheDocument();
+ expect([...document.querySelectorAll('th[data-instrument-column]')].map(node=>node.dataset.instrumentColumn))
+   .toEqual(['description','range','tolerance','distribution','resolution','notes','sync']);
  fireEvent.keyDown(window,{key:'Escape'});
- expect(document.querySelectorAll('.instrument-library-name')).toHaveLength(3);
+ expect(shownIds()).toEqual(['A','B','C']);
+ expect(document.querySelectorAll('.cell-tolerance')).toHaveLength(3);
  expect(document.querySelector('.library-table')).toBeNull();
  expect(screen.queryByText('Type B')).not.toBeInTheDocument();
  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
 });
-it('selects a collapsed row from its padding or its name and leaves dragging to the pointer handler',()=>{
+it('shows three ranges per instrument until its range column is expanded',()=>{
+ const save=vi.fn();
+ render(<Harness initial={[withRanges('A',9),withRanges('B',4),withRanges('C',3)]} save={save}/>);
+ expect(['A','B','C'].map(id=>rangeRows(id).length)).toEqual([3,3,3]);
+ const toggle=screen.getByRole('button',{name:/^Show all ranges for .*A$/});
+ expect(toggle).toHaveTextContent('6 more ranges');
+ expect(toggle).toHaveAttribute('aria-expanded','false');
+ expect(rangeRows('A')[2].querySelector('[data-range-cell]')).toContainElement(toggle);
+ expect(screen.getByRole('button',{name:/^Show all ranges for .*B$/})).toHaveTextContent('1 more range');
+ expect(screen.queryByRole('button',{name:/ranges for .*C$/})).toBeNull();
+ expect(rangeRows('A')[0].querySelector('.cell-description')).toHaveAttribute('rowspan','3');
+ fireEvent.click(toggle);
+ expect(['A','B','C'].map(id=>rangeRows(id).length)).toEqual([9,3,3]);
+ expect(rangeRows('A')[0].querySelector('.cell-description')).toHaveAttribute('rowspan','9');
+ const fewer=screen.getByRole('button',{name:/^Show fewer ranges for .*A$/});
+ expect(fewer).toHaveAttribute('aria-expanded','true');
+ expect(rangeRows('A')[8].querySelector('[data-range-cell]')).toContainElement(fewer);
+ fireEvent.click(fewer);
+ expect(rangeRows('A')).toHaveLength(3);
+ fireEvent.click(screen.getByRole('button',{name:/^Show all ranges for .*A$/}));
+ fireEvent.keyDown(window,{key:'Escape'});
+ expect(rangeRows('A')).toHaveLength(3);
+ expect(save).not.toHaveBeenCalled();
+});
+it('selects an instrument from its description and leaves dragging to the pointer handler',()=>{
  render(<Harness/>);
  const row=document.querySelector('tr[data-instrument-id="B"]');
+ const cell=row.querySelector('.cell-description');
  expect(row.draggable).toBe(false);
- const name=row.querySelector('.instrument-library-name');
  const pointer=(target,type,x,buttons)=>fireEvent(target,Object.assign(new MouseEvent(type,{
    bubbles:true,cancelable:true,button:0,buttons,clientX:x,clientY:20
  }),{pointerId:1,pointerType:'mouse'}));
- pointer(name,'pointerdown',20,1);
+ pointer(cell,'pointerdown',20,1);
  pointer(window,'pointermove',23,1);
  expect(document.querySelector('.instrument-pointer-drag-preview')).toBeNull();
  pointer(window,'pointerup',23,0);
- fireEvent.click(row.querySelector('.cell-description'),{detail:1});
- fireEvent.click(name,{detail:1});
- expect(row).toHaveClass('selected-row');
- pointer(name,'pointerdown',20,1);
+ press('B');
+ expect(row).toHaveClass('instrument-selected');
+ pointer(cell,'pointerdown',20,1);
  pointer(window,'pointermove',60,1);
  expect(document.querySelector('.instrument-pointer-drag-preview')).toHaveTextContent('Add instrument');
  pointer(window,'pointerup',60,0);
  expect(document.querySelector('.instrument-pointer-drag-preview')).toBeNull();
 });
-it('keeps a range menu open for option scrolling and dismisses it when the library scrolls',()=>{
- render(<Harness/>);
- const trigger=document.querySelector('.instrument-range-menu button');
- fireEvent.click(trigger);fireEvent.scroll(screen.getByRole('listbox'));
- expect(trigger).toHaveAttribute('aria-expanded','true');
- fireEvent.scroll(document.querySelector('.instrument-table-scroll'));
- expect(trigger).toHaveAttribute('aria-expanded','false');
- expect(screen.queryByRole('listbox')).toBeNull();
-});
-it('clears the leftover name focus on pointer Shift-selection while preserving keyboard focus',()=>{
- render(<Harness/>);
- const names=[...document.querySelectorAll('.instrument-library-name')];
- names[2].focus();fireEvent.click(names[2],{detail:1});
- expect(names[2]).not.toHaveFocus();
- // A keyboard-selected anchor may still own focus when Shift-click's
- // prevented mouse-down leaves it on the previous row.
- names[2].focus();fireEvent.click(names[0],{detail:1,shiftKey:true});
- expect(names[2]).not.toHaveFocus();
- expect(document.querySelectorAll('.instrument-library-name-row.selected-row')).toHaveLength(3);
- names[1].focus();fireEvent.click(names[1],{detail:0});
- expect(names[1]).toHaveFocus();
- expect(names[1]).toHaveAttribute('aria-pressed','false');
- fireEvent.click(names[1],{detail:0});
- expect(names[1]).toHaveFocus();
- expect(names[1]).toHaveAttribute('aria-pressed','true');
+
+it('extends the selection with Shift from the last plain or Ctrl selection',()=>{
+ render(<Harness initial={['A','B','C','D'].map(id=>definition(id))}/>);
+ press('D');press('B',{shiftKey:true});
+ expect(selectedIds()).toEqual(['B','C','D']);
+ press('A');
+ expect(selectedIds()).toEqual(['A']);
+ press('C',{ctrlKey:true});
+ expect(selectedIds()).toEqual(['A','C']);
+ press('A',{ctrlKey:true});
+ expect(selectedIds()).toEqual(['C']);
 });
 it('uses the table identity including Tag without repeating manufacturer/model in the name',()=>{
  const instrument={...definition('A'),nickname:'REF-12',description:'Example A reference meter'};
  render(<Harness initial={[instrument]}/>);
- expect(document.querySelector('.instrument-library-name')).toHaveTextContent('(REF-12) Example A reference meter');
- expect(screen.getByRole('button',{name:'View or Edit Instrument Specifications (REF-12) Example A reference meter'})).toBeInTheDocument();
- openInstrument('A');
  expect(document.querySelector('.inline-desc-combined')).toHaveTextContent('(REF-12) Example A reference meter');
 });
 it('keeps its dragged position and scale when toggled closed and open',()=>{
@@ -119,9 +137,10 @@ it('keeps its dragged position and scale when toggled closed and open',()=>{
 });
 it('preserves expanded instruments, editors, selection and scroll while minimized',async()=>{
  const save=vi.fn();
- function ToggleLibrary(){const [open,setOpen]=useState(true),[data,setData]=useState(()=>[definition('A'),definition('B')]);return <><button data-library-toggle onClick={()=>setOpen(value=>!value)}>Toggle library</button><InstrumentLibraryModal isOpen={open} instruments={data} onClose={()=>setOpen(false)} onSaveToLibrary={async value=>{save(value);setData(old=>old.map(item=>item.id===value.id?value:item));}}/><button>Workspace</button></>;}
+ function ToggleLibrary(){const [open,setOpen]=useState(true),[data,setData]=useState(()=>[withRanges('A',5),withRanges('B',5)]);return <><button data-library-toggle onClick={()=>setOpen(value=>!value)}>Toggle library</button><InstrumentLibraryModal isOpen={open} instruments={data} onClose={()=>setOpen(false)} onSaveToLibrary={async value=>{save(value);setData(old=>old.map(item=>item.id===value.id?value:item));}}/><button>Workspace</button></>;}
  render(<ToggleLibrary/>);
- openInstrument('B');openInstrument('A');
+ openInstrument('A');
+ for(const name of [/^Show all ranges for .*A$/,/^Show all ranges for .*B$/])fireEvent.click(screen.getByRole('button',{name}));
  const modal=screen.getByRole('dialog',{name:'Instrument library'});
  fireEvent.click(within(modal.querySelector('tr[data-instrument-id="A"]')).getByTitle('Edit tolerance'));
  const editor=modal.querySelector('.inline-tolerance-editor'), input=editor.querySelector('.inline-tolerance-input');
@@ -135,7 +154,7 @@ it('preserves expanded instruments, editors, selection and scroll while minimize
    fireEvent.click(screen.getByRole('button',{name:'Toggle library'}));
    await waitFor(()=>expect(screen.getByRole('dialog',{name:'Instrument library'})).toBeVisible());
    expect(modal.querySelector('.inline-tolerance-editor')).toBe(editor);
-   expect(modal.querySelectorAll('.instrument-library-specifications[aria-expanded="true"]')).toHaveLength(2);
+   expect([rangeRows('A').length,rangeRows('B').length]).toEqual([5,5]);
    expect(input).toHaveValue('2.5');
    expect(scroller.scrollTop).toBe(80);
    expect(modal.querySelector('tr[data-instrument-id="A"]')).toHaveClass('instrument-selected');
@@ -156,8 +175,8 @@ it.each([['session','uut'],['session','tmde'],['point','uut'],['point','tmde']])
    tmdeTolerancesData={[]} uutNominal={{value:5,unit:'V'}} setNotification={()=>{}} /></>);
  const library=screen.getByRole('dialog',{name:'Instrument library'});
  const source=library.querySelector('[data-instrument-id="A"]');
- fireEvent.click(source.querySelector('.instrument-library-name'));
- fireEvent.click(library.querySelector('[data-instrument-id="B"] .instrument-library-name'),{ctrlKey:true});
+ fireEvent.mouseDown(source.querySelector('.cell-description'));
+ fireEvent.mouseDown(library.querySelector('[data-instrument-id="B"] .cell-description'),{ctrlKey:true});
  const data=new Map();const dataTransfer={setData:(key,value)=>data.set(key,value),getData:key=>data.get(key)||'',get types(){return [...data.keys()]}};
  const drag=new Event('dragstart',{bubbles:true,cancelable:true});
  Object.assign(drag,{dataTransfer,workbenchPointerDrag:true});fireEvent(source,drag);
@@ -174,28 +193,20 @@ it.each([['session','uut'],['session','tmde'],['point','uut'],['point','tmde']])
  expect(rows.map(row=>row.instrument.scope)).toEqual(['local','validated']);
  expect(new Set(rows.map(row=>row.id)).size).toBe(2);
  expect(rows.every(row=>!['A','B'].includes(row.id))).toBe(true);
- expect(library.querySelectorAll('.instrument-library-name')).toHaveLength(3);
+ expect(library.querySelectorAll('tr[data-instrument-id]')).toHaveLength(3);
  expect(rows[0].instrument.functions[0].ranges[0].tolerances.reading.value).toBe(1);
 });
-it('shows qualifiers and inserted columns only for the instrument being edited',()=>{
+it('shares qualifier columns between instruments and never shows custom columns',()=>{
  const qualified=definition('B');
  qualified.functions[0].ranges[0].qualifier={id:'q',text:'60 Hz',qualifier:{id:'q2',text:'23 °C'}};
- render(<Harness initial={[definition('A'),qualified,definition('C')]}/>);
- openInstrument('A');
- expect(document.querySelector('th[data-instrument-column="qualifier"]')).toBeNull();
- openInstrument('B');
+ const custom={...definition('C'),customColumns:[{id:'due',label:'Calibration date'}],customValues:{due:'2027-01-01'}};
+ render(<Harness initial={[definition('A'),qualified,custom]}/>);
  expect(document.querySelector('th[data-instrument-column="qualifier"]')).not.toBeNull();
  expect(document.querySelector('th[data-instrument-column="qualifier2"]')).not.toBeNull();
- const insert=document.querySelector('th[data-instrument-column="resolution"] .instrument-column-insert-button');
- fireEvent.click(insert);
- expect(document.querySelector('th[data-instrument-column^="custom:"]')).not.toBeNull();
- fireEvent.keyDown(window,{key:'Escape'});
- openInstrument('C');
- expect(document.querySelector('th[data-instrument-column^="qualifier"]')).toBeNull();
  expect(document.querySelector('th[data-instrument-column^="custom:"]')).toBeNull();
- fireEvent.keyDown(window,{key:'Escape'});
- openInstrument('B');
- expect(document.querySelector('th[data-instrument-column^="custom:"]')).not.toBeNull();
+ expect(document.querySelector('.instrument-column-insert-button')).toBeNull();
+ openInstrument('C');
+ expect(screen.queryByText('Calibration date')).toBeNull();
 });
 it('selects qualifier rows and shared/nested spans like the instrument tables',async()=>{
  const qualified=definition('A');
@@ -267,7 +278,7 @@ it('keeps multiple editors open independently of selection and internal action c
  expect(c.querySelector('.cell-tolerance')).not.toBeNull();
  expect(screen.getByRole('columnheader',{name:/Tolerance\/Uncertainty/})).toBeInTheDocument();
  // This changes table selection while both independent editors remain open.
- fireEvent.click(document.querySelector('tr[data-instrument-id="B"] .instrument-library-name'));
+ fireEvent.mouseDown(document.querySelector('tr[data-instrument-id="B"] .cell-description'));
  fireEvent.click(within(a).getByTitle('Edit tolerance'));
  fireEvent.click(within(a).getByTitle('Asymmetric tolerance'));
  fireEvent.click(within(a).getByTitle('Single-sided tolerance'));
@@ -276,7 +287,7 @@ it('keeps multiple editors open independently of selection and internal action c
  expect(c.querySelector('.cell-tolerance')).not.toBeNull();
  expect(within(a).getByTitle('Single-sided tolerance')).toHaveAttribute('aria-pressed','true');
  fireEvent.keyDown(window,{key:'Escape'});
- expect(document.querySelectorAll('.instrument-library-name')).toHaveLength(3);
+ expect(document.querySelectorAll('tr[data-instrument-id]')).toHaveLength(3);
 });
 it('closes remove confirmation and keeps the remaining editor open',async()=>{
  const remove=vi.fn();render(<Harness remove={remove} confirmDeletes/>);
@@ -298,7 +309,7 @@ it('commits a focused edit before collapsing on outside click or Escape',async()
    model.focus();fireEvent.change(model,{target:{value: dismiss}});
    if (dismiss==='outside') fireEvent.click(screen.getByTestId('workspace-table'));
    else fireEvent.keyDown(model,{key:'Escape'});
-   expect(document.querySelectorAll('.instrument-library-name')).toHaveLength(3);
+   expect(document.querySelectorAll('tr[data-instrument-id]')).toHaveLength(3);
    await waitFor(()=>expect(save.mock.calls.at(-1)?.[0].model).toBe(dismiss));
  }
 });
@@ -352,30 +363,20 @@ it('shows local/shared sync actions and combines the compact column controls wit
  fireEvent.change(screen.getByLabelText('Search instruments'),{target:{value:'missing'}});
  expect(screen.getByText(/No instruments match/)).toBeInTheDocument();
 });
-it('toggles specifications per row while preserving multi-selection and other expanded instruments',()=>{
- render(<Harness/>);
+it('expands ranges per instrument without disturbing a multi-selection',()=>{
+ render(<Harness initial={[withRanges('A',5),definition('B'),withRanges('C',5)]}/>);
  const search=screen.getByLabelText('Search instruments').parentElement;
- expect(search.parentElement.querySelector('.instrument-library-specifications')).toBeNull();
  const add=within(search).getByRole('button',{name:'Add instrument'});
  expect(add).toHaveClass('btn-add-item','btn-add-column','function-header-action-btn');
- const row=id=>document.querySelector(`tr[data-instrument-id="${id}"]`);
- const control=id=>row(id).querySelector('.instrument-library-specifications');
- expect(control('A')).toHaveAttribute('title','View or Edit Instrument Specifications');
- expect(row('A').querySelector('.cell-description')).toContainElement(control('A'));
- fireEvent.click(row('A').querySelector('.instrument-library-name'));
- fireEvent.click(row('C').querySelector('.instrument-library-name'),{ctrlKey:true});
- fireEvent.click(control('A'));
- expect(row('A').querySelector('.cell-tolerance')).not.toBeNull();
- expect(row('C').querySelector('.instrument-library-name')).toHaveAttribute('aria-pressed','true');
- expect(control('A')).toHaveAttribute('title','Hide Instrument Specifications');
- expect(control('A')).toHaveAttribute('aria-expanded','true');
- fireEvent.click(control('C'));fireEvent.click(control('A'));
- expect(row('A').querySelector('.instrument-library-name')).toHaveAttribute('aria-pressed','true');
- expect(row('C').querySelector('.cell-tolerance')).not.toBeNull();
- expect(control('A')).toHaveAttribute('aria-expanded','false');
- fireEvent.click(control('A'));fireEvent.click(control('C'));
- expect(row('A').querySelector('.cell-tolerance')).not.toBeNull();
- expect(row('C').querySelector('.instrument-library-name')).toHaveAttribute('aria-pressed','true');
+ press('A');press('C',{ctrlKey:true});
+ const toggle=id=>{const button=document.querySelector(`.library-range-toggle[aria-label$="${id}"]`);
+   fireEvent.pointerDown(button,{button:0});fireEvent.mouseDown(button,{button:0});fireEvent.click(button);};
+ toggle('A');
+ expect([rangeRows('A').length,rangeRows('C').length]).toEqual([5,3]);
+ expect(selectedIds()).toEqual(['A','C']);
+ toggle('C');toggle('A');
+ expect([rangeRows('A').length,rangeRows('C').length]).toEqual([3,5]);
+ expect(selectedIds()).toEqual(['A','C']);
 });
 it('keeps a new instrument session-only through edits until explicitly saved locally',async()=>{
  const save=vi.fn();render(<Harness save={save}/>);
@@ -393,7 +394,7 @@ it('keeps a new instrument session-only through edits until explicitly saved loc
  make.focus(); fireEvent.keyDown(make,{key:'Escape'});
  expect(save).not.toHaveBeenCalled();
  const collapsed=document.querySelector(`tr[data-instrument-id="${row.dataset.instrumentId}"]`);
- expect(collapsed).toHaveTextContent('Example');
+ await waitFor(()=>expect(collapsed).toHaveTextContent('Example'));
  expect(collapsed.querySelector('.inline-sync-badge')).toHaveClass('inline-sync-badge--red');
  fireEvent.click(collapsed.querySelector('.inline-sync-badge'));
  await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));
@@ -419,27 +420,25 @@ it('keeps copied and cut session drafts editable in the library without saving t
  render(<Harness save={save} initial={[]} initialDrafts={[draft]}/>);
  fireEvent.keyDown(window,{key:'Escape'});
  const source=document.querySelector('tr[data-instrument-id="draft-row"]');
- fireEvent.click(source.querySelector('.instrument-library-name'));
+ fireEvent.mouseDown(source.querySelector('.cell-description'));
  fireEvent.keyDown(window,{key:'c',ctrlKey:true});fireEvent.keyDown(window,{key:'v',ctrlKey:true});
- expect(document.querySelectorAll('tr[data-instrument-id]')).toHaveLength(2);
+ expect(shownIds()).toHaveLength(2);
  const copy=[...document.querySelectorAll('tr[data-instrument-id]')].find(row=>row.dataset.instrumentId!=='draft-row');
  const copyId=copy.dataset.instrumentId;
  expect(copy).toHaveTextContent('(DRAFT)');
  expect(copy.querySelector('.inline-sync-badge')).toHaveClass('inline-sync-badge--red');
- fireEvent.click(copy.querySelector('.instrument-range-menu button'));
- fireEvent.click(within(screen.getByRole('listbox')).getAllByRole('option')[1]);
- expect(copy.querySelector('.instrument-range-menu')).toHaveTextContent('10 to 20 V');
+ expect(rangeRows(copyId)).toHaveLength(2);
  fireEvent.keyDown(window,{key:'x',ctrlKey:true});
- expect(document.querySelectorAll('tr[data-instrument-id]')).toHaveLength(1);
- fireEvent.click(document.querySelector('tr[data-instrument-id="draft-row"] .instrument-library-name'));
+ expect(shownIds()).toHaveLength(1);
+ fireEvent.mouseDown(document.querySelector('tr[data-instrument-id="draft-row"] .cell-description'));
  fireEvent.keyDown(window,{key:'v',ctrlKey:true});
- expect(document.querySelectorAll('tr[data-instrument-id]')).toHaveLength(2);
+ expect(shownIds()).toHaveLength(2);
  openInstrument(copyId);
  fireEvent.mouseDown(document.querySelector(`tr[data-instrument-id="${copyId}"] .inline-desc-combined`),{button:0});
  const model=screen.getByPlaceholderText('Model',{exact:true});
  fireEvent.change(model,{target:{value:'Edited copy'}});fireEvent.blur(model);
  fireEvent.keyDown(window,{key:'Escape'});
- expect(document.querySelector(`tr[data-instrument-id="${copyId}"]`)).toHaveTextContent('Edited copy');
+ await waitFor(()=>expect(document.querySelector(`tr[data-instrument-id="${copyId}"]`)).toHaveTextContent('Edited copy'));
  expect(document.querySelector('tr[data-instrument-id="draft-row"]')).not.toHaveTextContent('Edited copy');
  expect(document.querySelectorAll('.inline-sync-badge--red')).toHaveLength(2);
  expect(save).not.toHaveBeenCalled();
@@ -448,11 +447,11 @@ it('removes only the selected records using table selection and Delete',async()=
  const remove=vi.fn();render(<Harness remove={remove}/>);
  const first=document.querySelector('tr[data-instrument-id="A"]');
  const third=document.querySelector('tr[data-instrument-id="C"]');
- fireEvent.click(first.querySelector('.instrument-library-name'));
- expect(first).toHaveClass("selected-row");
- fireEvent.click(third.querySelector('.instrument-library-name'),{ctrlKey:true});
- expect(first).toHaveClass("selected-row");
- expect(third).toHaveClass("selected-row");
+ fireEvent.mouseDown(first.querySelector('.cell-description'));
+ expect(first).toHaveClass("instrument-selected");
+ fireEvent.mouseDown(third.querySelector('.cell-description'),{ctrlKey:true});
+ expect(first).toHaveClass("instrument-selected");
+ expect(third).toHaveClass("instrument-selected");
  fireEvent.keyDown(window,{key:'Delete'});
  expect(screen.queryByRole('alertdialog',{name:'Remove instruments'})).toBeNull();
  await waitFor(()=>expect(remove).toHaveBeenCalledTimes(2));
@@ -466,7 +465,7 @@ it('confirms reviewer shared deletion without a password and keeps failed record
  try {
  render(<Harness remove={remove} confirmDeletes/>);
  await screen.findByRole('button',{name:'Validated shared. Right-click to make a local copy.'});
- const select=()=>fireEvent.click(document.querySelector('tr[data-instrument-id="B"] .instrument-library-name'));
+ const select=()=>fireEvent.mouseDown(document.querySelector('tr[data-instrument-id="B"] .cell-description'));
  select(); fireEvent.keyDown(window,{key:'Delete'});
  let dialog=screen.getByRole('alertdialog',{name:'Remove instruments'});
  expect(dialog).toHaveTextContent('1 shared instrument will be removed from the shared library for everyone.');
@@ -490,7 +489,7 @@ it('keeps ordinary users from deleting shared entries while removing private ent
  const remove=vi.fn();render(<Harness remove={remove}/>);
  const shared=document.querySelector('tr[data-instrument-id="B"]');
  expect(shared.querySelector('.instrument-row-delete')).toBeNull();
- fireEvent.click(shared.querySelector('.instrument-library-name'));
+ fireEvent.mouseDown(shared.querySelector('.cell-description'));
  fireEvent.keyDown(window,{key:'x',ctrlKey:true});
  expect(document.querySelector('tr[data-instrument-id="B"]')).not.toBeNull();
  expect(remove).not.toHaveBeenCalled();
@@ -499,7 +498,7 @@ it('keeps ordinary users from deleting shared entries while removing private ent
  expect(remove).not.toHaveBeenCalled();
  const blocked=screen.queryByRole('alertdialog');
  if(blocked) fireEvent.click(within(blocked).getByTitle('Close'));
- fireEvent.click(document.querySelector('tr[data-instrument-id="A"] .instrument-library-name'));
+ fireEvent.mouseDown(document.querySelector('tr[data-instrument-id="A"] .cell-description'));
  fireEvent.keyDown(window,{key:'Delete'});
  expect(screen.queryByRole('alertdialog',{name:'Remove instruments'})).toBeNull();
  await waitFor(()=>expect(remove).toHaveBeenCalledWith('A'));
@@ -512,8 +511,8 @@ it.each([true,false])('explains mixed deletion and rechecks reviewer permission 
  try {
    render(<Harness remove={remove} confirmDeletes/>);
    await screen.findByRole('button',{name:'Validated shared. Right-click to make a local copy.'});
-   fireEvent.click(document.querySelector('tr[data-instrument-id="A"] .instrument-library-name'));
-   fireEvent.click(document.querySelector('tr[data-instrument-id="B"] .instrument-library-name'),{ctrlKey:true});
+   fireEvent.mouseDown(document.querySelector('tr[data-instrument-id="A"] .cell-description'));
+   fireEvent.mouseDown(document.querySelector('tr[data-instrument-id="B"] .cell-description'),{ctrlKey:true});
    fireEvent.keyDown(window,{key:'Delete'});
    const confirm=screen.getByRole('alertdialog',{name:'Remove instruments'});
    expect(confirm).toHaveTextContent('1 shared instrument will be removed from the shared library for everyone. 1 instrument will be removed from your library.');
@@ -540,13 +539,13 @@ it.each(['session','point'])('deletes a dropped workspace instrument instead of 
  render(<Workspace/>);
  const library=screen.getByRole('dialog',{name:'Instrument library'});
  const source=library.querySelector('tr[data-instrument-id="A"]');
- fireEvent.click(source.querySelector('.instrument-library-name'));
+ fireEvent.mouseDown(source.querySelector('.cell-description'));
  const values={};const dataTransfer={setData:(key,value)=>{values[key]=value;},getData:key=>values[key]||'',types:[]};
  const drag=new Event('dragstart',{bubbles:true,cancelable:true});
  Object.assign(drag,{dataTransfer,workbenchPointerDrag:true});fireEvent(source,drag);dataTransfer.types=Object.keys(values);
  const target=[...document.querySelectorAll('[data-tour="tmde-table"]')].find(node=>!library.contains(node));
  fireEvent.drop(target.querySelector('th'),{dataTransfer});
- fireEvent.click(library.querySelector('tr[data-instrument-id="C"] .instrument-library-name'));
+ fireEvent.mouseDown(library.querySelector('tr[data-instrument-id="C"] .cell-description'));
  const row=target.querySelector('tr[data-instrument-id]');
  const cell=row.querySelector('.cell-description');
  fireEvent.pointerDown(cell,{button:0});fireEvent.mouseDown(cell,{button:0});fireEvent.click(cell);
@@ -558,35 +557,17 @@ it.each(['session','point'])('deletes a dropped workspace instrument instead of 
  expect(screen.queryByRole('alertdialog',{name:'Remove instruments'})).toBeNull();
 });
 
-it('browses ranges with specifications and qualifiers beneath the library description without expanding or saving',()=>{
- const instrument=definition('A');
- instrument.qualifierColumnNames=['Frequency','Interval'];
- instrument.functions[0].ranges=[
-   {id:'r1',min:0,max:10,unit:'V',qualifier:{text:'60 Hz',qualifier:{text:'90-day'}},tolerances:{reading:{value:1,unit:'%',distribution:'2'}}},
-   {id:'r2',min:0,max:20,unit:'V',qualifier:{text:'1000 Hz',qualifier:{text:'1-year'}},tolerances:{reading:{value:2,unit:'%',distribution:'2'}}},
- ];
- const save=vi.fn();render(<Harness initial={[instrument]} save={save}/>);
- const row=()=>document.querySelector('tr[data-instrument-id="A"]');
- const menu=row().querySelector('.instrument-range-menu');
- expect(menu.previousElementSibling).toHaveClass('instrument-library-name');
- const trigger=within(menu).getByRole('button');
- expect(trigger).toHaveTextContent('Range: 0 to 10 V');
- expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
- fireEvent.click(trigger);
- const list=screen.getByRole('listbox',{name:trigger.getAttribute('aria-label')});
- const options=within(list).getAllByRole('option');
- expect(options).toHaveLength(2);
- expect(options[0]).toHaveTextContent('0 to 10 V | Frequency: 60 Hz | Interval: 90-day | ± 1% IV | Normal (95.45%)');
- fireEvent.click(options[1]);
- expect(trigger).toHaveTextContent('Range: 0 to 20 V | Frequency: 1000 Hz | Interval: 1-year');
- expect(row().querySelector('.cell-tolerance')).toBeNull();
- expect(save).not.toHaveBeenCalled();
- fireEvent.click(trigger);
- expect(within(screen.getByRole('listbox')).getByRole('option',{selected:true})).toHaveTextContent('0 to 20 V');
- fireEvent.keyDown(screen.getByRole('option',{selected:true}),{key:'Escape'});
- expect(screen.queryByRole('listbox')).toBeNull();
- expect(trigger).toHaveFocus();
- expect(row().querySelector('.cell-tolerance')).toBeNull();
+
+it('closes an open cell editor and its expanded ranges with one Escape',async()=>{
+ render(<Harness initial={[withRanges('A',5)]}/>);
+ openInstrument('A');
+ fireEvent.click(screen.getByRole('button',{name:/^Show all ranges for/}));
+ fireEvent.click(within(rangeRows('A')[0]).getByTitle('Edit tolerance'));
+ expect(document.querySelector('.inline-tolerance-editor')).not.toBeNull();
+ fireEvent.keyDown(document.body,{key:'Escape'});
+ await waitFor(()=>expect(document.querySelector('.inline-tolerance-editor')).toBeNull());
+ expect(rangeRows('A')).toHaveLength(3);
+ expect(selectedIds()).toEqual([]);
 });
 it('keeps failed saves available to retry',async()=>{
  const save=vi.fn().mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(undefined);
@@ -716,28 +697,21 @@ it('preserves selection through editor controls and theme changes without librar
  expect(row().querySelector('.inline-tolerance-editor')).not.toBeNull();
  expect(row()).toHaveClass('instrument-selected');
 });
-it('saves instrument-specific qualifier and custom headers and restores them on reopening',async()=>{
+it('saves instrument-specific qualifier names, restores them and keeps hidden custom columns',async()=>{
  const a=definition('A'), b=definition('B');
  for(const item of [a,b])item.functions[0].ranges[0].qualifier={id:'q',text:'60'};
  a.qualifierColumnNames=['Frequency'];b.qualifierColumnNames=['Interval'];
+ a.customColumns=[{id:'due',label:'Calibration date'}];a.customValues={due:'2027-01-01'};
  const save=vi.fn();const view=render(<Harness initial={[a,b]} save={save}/>);
  openInstrument('A');
- fireEvent.click(screen.getByRole('button',{name:'Frequency',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'Frequency/Interval',exact:true}));
  const input=screen.getByLabelText('Qualifier 1 column name');fireEvent.change(input,{target:{value:'Test frequency'}});fireEvent.blur(input);
  await waitFor(()=>expect(save.mock.calls.at(-1)?.[0].qualifierColumnNames).toEqual(['Test frequency']));
- fireEvent.click(document.querySelector('th[data-instrument-column="resolution"] .instrument-column-insert-button'));
- const name=await screen.findByLabelText('Column name');fireEvent.change(name,{target:{value:'Calibration date'}});fireEvent.blur(name);
- await waitFor(()=>expect(save.mock.calls.at(-1)?.[0].customColumns?.[0].label).toBe('Calibration date'));
  const saved=save.mock.calls.at(-1)[0];
- openInstrument('B');expect(screen.getByRole('button',{name:'Test frequency/Interval',exact:true})).toBeInTheDocument();
- fireEvent.pointerDown(document.querySelector('tr[data-instrument-id="A"]'),{button:0});
+ expect(saved).toMatchObject({customColumns:a.customColumns,customValues:a.customValues});
  expect(screen.getByRole('button',{name:'Test frequency/Interval',exact:true})).toBeInTheDocument();
- view.unmount();render(<Harness initial={[saved,b]}/>);openInstrument('A');
- expect(screen.getByRole('button',{name:'Test frequency',exact:true})).toBeInTheDocument();
- expect(screen.getByRole('button',{name:'Calibration date',exact:true})).toBeInTheDocument();
- fireEvent.keyDown(window,{key:'Escape'});openInstrument('B');
- expect(screen.getByRole('button',{name:'Interval',exact:true})).toBeInTheDocument();
- expect(screen.queryByRole('button',{name:'Calibration date',exact:true})).not.toBeInTheDocument();
+ view.unmount();render(<Harness initial={[saved,b]}/>);
+ expect(screen.getByRole('button',{name:'Test frequency/Interval',exact:true})).toBeInTheDocument();
 });
 it('isolates library column widths and the tolerance heading from the workspace TMDE table',()=>{
  render(<><Harness/><UncertaintyPanel testPointData={{id:'target',viewMode:'session'}} sessionData={{id:'target',uuts:[],tmdes:[],testPoints:[],measurementAreas:[]}} onSessionSave={()=>{}} /></>);
@@ -770,7 +744,7 @@ it('combines unique qualifier names while editing only the active instrument nam
  expect(save.mock.calls.every(([item])=>item.id==='B')).toBe(true);
 });
 
-it('shows the same compact row, range choices and expanded specifications in the inbox and library', async () => {
+it('shows the same specifications in the inbox and library', async () => {
  const meter = { ...definition('ReviewMeter', 'pending'), owner: 'analyst', reviewId: '71', reviewVersion: '3', qualifierColumnNames: ['Frequency'] };
  const originalRange = meter.functions[0].ranges[0];
  meter.functions[0].ranges = [
@@ -784,23 +758,10 @@ it('shows the same compact row, range choices and expanded specifications in the
    render(<InstrumentLibraryModal isOpen instruments={[meter]} onClose={vi.fn()} onSaveToLibrary={save}/>);
    const library = screen.getByRole('dialog', { name: 'Instrument library' });
    const inspect = surface => {
-     const specs = () => within(surface).getByRole('button', { name: /instrument specifications .*ReviewMeter/i });
-     expect(specs()).toHaveAttribute('aria-expanded', 'false');
-     const compactRow = specs().closest('tr');
+     const compactRow = surface.querySelector('tr[data-instrument-id] .cell-description').closest('tr');
      const columns = table => within(table).getAllByRole('columnheader').map(cell => cell.dataset.instrumentColumn);
-     const compactColumns = columns(compactRow.closest('table'));
-     expect(compactColumns).toEqual(['description', 'notes', 'sync']);
-     const name = within(compactRow).getByRole('button', { name: /select instrument .*ReviewMeter/i });
-     const range = within(compactRow).getByRole('button', { name: /range/i });
-     fireEvent.click(range);
-     const options = within(screen.getByRole('listbox')).getAllByRole('option');
-     const rangeDescriptions = options.map(option => option.textContent);
-     expect(rangeDescriptions).toEqual([expect.stringContaining('60 Hz'), expect.stringContaining('400 Hz')]);
-     fireEvent.click(options[1]);
-     expect(range).toHaveTextContent('0 to 100 V');
-     fireEvent.click(specs());
-     expect(specs()).toHaveAttribute('aria-expanded', 'true');
-     const detailTable = specs().closest('table');
+     const detailTable = compactRow.closest('table');
+     if (surface === library) press(compactRow.dataset.instrumentId);
      if (surface !== library) {
        expect(within(detailTable).queryByTitle('Edit tolerance')).toBeNull();
        expect(within(detailTable).queryByRole('button', { name: 'Add range' })).toBeNull();
@@ -812,27 +773,26 @@ it('shows the same compact row, range choices and expanded specifications in the
        content.querySelectorAll('.range-row-controls').forEach(controls => controls.remove());
        return content.textContent.trim();
      });
-     expect(detailCells).toEqual(expect.arrayContaining(['60 Hz', '400 Hz', '± 1% IV', '± 2% IV', expect.stringContaining('0.01')]));
+     expect(detailCells).toEqual(expect.arrayContaining(['60 Hz', '400 Hz', '±1% IV', '±2% IV', expect.stringContaining('0.01')]));
      const tolerance = detailTable.querySelector('td.cell-tolerance');
      fireEvent.click(within(tolerance).getByTitle(surface === library ? 'Edit tolerance' : 'Inspect tolerance'));
      const toleranceInputs = [...tolerance.querySelectorAll('.inline-tolerance-input')];
      const toleranceValues = toleranceInputs.map(input => input.value);
      expect(toleranceValues).toContain('1');
      if (surface !== library) toleranceInputs.forEach(input => expect(input).toBeDisabled());
-     fireEvent.click(specs());
-     expect(specs()).toHaveAttribute('aria-expanded', 'false');
-     return { name: name.textContent, compactColumns, rangeDescriptions, detailColumns, detailCells, toleranceValues };
+     fireEvent.keyDown(window, { key: 'Escape' });
+     return { name: compactRow.querySelector('.inline-desc-combined').textContent, detailColumns, detailCells, toleranceValues };
    };
    const expected = inspect(library);
    fireEvent.click(await within(library).findByRole('button', { name: 'Validation inbox' }));
    const inbox = await within(library).findByRole('region', { name: 'Pending instrument validations' });
    const search = within(library).getByRole('textbox', { name: 'Search instruments' });
-   expect(within(inbox).getByRole('button', { name: /instrument specifications .*Bridge/i })).toBeInTheDocument();
+   expect(inbox).toHaveTextContent('Bridge');
    fireEvent.change(search, { target: { value: 'ReviewMeter' } });
-   expect(within(inbox).queryByRole('button', { name: /instrument specifications .*Bridge/i })).toBeNull();
+   expect(inbox).not.toHaveTextContent('Bridge');
    expect(inspect(inbox)).toEqual(expected);
    fireEvent.change(search, { target: { value: '' } });
-   expect(within(inbox).getByRole('button', { name: /instrument specifications .*Bridge/i })).toBeInTheDocument();
+   expect(inbox).toHaveTextContent('Bridge');
    expect(save).not.toHaveBeenCalled();
  } finally {
    axios.get.mockResolvedValue({ data: { canValidate: false, reviews: [] } });
@@ -851,7 +811,7 @@ it('publishes only the confirmed inbox submission when two authors submit the sa
    const inbox=await screen.findByRole('button',{name:'Validation inbox'});
    fireEvent.click(inbox);
    const queue=await screen.findByRole('region',{name:'Pending instrument validations'});
-   const reviewRow=within(queue).getByRole('button',{name:/instrument specifications .*ReviewMeter/i}).closest('tr');
+   const reviewRow=within(queue).getByText(/ReviewMeter/i,{selector:'.inline-desc-combined'}).closest('tr');
    fireEvent.click(within(reviewRow).getByRole('button',{name:'Awaiting validation. Click to review submission.'}));
    const confirm=screen.getByRole('alertdialog');
    expect(confirm).toHaveTextContent('publish these specifications');
@@ -860,8 +820,8 @@ it('publishes only the confirmed inbox submission when two authors submit the sa
    fireEvent.click(within(confirm).getByRole('button',{name:'Validate'}));
    await waitFor(()=>expect(axios.post).toHaveBeenCalledWith(expect.stringMatching(/\/instrument-reviews\/71\/validate\/$/),{reviewVersion:'3'},expect.any(Object)));
    await waitFor(()=>expect(publish).toHaveBeenCalledWith(expect.objectContaining({scope:'validated'}),'ReviewMeter'));
-   expect(within(queue).queryByRole('button',{name:/instrument specifications .*ReviewMeter/i})).toBeNull();
-   const remainingRow=within(queue).getByRole('button',{name:/instrument specifications .*Other meter/i}).closest('tr');
+   expect(queue).not.toHaveTextContent('ReviewMeter');
+   const remainingRow=within(queue).getByText(/Other meter/i,{selector:'.inline-desc-combined'}).closest('tr');
    expect(axios.post).toHaveBeenCalledTimes(1);
    fireEvent.click(within(screen.getByRole('alertdialog',{name:'Instrument validated'})).getByText('Close',{selector:'button'}));
    axios.get.mockResolvedValue({data:{canValidate:true,reviews:[]}});
@@ -904,8 +864,8 @@ it('returns a reviewed submission to its original owner without inserting the fo
    expect(await screen.findByRole('alertdialog',{name:'Instrument returned'})).toHaveTextContent("original submitter's Local library");
    fireEvent.click(within(screen.getByRole('alertdialog')).getByText('Close',{selector:'button'}));
    expect(within(library).queryByRole('button',{name:'Validation inbox'})).toBeNull();
-   expect(within(library).getByRole('button',{name:/select instrument .*MyMeter/i})).toBeInTheDocument();
-   expect(within(library).queryByRole('button',{name:/select instrument .*ForeignMeter/i})).toBeNull();
+   expect(library).toHaveTextContent('MyMeter');
+   expect(library).not.toHaveTextContent('ForeignMeter');
  } finally {axios.get.mockResolvedValue({data:{canValidate:false,reviews:[]}});}
 });
 
@@ -925,7 +885,7 @@ it('retains a changed submission when Return to Local is rejected and provides c
    expect(error).toHaveTextContent('This submission changed. Reopen the inbox to review it again.');
    expect(error).toHaveTextContent('HTTP 409 Request ID conflict-71');
    expect(within(error).getByRole('button',{name:'Copy error details'})).toBeInTheDocument();
-   expect(within(inbox).getByRole('button',{name:/select instrument .*ChangedMeter/i})).toBeInTheDocument();
+   expect(inbox).toHaveTextContent('ChangedMeter');
    expect(synced).not.toHaveBeenCalled();
    expect(refresh).not.toHaveBeenCalled();
  } finally {axios.get.mockResolvedValue({data:{canValidate:false,reviews:[]}});}
@@ -1004,7 +964,8 @@ it('opens the latest submitted specs before approving an older library copy', as
     render(<InstrumentLibraryModal isOpen instruments={[old]} onClose={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Awaiting validation. Click to review submission.' }));
     const queue = await screen.findByRole('region', { name: 'Pending instrument validations' });
-    expect(within(queue).getByRole('button', { name: /hide instrument specifications .*Revised/i })).toHaveAttribute('aria-expanded', 'true');
+    expect(queue).toHaveTextContent('Revised');
+    expect(queue.querySelector('tr.instrument-selected .cell-tolerance')).not.toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     fireEvent.click(within(queue).getByRole('button', { name: 'Awaiting validation. Click to review submission.' }));
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Validate Example Revised');

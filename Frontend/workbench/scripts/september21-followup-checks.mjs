@@ -97,7 +97,7 @@ export async function checkSeptember21Followup(context) {
   await freshArea.getByRole('button', { name: 'Add direct point', exact: true }).click();
   const fresh = freshArea.locator('.point-grid-item').first();
   await fresh.locator('input.sidebar-inline-input.value').fill('5'); await fresh.locator('input.sidebar-inline-input.value').press('Enter');
-  const freshUnit = fresh.getByRole('combobox', { name: 'Measurement point unit', exact: true });
+  const freshUnit = fresh.getByRole('combobox', { name: 'Test point unit', exact: true });
   check('point created before its UUT is initially unitless', await freshUnit.inputValue() === '');
   await frame.locator('[data-tour="tab-overview"]').click();
   const freshHeader = uut.locator('.instrument-area-section-row').filter({ hasText: 'Fresh Area' });

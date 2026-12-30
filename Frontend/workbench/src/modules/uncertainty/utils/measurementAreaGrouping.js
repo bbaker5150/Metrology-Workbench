@@ -133,7 +133,7 @@ export const getMeasurementAreaDependencies = (session = {}, area = {}) => ({
   measurementPoints: (session.testPoints || []).filter(point => measurementAreaKeyOf(point) === area.key),
 });
 export const getMeasurementAreaDeletionConfirmationMessage = (dependencies, area) => {
-  const counts = [['uuts', 'UUT'], ['tmdes', 'TMDE'], ['measurementPoints', 'measurement point']]
+  const counts = [['uuts', 'UUT'], ['tmdes', 'TMDE'], ['measurementPoints', 'test point']]
     .filter(([key]) => dependencies[key]?.length)
     .map(([key, name]) => `${dependencies[key].length} ${name}${dependencies[key].length === 1 ? '' : 's'}`);
   return `Delete the ${area.name} measurement area${counts.length ? ` and its ${counts.join(', ')}` : ''}? Instruments assigned to other areas will remain there with all their functions and specifications.`;

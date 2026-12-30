@@ -76,7 +76,7 @@ it('switches a budget manual source through the shared table/equation editors an
   };
   selectKind('Table');
   expect(screen.getByRole('group', { name: 'Tabular uncertainty editor' })).toBeInTheDocument();
-  fireEvent.paste(screen.getByLabelText('Measurement point row 1'), { clipboardData: { getData: () => '10\t.1\n20\t.2' } });
+  fireEvent.paste(screen.getByLabelText('Test point row 1'), { clipboardData: { getData: () => '10\t.1\n20\t.2' } });
   expect(screen.getByLabelText('Uncertainty row 2')).toHaveValue('.2');
   expect(within(container.querySelector('.dynamic-tolerance-cell')).queryByRole('status')).toBeNull();
   selectKind('Equation');

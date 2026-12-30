@@ -91,8 +91,8 @@ it('uses the Add menu detail for equal-current ranges with distinct frequency qu
     formatRangeDetail={formatRangeToleranceDetail} onComponentUpdate={onUpdate} />);
   fireEvent.click(screen.getByRole('button', { name: /Range for/ }));
   const options = within(screen.getByRole('listbox', { name: /Range for/ })).getAllByRole('option');
-  expect(options[0]).toHaveTextContent('10 A | Frequency: 60 Hz | ± 38 ppm IV | Normal (95%)');
-  expect(options[1]).toHaveTextContent('10 A | Frequency: 400 Hz | ± 35 ppm IV | Normal (95%)');
+  expect(options[0]).toHaveTextContent('10 A | Frequency: 60 Hz | ±38 ppm IV | Normal (95%)');
+  expect(options[1]).toHaveTextContent('10 A | Frequency: 400 Hz | ±35 ppm IV | Normal (95%)');
   fireEvent.click(options[1]);
   expect(onUpdate.mock.calls[0][1].selectedBudgetRange.qualifier.value).toBe(400);
 });
@@ -102,7 +102,7 @@ it.each([
   [['Operating mode', 'Calibration interval'], 'Operating mode: Test | Calibration interval: 90 days'],
 ])('matches the actual qualifier headers in both the budget trigger and range options: %j', (names, expected) => {
   const selectedRange = { ...range('one', 1), qualifier: { name: 'Frequency', text: 'Test', qualifier: { name: 'Legacy name', text: '90 days' } } };
-  const instrument = master([selectedRange]);
+  const instrument = master([selectedRange, range('two', 2)]);
   instrument.instrument.qualifierColumnNames = ['Old instrument heading'];
   const original = JSON.stringify(instrument);
   render(<UncertaintyBudgetTable components={[{ ...component, value_native: 1, unit_native: 'V' }]}
@@ -113,6 +113,6 @@ it.each([
   expect(trigger).not.toHaveTextContent('Frequency:');
   expect(trigger).not.toHaveTextContent('Old instrument heading');
   fireEvent.click(trigger);
-  expect(within(screen.getByRole('listbox', { name: /Range for/ })).getByRole('option')).toHaveTextContent(expected);
+  expect(within(screen.getByRole('listbox', { name: /Range for/ })).getAllByRole('option')[0]).toHaveTextContent(expected);
   expect(JSON.stringify(instrument)).toBe(original);
 });

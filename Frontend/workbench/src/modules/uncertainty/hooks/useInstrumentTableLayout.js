@@ -8,6 +8,7 @@ import { preserveTableTextSelection } from "../utils/tableTextSelection";
 import { createInstrumentSelectionOutline } from "../utils/instrumentSelectionOutline";
 import { syncInstrumentActions, updateInstrumentActionHover } from "../utils/instrumentActionLayout";
 import { measureTableColumnWidths } from "../utils/measureTableColumnWidths";
+import { followScroll, releaseScroll, verticalScroller } from "../utils/scrollFollow";
 import { createInstrumentFloatingScrollbar } from "../utils/instrumentFloatingScrollbar";
 import { measureQualifierColumnWidths } from "../utils/measureQualifierColumnWidths";
 
@@ -95,9 +96,11 @@ export default function useInstrumentTableLayout(containerRef) {
     let contentWidths = null;
     const qualifierWidths = new WeakMap();
     let actionPointer = null;
+    let headerFollow = null;
+    let scrollFrame = null;
     const actionLayer = () => viewport?.querySelector(':scope > .instrument-action-layer');
     const syncActions = () => {
-      syncInstrumentActions(container, table, actionLayer(), actionPointer);
+      syncInstrumentActions(container, table, actionLayer(), actionPointer, headerFollow);
       selectionOutline.sync();
     };
     const moveActions = event => { actionPointer = { x:event.clientX, y:event.clientY }; updateInstrumentActionHover(actionLayer(), actionPointer); };
@@ -149,14 +152,26 @@ export default function useInstrumentTableLayout(containerRef) {
       const containerScale = rect.width / container.offsetWidth || 1;
       let top = 0;
       for (const parent of scrollAncestors) top = Math.max(top, parent.getBoundingClientRect().top + parent.clientTop);
-      if (tabs) top = Math.max(top, tabs.getBoundingClientRect().bottom);
+      // The same edge once the page has scrolled the table up against it.
+      // Clipping panels between the two move with the page, so they never hold it.
+      const scroller = verticalScroller(scrollAncestors);
+      let restingTop = scroller ? scroller.getBoundingClientRect().top + scroller.clientTop : top;
+      if (tabs) {
+        const bounds = tabs.getBoundingClientRect();
+        top = Math.max(top, bounds.bottom);
+        if (getComputedStyle(tabs).position === 'sticky') restingTop += bounds.height;
+      }
       const headerHeight = table.tHead?.getBoundingClientRect().height || 0;
-      const offset = Math.min(
-        Math.max(0, top - rect.top - container.clientTop * containerScale),
-        Math.max(0, container.clientHeight * containerScale - headerHeight),
-      );
-      // Keep scroll-only styling outside the observed table subtree.
-      setProperty(container, "--instrument-header-offset", `${offset / (containerScale * zoom)}px`);
+      const containerTop = rect.top + container.clientTop * containerScale;
+      const travel = Math.max(0, container.clientHeight * containerScale - headerHeight);
+      const scrollerScale = scroller ? scroller.getBoundingClientRect().width / scroller.offsetWidth || 1 : 1;
+      const start = scroller ? scroller.scrollTop + (containerTop - restingTop) / scrollerScale : 0;
+      headerFollow = { scroller, start, end: start + travel / scrollerScale, travel };
+      if (!table.tHead || !followScroll(table.tHead, { ...headerFollow, to: travel / (containerScale * zoom) })) {
+        headerFollow = null;
+        // Keep scroll-only styling outside the observed table subtree.
+        setProperty(container, "--instrument-header-offset", `${Math.min(Math.max(0, top - containerTop), travel) / (containerScale * zoom)}px`);
+      }
       // Top-layer controls stay above the header without needing padding in
       // the scrolling container. Keep their DOM ownership in the header for
       // keyboard navigation, labels and the existing insertion workflow.
@@ -190,18 +205,6 @@ export default function useInstrumentTableLayout(containerRef) {
       // Hidden tables (and non-layout test renderers) have no geometry to
       // synchronize. ResizeObserver will schedule again when they are shown.
       if (!container.getClientRects().length) { floatingScrollbar.sync(); return; }
-      if (library && table.classList.contains('instrument-library-names-only')) {
-        // Names are a compact picker, not a hidden seven-column editor. Never
-        // reuse column minima or cached expanded widths for this view.
-        setProperty(library, '--instrument-library-width', '560px');
-        setProperty(table, '--instrument-live-table-width', '100%');
-        setProperty(table, '--instrument-natural-table-width', '100%');
-        syncHeaderOffset();
-        highlighter.syncSelection();
-        highlighter.hover(hoveredRow, hoveredCell);
-        syncActions();
-        return;
-      }
       const cols = [...table.querySelectorAll(":scope > colgroup > col")];
       const absolute = cols.every(col => col.style.width.endsWith("px"));
       // Editor requirements grow only their own columns. The panel fills the
@@ -364,11 +367,24 @@ export default function useInstrumentTableLayout(containerRef) {
     container.addEventListener("input", contentChanged);
     // Scroll only changes the sticky offset, not column widths. Update it in
     // the scroll event instead of deferring an entire table measurement a frame.
-    const onScroll = event => {
-      if (event.target !== document && event.target !== container && !scrollAncestors.includes(event.target)) return;
+    const followPage = () => {
+      scrollFrame = null;
       syncHeaderOffset();
       alignEmptyHintArrows(card || table);
       syncActions();
+    };
+    // Content above the table moves the point at which its header sticks.
+    const reflow = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (frame !== null) needsLayout = true;
+      else scrollFrame ??= requestAnimationFrame(followPage);
+    });
+    for (const parent of scrollAncestors) if (parent.firstElementChild) reflow?.observe(parent.firstElementChild);
+    const onScroll = event => {
+      if (event.target !== document && event.target !== container && !scrollAncestors.includes(event.target)) return;
+      // The scroll-driven header is only up to date by the frame callback that
+      // follows this event; without it, position the header right away.
+      if (!headerFollow) followPage();
+      else scrollFrame ??= requestAnimationFrame(followPage);
     };
     const refreshColumnControls = event => {
       if (event.target.closest?.('th.instrument-resizable-header')) syncHeaderOffset();
@@ -395,6 +411,9 @@ export default function useInstrumentTableLayout(containerRef) {
       viewport?.removeEventListener('focusout', syncActions);
       viewport?.removeEventListener('instrument-actions-change', syncActions);
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(scrollFrame);
+      reflow?.disconnect();
+      if (table.tHead) releaseScroll(table.tHead);
       card?.style.removeProperty("--instrument-panel-width");
       mutation.disconnect();
       theme.disconnect();

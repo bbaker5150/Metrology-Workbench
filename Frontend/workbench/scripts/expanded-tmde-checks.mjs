@@ -84,7 +84,7 @@ export async function checkExpandedTmde({ frame, page, saved }) {
     const dynamic = row.locator('.inline-tolerance-editor');
     await click(dynamic.getByRole('button', { name: 'Change uncertainty type' }));
     await click(dynamic.getByRole('button', { name: kind, exact: true }));
-    const firstValue = dynamic.getByRole('textbox', { name: kind === 'Table' ? 'Measurement point row 1' : 'Uncertainty equation', exact: true });
+    const firstValue = dynamic.getByRole('textbox', { name: kind === 'Table' ? 'Test point row 1' : 'Uncertainty equation', exact: true });
     assert.ok(await firstValue.isVisible(), 'type switch displays the selected uncertainty editor');
     assert.equal(await dynamic.locator('.dynamic-editor-footer').count(), 0, 'instrument editor omits the informational footer');
 
@@ -94,12 +94,12 @@ export async function checkExpandedTmde({ frame, page, saved }) {
     assert.ok(plusBounds.y - editorBounds.y < 12, 'add stays at the editor top');
 
     if (kind === 'Table') {
-      await dynamic.getByRole('textbox', { name: 'Measurement point row 1', exact: true }).fill('5');
+      await dynamic.getByRole('textbox', { name: 'Test point row 1', exact: true }).fill('5');
       await dynamic.getByRole('textbox', { name: 'Uncertainty row 1', exact: true }).fill('0.2');
     } else {
       await dynamic.getByRole('textbox', { name: 'Uncertainty equation', exact: true }).fill('x / 25');
-      assert.equal(await dynamic.getByRole('button', { name: 'Use measurement point for x', exact: true }).getAttribute('aria-pressed'), 'false', 'new equation waits for the chosen measurement-point variable');
-      await click(dynamic.getByRole('button', { name: 'Use measurement point for x', exact: true }));
+      assert.equal(await dynamic.getByRole('button', { name: 'Use test point for x', exact: true }).getAttribute('aria-pressed'), 'false', 'new equation waits for the chosen measurement-point variable');
+      await click(dynamic.getByRole('button', { name: 'Use test point for x', exact: true }));
     }
     assert.equal(await dynamic.getByRole('button', { name: /distribution|interpretation/i }).count(), 0, 'distribution is edited in its table column only');
     assert.equal(await dynamic.locator('.dynamic-budget-editor').count(), 1, 'instrument uses the shared budget editor');
@@ -161,7 +161,7 @@ export async function checkExpandedTmde({ frame, page, saved }) {
   await waitForSave(data => data.testPoints[0].components.filter(c => c.tmdeBudgetSourceId === 'tmde' && !previousIds.has(c.id)).length === 1);
   const sourceChoice = menu.locator('.budget-tmde-picker-source').filter({ hasText: 'Thermal Expansion' });
   assert.equal(await sourceChoice.count(), 1, 'instrument source is listed once');
-  assert.ok((await sourceChoice.textContent()).includes('Thermal Expansion (Manual) | ± 0.3 V | Rectangular'));
+  assert.ok((await sourceChoice.textContent()).includes('Thermal Expansion (Manual) | ±0.3 V | Rectangular'));
   assert.equal(await sourceChoice.locator('.budget-tmde-picker-range-mark').count(), 1);
   await page.screenshot({ path: 'tmp/expanded-tasking/grouped-budget-picker.png' });
   await click(sourceChoice);
@@ -176,9 +176,9 @@ export async function checkExpandedTmde({ frame, page, saved }) {
   const detailSource = frame.locator('tr[data-uncertainty-source-id]').first();
   assert.ok((await detailSource.locator('.cell-tolerance').textContent()).includes('0.3'), 'point view displays the actual manual spec');
   const point = frame.locator('[data-point-id="point"]');
-  await point.getByRole('button', {name:'Edit measurement point value',exact:true}).click();
-  const unit = point.getByRole('button', { name: 'Measurement point unit base unit', exact: true });
-  const prefix = point.getByRole('button', { name: 'Measurement point unit prefix', exact: true });
+  await point.getByRole('button', {name:'Edit test point value',exact:true}).click();
+  const unit = point.getByRole('button', { name: 'Test point unit base unit', exact: true });
+  const prefix = point.getByRole('button', { name: 'Test point unit prefix', exact: true });
   await unit.click(); await frame.getByRole('option', {name:/^Pa\s/}).click();
   await prefix.click(); await frame.getByRole('option', {name:/^Kilo\s/}).click();
   await waitForSave(data => data.testPoints[0].testPointInfo.parameter.unit === 'kPa');

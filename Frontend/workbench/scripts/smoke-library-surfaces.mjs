@@ -73,6 +73,15 @@ try {
     context.fillRect(0, 0, 1, 1);
     return [...context.getImageData(0, 0, 1, 1).data];
   });
+  // The table fits its columns to their content, so hold a narrow notes column
+  // with a rule while the range column absorbs the difference.
+  const setNotesWidth = width => library.evaluate((node, width) => {
+    const id = 'smoke-notes-width', cols = [...node.querySelectorAll('colgroup col')];
+    const [range, notes] = [1, 5].map(index => cols[index].getBoundingClientRect().width);
+    const style = document.getElementById(id) || document.head.appendChild(Object.assign(document.createElement('style'), { id }));
+    const rule = (index, value) => `.instrument-library-window colgroup col:nth-child(${index}) { --instrument-live-column-width: ${value}px !important; }`;
+    style.textContent = width ? rule(2, range + notes - width) + rule(6, width) : '';
+  }, width);
   const checkNotesControls = async dark => {
     const notesCell = first.locator('.cell-library-notes');
     const add = first.getByRole('button', { name: 'Add note', exact: true });
@@ -87,7 +96,7 @@ try {
       return Number(getComputedStyle(button).opacity) === value;
     }, value);
     for (const width of [190,130]) {
-      await library.locator('colgroup col').nth(1).evaluate((node,width)=>node.style.setProperty('--instrument-live-column-width',`${width}px`),width);
+      await setNotesWidth(width);
       assert.ok(Math.abs((await notesCell.boundingBox()).width-width)<1,'Notes column uses the requested narrow width');
       await page.mouse.click(5,5);
       await waitOpacity(0);
@@ -109,7 +118,7 @@ try {
       await page.screenshot({path:path.join(output,`notes-controls-expanded-${dark?'dark':'light'}-${width}.png`)});
       await summary.click();
     }
-    await library.locator('colgroup col').nth(1).evaluate(node=>node.style.setProperty('--instrument-live-column-width','190px'));
+    await setNotesWidth(0);
   };
   for (const dark of [false, true]) {
     await app.evaluate(dark => { document.body.classList.toggle('dark-mode', dark); document.body.classList.toggle('light-mode', !dark); }, dark);
@@ -120,7 +129,7 @@ try {
     await first.locator('.cell-description').hover();
     assert.notDeepEqual(await color(first.locator('.cell-description')), resting, 'Hovered instrument receives the blue cue');
     assert.deepEqual(await color(other.locator('.cell-description')), resting, 'Hovering a column does not tint another instrument');
-    await first.locator('.instrument-library-name').click();
+    await first.locator('.cell-description').click({ position: { x: 3, y: 3 } });
     await page.mouse.move(5, 5);
     assert.notDeepEqual(await color(first.locator('.cell-description')), resting, 'Selected instrument retains the blue cue');
     assert.deepEqual(await color(other.locator('.cell-description')), resting);
@@ -138,7 +147,7 @@ try {
   await app.evaluate(() => { document.body.classList.add('light-mode'); document.body.classList.remove('dark-mode'); });
   for (const [documentZoom, libraryZoom] of [[1, 1], [1, .9], [.9, 1], [1.25, 1]]) {
     await app.evaluate(([documentZoom, libraryZoom]) => { document.documentElement.style.zoom = String(documentZoom); window.setLibraryZoom(libraryZoom); }, [documentZoom, libraryZoom]);
-    await first.locator('.instrument-library-name').click();
+    await first.locator('.cell-description').click({ position: { x: 3, y: 3 } });
     await page.mouse.move(5, 5);
     await page.waitForTimeout(150);
     const edge = await library.evaluate(node => {
@@ -148,7 +157,7 @@ try {
     });
     assert.ok(edge.outlineTop - edge.headerBottom >= .7, `First row's full selection stroke clears its header at ${documentZoom}/${libraryZoom}: ${JSON.stringify(edge)}`);
     const before = await library.boundingBox();
-    await first.locator('.instrument-library-name').click({ button: 'right' });
+    await first.locator('.cell-description').click({ button: 'right', position: { x: 3, y: 3 } });
     const menu = app.getByRole('menu', { name: 'Actions' });
     await menu.waitFor();
     await page.waitForTimeout(120);
@@ -170,15 +179,13 @@ try {
   await app.evaluate(() => { document.documentElement.style.zoom = '1'; window.setLibraryZoom(1); });
   await first.locator('.cell-description').hover();
   await page.waitForTimeout(150);
-  await first.locator('.instrument-library-specifications').click();
+  await first.locator('.cell-description').click({ position: { x: 3, y: 3 } });
   await first.locator('.cell-description').click({ button: 'right' });
   await app.getByRole('menu', { name: 'Actions' }).waitFor();
   await page.keyboard.press('Escape');
   await app.getByRole('menu', { name: 'Actions' }).waitFor({ state: 'detached' });
-  assert.ok(await first.locator('.cell-tolerance').count(), 'Escape dismisses the menu before collapsing instrument specifications');
+  assert.ok(await first.locator('.cell-tolerance').count(), 'Escape dismisses the menu before anything else in the library');
   assert.ok(await first.locator('[data-cell-selected]').count(), 'Escape dismisses the menu without clearing its instrument selection');
-  await first.locator('.instrument-library-specifications').focus();
-  await page.keyboard.press('Enter');
   const blank = library.locator('tr[data-instrument-id="charlie"]').first();
   assert.equal((await blank.locator('.cell-library-notes').innerText()).trim(),'','Empty notes show no placeholder dash');
   const requests = () => app.evaluate(()=>window.noteRequests.length);

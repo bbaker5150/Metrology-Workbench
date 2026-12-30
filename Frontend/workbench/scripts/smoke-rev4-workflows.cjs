@@ -128,11 +128,11 @@ app.whenReady().then(async () => {
     await rangeWarning.waitFor();
     assert.match(
       await rangeWarning.getAttribute("title"),
-      /Measurement Point 5 V does not fall within error source range: 10 to 20 V/,
+      /Test Point 5 V does not fall within error source range: 10 to 20 V/,
     );
     assert.match(
       await page.locator(".budget-range-warning").getAttribute("title"),
-      /Measurement Point 5 V/,
+      /Test Point 5 V/,
     );
     await page.mouse.click(1480, 190); // Dismiss the multi-add picker.
     await capture("direct-range-warning");
@@ -140,7 +140,7 @@ app.whenReady().then(async () => {
       .getByRole("button", { name: "Filter visible columns", exact: true })
       .click();
     const filterBox = await page
-      .getByRole("dialog", { name: "Visible measurement point columns" })
+      .getByRole("dialog", { name: "Visible test point columns" })
       .boundingBox();
     assert.ok(
       filterBox.x >= 0 &&
@@ -351,7 +351,7 @@ app.whenReady().then(async () => {
       await derivedRow
         .locator(".point-diagnostic-warning")
         .getAttribute("title"),
-      /Equation result 10 W does not equal Measurement Point 12 W/,
+      /Equation result 10 W does not equal Test Point 12 W/,
     );
     await capture("derived-mismatch");
     await page

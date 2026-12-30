@@ -87,7 +87,7 @@ app.whenReady().then(async () => {
     await page.getByRole('button',{name:'Filter visible columns',exact:true}).click();
     await page.getByRole('checkbox',{name:'Warning icons',exact:true}).uncheck();
     assert.equal(await page.locator('.point-diagnostic-warning').count(),0);
-    assert.equal(await rows.count(),3,'Hiding warnings keeps the measurement points');
+    assert.equal(await rows.count(),3,'Hiding warnings keeps the test points');
     await page.getByRole('checkbox',{name:'Warning icons',exact:true}).check();
     assert.ok(await page.locator('.point-diagnostic-warning').count());
     await page.screenshot({path:path.join(output,'warning-icon-filter.png')});

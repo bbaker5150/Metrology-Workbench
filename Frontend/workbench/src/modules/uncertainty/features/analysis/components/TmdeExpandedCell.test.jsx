@@ -119,23 +119,23 @@ it("links an additional uncertainty only after a choice and restores its fixed v
   fireEvent.click(within(container.querySelector(".cell-tolerance")).getByRole("button", { name: "Set tolerance" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Uncertainty equation" }), { target: { value: "x + a" } });
   expect(saved.dynamicDefinition.pointVariable).toBe("");
-  expect(screen.getAllByRole("button", { name: /Use measurement point for/ })).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: /Use test point for/ })).toHaveLength(2);
   for (const [symbol, name, value] of [["x", "Fixed baseline", "0"], ["a", "Correction", "2.5"]]) {
     fireEvent.change(screen.getByRole("textbox", { name: `${symbol} name` }), { target: { value: name } });
     fireEvent.change(screen.getByRole("textbox", { name: `${symbol} nominal` }), { target: { value } });
   }
   const fixedVariables = structuredClone(saved.dynamicDefinition.variables);
-  fireEvent.click(screen.getByRole("button", { name: "Use measurement point for x" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use test point for x" }));
   expect(saved.dynamicDefinition.pointVariable).toBe("x");
-  expect(screen.getAllByRole("button", { name: /Use measurement point for/ })).toHaveLength(1);
-  const link = screen.getByRole("button", { name: "Use measurement point for x" });
+  expect(screen.getAllByRole("button", { name: /Use test point for/ })).toHaveLength(1);
+  const link = screen.getByRole("button", { name: "Use test point for x" });
   expect(link).toHaveAttribute("aria-pressed", "true");
   expect(within(link.closest("tr")).getByText("5", { exact: true })).toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "x nominal" })).toBeNull();
   expect(saved.dynamicDefinition.variables).toEqual(fixedVariables);
   fireEvent.click(link);
   expect(saved.dynamicDefinition.pointVariable).toBe("");
-  expect(screen.getAllByRole("button", { name: /Use measurement point for/ })).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: /Use test point for/ })).toHaveLength(2);
   expect(screen.getByRole("textbox", { name: "x nominal" })).toHaveValue("0");
   expect(screen.getByRole("textbox", { name: "a nominal" })).toHaveValue("2.5");
   expect(screen.getByRole("textbox", { name: "x name" })).toHaveValue("Fixed baseline");
@@ -154,10 +154,10 @@ it("lets a reviewer inspect an additional equation's saved link without changing
   render(<table><tbody><InstrumentUncertaintyRow source={source} readOnly activeRange={{ unit: "V" }}
     referencePoint={{ value: 5, unit: "V" }} onChange={save} /></tbody></table>);
   fireEvent.click(screen.getByTitle("Inspect tolerance"));
-  const link = screen.getByRole("button", { name: "Use measurement point for x" });
+  const link = screen.getByRole("button", { name: "Use test point for x" });
   expect(link).toBeDisabled();
   expect(link).toHaveAttribute("aria-pressed", "true");
-  expect(screen.queryByRole("button", { name: "Use measurement point for a" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Use test point for a" })).toBeNull();
   expect(within(link.closest("tr")).getByText("5", { exact: true })).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "x name" })).toHaveAttribute("readonly");
   expect(screen.getByRole("textbox", { name: "a nominal" })).toHaveAttribute("readonly");
@@ -188,9 +188,9 @@ it("shows a manual secondary's own tolerance in the overview and at a point, mer
   const toleranceCell = () => container.querySelector(".cell-tolerance");
   expect(rangeCell().colSpan).toBe(3);
   expect(rangeCell().nextElementSibling).toBe(toleranceCell());
-  expect(toleranceCell()).toHaveTextContent("± 2 lb");
+  expect(toleranceCell()).toHaveTextContent("±2 lb");
   rerender(view({ value: 5, unit: "lb" }, "qualifier2"));
-  expect(toleranceCell()).toHaveTextContent("± 2 lb");
+  expect(toleranceCell()).toHaveTextContent("±2 lb");
   expect(rangeCell().colSpan).toBe(3);
   expect(rangeCell().nextElementSibling).toHaveTextContent("Custom");
   rerender(view(undefined, "qualifier"));
@@ -208,14 +208,14 @@ it("shows and saves the range unit on the first floor edit and on pre-existing t
       onCommit={(type, value) => setTolerance(current => applyToleranceCaseChange(current, type, value))} />;
   }
   const { container } = render(<Harness />);
-  fireEvent.click(screen.getByRole("button", { name: "± 3 lbf·ft" }));
+  fireEvent.click(screen.getByRole("button", { name: "±3 lbf·ft" }));
   const floor = container.querySelector('input[value="3"]');
   fireEvent.change(floor, { target: { value: "4" } });
   fireEvent.blur(floor);
   expect(saved.floor).toMatchObject({ high: "4", unit: "lb-ft" });
 });
 
-it("shows Table in overview and the evaluated specification at a measurement point", async () => {
+it("shows Table in overview and the evaluated specification at a test point", async () => {
   const source = { id: "head", name: "Head Height", kind: "table", dynamicDefinition: {
     id: "table", kind: "table", mode: "standard", measurementUnit: "V", outputUnit: "V",
     columns: [{ id: "u" }], rows: [{ point: 5, values: { u: { value: .4 } } }],
@@ -264,14 +264,14 @@ it.each(["table", "equation"])("uses budget editor controls and only the adjacen
   expect(within(container.querySelector(".dynamic-symmetry-slot")).getByRole("group", { name: "Error limit symmetry" })).toBeInTheDocument();
   expect(within(editor).queryByRole("button", { name: /distribution|interpretation/i })).toBeNull();
   if (kind === "table") {
-    fireEvent.change(within(editor).getByRole("textbox", { name: "Measurement point row 1" }), { target: { value: "5" } });
+    fireEvent.change(within(editor).getByRole("textbox", { name: "Test point row 1" }), { target: { value: "5" } });
     fireEvent.change(within(editor).getByRole("textbox", { name: "Uncertainty row 1" }), { target: { value: "0.2" } });
     expect(editor.querySelector(".dynamic-input-table")).toBeInTheDocument();
   } else {
     const equation = within(container.querySelector('.instrument-tolerance-toolbar')).getByRole("textbox", { name: "Uncertainty equation" });
     fireEvent.change(equation, { target: { value: "x / 25" } });
     expect(editor.querySelector(".dynamic-variable-table")).toBeInTheDocument();
-    fireEvent.click(within(editor).getByRole("button", { name: "Use measurement point for x" }));
+    fireEvent.click(within(editor).getByRole("button", { name: "Use test point for x" }));
   }
   expect(editor).not.toHaveTextContent("This uncertainty column was removed");
   fireEvent.click(within(container.querySelector(".cell-distribution")).getByTitle("Set distribution"));
@@ -295,7 +295,7 @@ it.each(["table", "equation"])("tabs into the first value field of a new %s sour
   const name = screen.getByRole("textbox", {name: "Uncertainty name"});
   fireEvent.change(name, {target:{value:"New uncertainty"}});
   fireEvent.keyDown(name, {key:"Tab"});
-  const label = kind === "table" ? "Measurement point row 1" : "Uncertainty equation";
+  const label = kind === "table" ? "Test point row 1" : "Uncertainty equation";
   expect(screen.getByRole("textbox", {name:label})).toHaveFocus();
   expect(saved.name).toBe("New uncertainty");
   expect(container.querySelector(".dynamic-editor-footer")).toBeNull();
@@ -326,13 +326,13 @@ it.each(["table", "equation"])("commits a new %s name and focuses the editor on 
   fireEvent.change(name, {target:{value:"Long uncertainty name"}});
   const summary = within(container.querySelector(".cell-tolerance")).getByRole("button", {name:"Set tolerance"});
   expect(fireEvent.mouseDown(summary, {button:0})).toBe(false);
-  const editor = screen.getByRole("textbox", {name:kind === "table" ? "Measurement point row 1" : "Uncertainty equation"});
+  const editor = screen.getByRole("textbox", {name:kind === "table" ? "Test point row 1" : "Uncertainty equation"});
   expect(editor).toHaveFocus();
   expect(container.querySelector(".instrument-source-row-name")).toHaveTextContent("Long uncertainty name");
   fireEvent.mouseUp(summary);
   fireEvent.click(summary);
   expect(editor).toHaveFocus();
-  expect(screen.getByRole("textbox", {name:kind === "table" ? "Measurement point row 1" : "Uncertainty equation"})).toBe(editor);
+  expect(screen.getByRole("textbox", {name:kind === "table" ? "Test point row 1" : "Uncertainty equation"})).toBe(editor);
   expect(container.querySelector(".instrument-source-row-name")).toHaveTextContent("Long uncertainty name");
 });
 

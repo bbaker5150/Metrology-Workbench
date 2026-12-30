@@ -13,11 +13,11 @@ export async function checkSeptember29({ frame, page, saved, until, check }) {
   if(await expand.count()) await expand.first().click();
   const point=frame.locator('[data-point-id="point"]');
   await point.locator('[data-sidebar-column="pfa"]').click();
-  const summary=point.getByRole('button',{name:'Edit measurement point value',exact:true});
+  const summary=point.getByRole('button',{name:'Edit test point value',exact:true});
   check('value is one collapsed field with its unit',await summary.innerText().then(s=>s.includes('5')&&s.includes('V')) && await point.locator('.point-unit-control').count()===0);
   await summary.click();
-  const unit=point.getByRole('button',{name:'Measurement point unit base unit',exact:true});
-  const prefix=point.getByRole('button',{name:'Measurement point unit prefix',exact:true});
+  const unit=point.getByRole('button',{name:'Test point unit base unit',exact:true});
+  const prefix=point.getByRole('button',{name:'Test point unit prefix',exact:true});
   check('one click exposes value, searchable unit and prefix',await point.getByPlaceholder('Value').isVisible()&&await unit.isVisible()&&await prefix.isVisible());
   const choose=async(name)=>{await unit.click();await frame.locator('.inline-unit-search').fill(name);await frame.getByRole('option',{name:new RegExp(`^${name}\\s`)}).first().click();};
   await choose('Units');

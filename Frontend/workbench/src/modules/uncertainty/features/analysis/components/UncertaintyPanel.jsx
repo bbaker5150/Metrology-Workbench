@@ -1,3 +1,4 @@
+import { groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import StackedToleranceSummary from "./StackedToleranceSummary";
 import { choosePointRange, isManualPointTolerance, samePointRange } from "../../../utils/pointUutRange";
@@ -79,6 +80,7 @@ import {
   faClock,
   faLinkSlash,
   faChevronDown,
+  faChevronUp,
   faChevronRight,
   faCopy,
   faPaste,
@@ -89,6 +91,7 @@ import {
   faArrowDown,
 } from "@fortawesome/free-solid-svg-icons";
 import ContextMenu from "../../../components/common/ContextMenu";
+import useProgressiveRows from "../../../hooks/useProgressiveRows";
 import useInstrumentTableLayout from "../../../hooks/useInstrumentTableLayout";
 import usePointerResize from "../../../hooks/usePointerResize";
 
@@ -1226,6 +1229,14 @@ const blankToleranceFrom = (sourceTol = {}) => {
   return out;
 };
 
+// Every additional range starts in the units of its function's first range.
+const firstRangeUnit = (item, activeRangeId) => {
+  const fn = (item?.instrument?.functions || []).find(({ ranges = [] }) =>
+    ranges.some(range => rangeMatches(range, activeRangeId)));
+  return (Array.isArray(item?.ranges) && item.ranges.length ? null : fn?.ranges?.[0]?.unit) ??
+    getInstrumentRangeRows(item)[0]?.unit ?? "";
+};
+
 // Add a blank range alongside the active range (same function), or remove one.
 // Returns { item, newRangeId? }. At least one range is always kept.
 export const addRangeToItem = (item, activeRangeId) => {
@@ -1243,7 +1254,8 @@ export const addRangeToItem = (item, activeRangeId) => {
       seededTolerances[key] = { ...term, unit: "" };
     }
   }
-  const newRange = { id: uuidv4(), min: "", max: "", unit: "", unitless: true, resolution: "", tolerances: seededTolerances };
+  const unit = firstRangeUnit(item, activeRangeId);
+  const newRange = { id: uuidv4(), min: "", max: "", unit, ...(unit ? {} : { unitless: true }), resolution: "", tolerances: seededTolerances };
   if (Array.isArray(item.ranges) && item.ranges.length > 0) {
     return { item: { ...item, ranges: insertAfterId(item.ranges, newRange, activeRangeId, rangeIdOf) }, newRangeId: newRange.id };
   }
@@ -1348,10 +1360,19 @@ export const pasteRangeIntoItem = (item, activeRangeId, clipRange, identities) =
 // Clipboard rows are leaves, but a range is the whole qualifier tree. Preserve
 // its shared identities across one paste, and allocate new ones on each paste.
 export const collectRangeClipboard = (sources, depth = 0) => {
-  const rows = [], seen = new Set(), selection = {};
+  const rows = [], uncertainties = [], seen = new Set(), selection = {};
   for (const { kind, source, id } of sources) {
     const ranges = getInstrumentRangeRows(source);
     const selected = ranges.find(range => sameId(rangeIdOf(range), id));
+    if (isUncertaintyRowId(id)) {
+      const uncertainty = instrumentUncertaintySources(source).find(entry => uncertaintyRowId(entry.id) === id);
+      const key = `${kind}:${source.id}`;
+      if (depth || !uncertainty || seen.has(`${key}:${id}`)) continue;
+      seen.add(`${key}:${id}`);
+      (selection[key] ||= []).push(String(id));
+      uncertainties.push(JSON.parse(JSON.stringify(uncertainty)));
+      continue;
+    }
     const covered = depth === 0 && selected?.qualifier
       ? ranges.filter(range => qualifierGroupKey(range) === qualifierGroupKey(selected)) : [selected];
     for (const resolved of covered.filter(Boolean)) {
@@ -1369,10 +1390,63 @@ export const collectRangeClipboard = (sources, depth = 0) => {
       rows.push({ range, customFields: { ...(source.rangeCustomFields?.[rangeId] || source.customFields || {}) } });
     }
   }
-  return { ranges: rows, range: rows[0]?.range, depth, selection };
+  return { ranges: rows, range: rows[0]?.range, depth, selection, uncertainties };
 };
 
-export const pasteRangeClipboard = (item, activeRangeId, clip, targetDepth = 1) => {
+// Pasted uncertainties are independent copies: fresh ids keep later edits and
+// budget links from reaching back to the instrument they were copied from.
+export const pasteUncertaintySources = (item, uncertainties, afterRowId = null) => {
+  const sources = [...instrumentUncertaintySources(item)];
+  const copies = uncertainties.map(source => {
+    const copy = JSON.parse(JSON.stringify(source));
+    copy.id = uuidv4();
+    if (copy.dynamicDefinition?.id) copy.dynamicDefinition.id = uuidv4();
+    return copy;
+  });
+  const after = sources.findIndex(source => uncertaintyRowId(source.id) === afterRowId);
+  sources.splice(after < 0 ? sources.length : after + 1, 0, ...copies);
+  return withInstrumentUncertaintySources(item, sources);
+};
+
+// Everything a delete from the row menu covers: every selected row, with a
+// range that carries qualifiers always taken as a whole.
+export const selectedRowsForDelete = (session, selection) => {
+  const entries = [["uut", session.uuts], ["tmde", session.tmdes]].flatMap(([kind, items]) => (items || []).flatMap(source =>
+    (selection[`${kind}:${source.id}`] || []).map(id => ({ kind, source, id }))));
+  const clip = collectRangeClipboard(entries);
+  const ranges = new Set(clip.ranges.map(entry => entry.range.qualifierGroupId || entry.range.id)).size;
+  const count = ranges + clip.uncertainties.length;
+  return { count, selection: clip.selection,
+    label: count < 2 ? null : clip.uncertainties.length ? `Delete ${count} Selected Rows` : `Delete ${count} Selected Ranges` };
+};
+
+const clipboardCountLabel = (clip, depth) => {
+  const ranges = depth ? new Set(clip.ranges.map(entry => JSON.stringify(qualifierAt(entry.range, depth)))).size
+    : new Set(clip.ranges.map(entry => entry.range.qualifierGroupId || entry.range.id)).size;
+  const uncertainties = clip.uncertainties?.length || 0;
+  return [
+    ranges ? `${ranges} ${depth ? "Qualifier" : "Range"}${ranges === 1 ? "" : "s"}` : "",
+    uncertainties ? `${uncertainties} ${uncertainties === 1 ? "Uncertainty" : "Uncertainties"}` : "",
+  ].filter(Boolean).join(" and ");
+};
+
+const clipboardPasteLabel = clip => clip?.depth ? "Paste Qualifiers"
+  : clip?.uncertainties?.length && !clip.ranges.length
+    ? `Paste ${clip.uncertainties.length === 1 ? "Uncertainty" : "Uncertainties"}`
+    : new Set(clip?.ranges?.map(entry => entry.range.qualifierGroupId || entry.range.id)).size > 1 ? "Paste Ranges" : "Paste Range";
+
+const onlyUncertaintyRowsSelected = (selectedRangeIds = {}) => {
+  const ids = Object.values(selectedRangeIds).flat();
+  return ids.length > 0 && ids.every(isUncertaintyRowId);
+};
+
+// The row that a shortcut acts on: the active range when it is selected,
+// otherwise whichever selected row (such as an additional uncertainty) is.
+const clipboardTargetRow = (selectedIds, activeRange) =>
+  selectedIds?.length && !selectedIds.some(id => sameId(id, rangeIdOf(activeRange)))
+    ? { id: selectedIds[0] } : activeRange;
+
+export const pasteRangeClipboard = (item, activeRangeId, clip, targetDepth = 1, afterUncertaintyId = null) => {
   const identities = new Map();
   let updated = item, newRangeId = activeRangeId;
   const target = findItemRange(item, activeRangeId);
@@ -1394,6 +1468,7 @@ export const pasteRangeClipboard = (item, activeRangeId, clip, targetDepth = 1) 
       for (const row of group) updated = applyItemRangePatch(updated, rangeIdOf(row), { qualifierGroupId: destinationGroup });
     }
   }
+  if (clip.uncertainties?.length) updated = pasteUncertaintySources(updated, clip.uncertainties, afterUncertaintyId);
   for (const entry of clip.ranges || [{ range: clip.range }]) {
     let range = entry.range;
     if (clip.depth && target) {
@@ -1655,6 +1730,13 @@ export const rangeIsBlank = (range = {}) => {
 
 // Render a number without scientific notation (e.g. "1e-7" -> "0.0000001") for
 // display in editable cells. Non-numeric values pass through unchanged.
+const formatNominal = (value) => {
+  if (!Number.isFinite(value)) return "";
+  return Math.abs(value) >= 1e6 && Math.abs(value) < 1e15
+    ? String(Number(value.toPrecision(10)))
+    : value.toPrecision(6);
+};
+
 const toPlainNumber = (v) => {
   if (v === "" || v == null) return "";
   const n = Number(v);
@@ -1826,7 +1908,7 @@ export const MeasurementInputNominalCell = ({
 }) => {
   const { editing, setEditing, rootRef } = useMeasurementInputEditor();
   const hasValue = value !== "" && value !== null && value !== undefined;
-  const valueLabel = hasValue ? toPlainNumber(value) : "";
+  const valueLabel = hasValue ? groupDigits(toPlainNumber(value)) : "";
   const unitLabel = getUnitDisplayLabel(unit || "");
   // An inferred unit alone is not a nominal. Keep the untouched state aligned
   // with the UUT/TMDE tables instead of presenting a bare unit as though the
@@ -2267,10 +2349,16 @@ export const EditableDescriptionCell = ({
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const anchorRef = useRef(null);
-  useInlineEditorHandoff({ expanded: editing, rootRef: anchorRef, onDismiss: () => {
+  // Enter commits a field but moves focus onto the editor itself, so a later
+  // click away or Escape has no input blur to react to. Share the dismissal
+  // the other instrument columns use instead of relying on that blur.
+  const closeDescriptionEditor = useCallback(() => {
+    const focused = document.activeElement;
+    if (anchorRef.current?.contains(focused)) focused.blur?.();
     setEditing(false);
     setOpen(false);
-  } });
+  }, []);
+  useInlineColumnDismiss({ expanded: editing, rootRef: anchorRef, onDismiss: closeDescriptionEditor });
   useLayoutEffect(() => {
     if (editing) anchorRef.current?.querySelector("input")?.focus();
   }, [editing]);
@@ -3018,7 +3106,7 @@ const ResizableInstrumentHeader = ({
     data-instrument-column={columnKey}
     onDoubleClick={event => { if (!event.target.closest(".instrument-column-insert-button")) columns.fitColumn(columnKey, event.currentTarget.closest("table")); }}
   >
-    <span className="instrument-resizable-header-content">{children}</span>
+    <span className="instrument-resizable-header-content" title={label}>{children}</span>
     {onInsertAfter && (
       <SymbolButton add
         type="button"
@@ -3525,7 +3613,8 @@ const formatResolutionSummaryText = (value, unit, fallbackUnit) => {
     return "";
   }
   const unitLabel = getUnitDisplayLabel(unit || fallbackUnit || "");
-  return unitLabel ? `${toPlainNumber(value)} ${unitLabel}` : toPlainNumber(value);
+  const text = groupDigits(toPlainNumber(value));
+  return unitLabel ? `${text} ${unitLabel}` : text;
 };
 
 // Inline-editable Resolution cell, mirroring the Range / Tolerance columns:
@@ -3627,6 +3716,7 @@ export const ResolutionCellInput = ({
     <span
       ref={containerRef}
       className="inline-resolution-editor instrument-resolution-editor"
+      title=""
       onMouseDown={(e) => e.stopPropagation()}
       onBlur={handleBlur}
       onKeyDownCapture={(event) => {
@@ -3640,6 +3730,7 @@ export const ResolutionCellInput = ({
         type="text"
         inputMode="decimal"
         value={v}
+        title="Resolution: smallest increment the instrument displays"
         placeholder="—"
         onChange={(e) => setV(e.target.value)}
         onBlur={(e) => {
@@ -3766,6 +3857,7 @@ export const InlineDistributionCell = ({ divisor, editable = true, onChange }) =
     <span
       ref={containerRef}
       className="inline-distribution-editor"
+      title=""
       style={fieldGeometry}
       onMouseDown={(e) => e.stopPropagation()}
       onBlur={handleBlur}
@@ -4197,6 +4289,13 @@ const toleranceInputStyleFor = (value, { minCh = 5 } = {}) => {
 };
 
 
+const TOLERANCE_TERM_HELP = {
+  reading: "percent of the indicated value (IV)",
+  range: "percent of full scale (FS)",
+  floor: "fixed amount added to the other terms",
+  db: "decibels",
+};
+
 const ToleranceTermEditor = ({
   tolerance = {},
   activeRange = {},
@@ -4410,6 +4509,9 @@ const ToleranceTermEditor = ({
     commitSingleValue(mag, nextNeg);
   };
   const typeLabel = componentUnitLabel(typeKey, component, activeRange);
+  // Field-level help: without it the browser shows the whole cell's summary on
+  // every control in the expanded editor.
+  const limitName = name => `${name}: ${TOLERANCE_TERM_HELP[typeKey] || "tolerance value"}`;
   const typeOption = TOLERANCE_TYPE_OPTIONS.find((opt) => opt.key === typeKey);
   const shapeMenu =
     shapeMenuRect
@@ -4463,6 +4565,7 @@ const ToleranceTermEditor = ({
             <GrowingNumericInput
               type="text"
               inputMode="decimal"
+              title={limitName("Tolerance")}
               value={highValue}
               placeholder="0"
               onChange={(e) => setHighValue(e.target.value)}
@@ -4489,6 +4592,7 @@ const ToleranceTermEditor = ({
             <GrowingNumericInput
               type="text"
               inputMode="decimal"
+              title={limitName(singleNeg ? "Lower limit" : "Upper limit")}
               value={singleValue}
               placeholder="0"
               onChange={(e) => setSingleValue(e.target.value)}
@@ -4519,6 +4623,7 @@ const ToleranceTermEditor = ({
             <GrowingNumericInput
               type="text"
               inputMode="decimal"
+              title={limitName("Lower limit")}
               value={lowValue}
               placeholder="0"
               onChange={(e) => setLowValue(e.target.value)}
@@ -4531,6 +4636,7 @@ const ToleranceTermEditor = ({
             <GrowingNumericInput
               type="text"
               inputMode="decimal"
+              title={limitName("Upper limit")}
               value={highValue}
               placeholder="0"
               onChange={(e) => setHighValue(e.target.value)}
@@ -4772,6 +4878,7 @@ const SingleSidedToleranceEditor = ({
           inputMode="decimal"
           value={isSelected ? limit : ""}
           aria-label={`${label} ${limitLabel}`}
+          title={`${limitLabel}, ${label.toLowerCase()}`}
           disabled={!isSelected}
           onChange={(event) => setLimit(event.target.value)}
           onBlur={(event) => {
@@ -4809,7 +4916,7 @@ const SingleSidedToleranceEditor = ({
 // The close is deferred so a blurred input commits before the editor unmounts.
 // Independent sources share the instrument description, but never participate
 // in range calculations. Selection and deletion share the range-row controls.
-export const InstrumentUncertaintyRow = ({ source, activeRange, referencePoint, style, onChange, onRemove, onAddSecondary, readOnly = false, sourceIndex = 0, sourceCount = 1, rowProps = {}, selected = false, showRowActions = false, qualifierEnabled = false, renderCustomAfter = () => null }) => {
+export const InstrumentUncertaintyRow = ({ source, activeRange, referencePoint, style, onChange, onRemove, onAddSecondary, readOnly = false, sourceIndex = 0, sourceCount = 1, rowProps = {}, selected = false, showRowActions = false, qualifierEnabled = false, includeDistribution = true, renderCustomAfter = () => null }) => {
   const sourceRowRef = useRef(null);
   useLayoutEffect(() => {
     if (sourceIndex !== 0) return undefined;
@@ -4845,6 +4952,13 @@ export const InstrumentUncertaintyRow = ({ source, activeRange, referencePoint, 
     renderCustomAfter(index ? `qualifier${index + 1}` : "qualifier"));
   const splitQualifierCells = [rangeCustomCells, ...qualifierCustomCells.slice(0, -1)]
     .some(cells => React.Children.count(cells) > 0);
+  const distributionControl = <InlineDistributionCell editable={!readOnly}
+      divisor={getBandDistDivisor(tolerance)}
+      onChange={distribution => onChange(kind === "parametric" ? { ...source, tolerance: {
+        ...applyBandDistribution(source.tolerance || {}, distribution), bandDistribution: distribution,
+        ...(source.tolerance?.db ? { db: { ...source.tolerance.db, distribution } } : {}),
+      } } : { ...source, dynamicDefinition: { ...source.dynamicDefinition,
+        mode: source.dynamicDefinition?.mode === "standard" ? "tolerance" : source.dynamicDefinition?.mode, distribution } })} />;
   const commitName = () => { if (name !== source.name) onChange({ ...source, name }); };
   return <tr {...rowProps} ref={sourceRowRef} className={`instrument-function-row inline-range-row instrument-uncertainty-row${selected ? " instrument-selected is-selected-range" : ""}`}
     data-range-id={uncertaintyRowId(source.id)} data-range-selected={selected}
@@ -4881,16 +4995,13 @@ export const InstrumentUncertaintyRow = ({ source, activeRange, referencePoint, 
         const { tmdeUncertaintyDefinition, ...manual } = updated;
         onChange({ ...source, kind: tmdeUncertaintyDefinition?.kind || "parametric", tolerance: manual,
           ...(tmdeUncertaintyDefinition ? { dynamicDefinition: tmdeUncertaintyDefinition } : {}) });
-      }} /></td>
+      }} />
+      {/* The UUT table has no Distribution column. */}
+      {!includeDistribution && <div className="instrument-uncertainty-distribution">{distributionControl}</div>}
+    </td>
     {renderCustomAfter("tolerance")}
-    <td className="cell-distribution"><InlineDistributionCell editable={!readOnly}
-      divisor={getBandDistDivisor(tolerance)}
-      onChange={distribution => onChange(kind === "parametric" ? { ...source, tolerance: {
-        ...applyBandDistribution(source.tolerance || {}, distribution), bandDistribution: distribution,
-        ...(source.tolerance?.db ? { db: { ...source.tolerance.db, distribution } } : {}),
-      } } : { ...source, dynamicDefinition: { ...source.dynamicDefinition,
-        mode: source.dynamicDefinition?.mode === "standard" ? "tolerance" : source.dynamicDefinition?.mode, distribution } })} /></td>
-    {renderCustomAfter("distribution")}
+    {includeDistribution && <><td className="cell-distribution">{distributionControl}</td>
+    {renderCustomAfter("distribution")}</>}
     <td className="cell-resolution">N/A</td>
     {renderCustomAfter("resolution")}
   </tr>;
@@ -5032,7 +5143,7 @@ export const InlineToleranceCell = ({
         >
           <span className="inline-tolerance-spec-summary"><StackedToleranceSummary text={hasValue ? summary : "Not Set"} /></span>
           {biasRole && tolerance.bias?.value != null && tolerance.bias.value !== "" && <span className="instrument-bias-summary">
-            {Number(tolerance.bias.value) >= 0 ? "+" : "−"}{Math.abs(Number(tolerance.bias.value))}{tolerance.bias.kind === "percent" ? "%" : ` ${getUnitDisplayLabel(tolerance.bias.unit || activeRange.unit || referencePoint?.unit || "")}`} bias{tolerance.bias.corrected ? " (corrected)" : ""}
+            {Number(tolerance.bias.value) >= 0 ? "+" : "−"}{groupDigits(Math.abs(Number(tolerance.bias.value)))}{tolerance.bias.kind === "percent" ? "%" : ` ${getUnitDisplayLabel(tolerance.bias.unit || activeRange.unit || referencePoint?.unit || "")}`} bias{tolerance.bias.corrected ? " (corrected)" : ""}
           </span>}
         </button>
         {secondarySources.length > 0 && <span className="instrument-secondary-pills">
@@ -5071,6 +5182,7 @@ export const InlineToleranceCell = ({
     <div
       ref={containerRef}
       className="inline-tolerance-editor inline-tolerance-editor--all"
+      title=""
       onKeyDownCapture={(event) => {
         if (event.target.closest(".inline-unit-menu, .custom-unit-dialog")) return;
         if (event.key === "Enter" && event.defaultPrevented) {
@@ -5181,7 +5293,9 @@ export const InlineToleranceCell = ({
       </>}
       {!readOnly && (biasRole === "tmde" || biasRole === "source" || onAddSecondary || onUncertaintyKindChange) && <div className="instrument-source-toolbar">
         <div className="instrument-source-actions">
-          <UncertaintyTypeMenu value={selectedType} onChange={kind => {
+          {/* A UUT's own tolerance sets its acceptance limits, so it stays a
+              manual specification; only its additional uncertainties switch type. */}
+          {biasRole !== "uut" && <UncertaintyTypeMenu value={selectedType} onChange={kind => {
             if (onUncertaintyKindChange) return onUncertaintyKindChange(kind);
             const definitions = { ...((selectedSecondary || tolerance).uncertaintyTypeDrafts || {}),
               ...(selectedDefinition ? { [selectedType]: selectedDefinition } : {}) };
@@ -5201,7 +5315,7 @@ export const InlineToleranceCell = ({
             updateSelectedSource(selectedSecondary
               ? { kind, tolerance: syncedManual, uncertaintyTypeDrafts: definitions, dynamicDefinition: definition }
               : { ...syncedManual, uncertaintyTypeDrafts: definitions, tmdeUncertaintyDefinition: definition });
-          }} />
+          }} />}
           {onAddSecondary && <SymbolButton add type="button" aria-label="Add a secondary uncertainty" title="Add a secondary uncertainty"
             onClick={() => { onAddSecondary("parametric"); setIsEditing(false); }} />}
         </div>
@@ -5286,7 +5400,7 @@ const formatRangeSummary = (range = {}) => {
     const v = range.value ?? range.max ?? range.min ?? "";
     if (v === "") return "";
     const unitLabel = getUnitDisplayLabel(range.unit || "");
-    return unitLabel ? `${v} ${unitLabel}` : String(v);
+    return unitLabel ? `${groupDigits(v)} ${unitLabel}` : groupDigits(v);
   }
   const hasBounds =
     range.min !== undefined &&
@@ -5424,7 +5538,7 @@ export const RangeCell = ({
   // Keep read/edit DOM separate: a summary press can open the editor before
   // mouseup, and must never turn into a click on a newly mounted input.
   if (!showEditor || readOnly) {
-    const rangeSummary = textMode ? formatQualifierValue(activeRange) : formatRangeSummary(activeRange);
+    const rangeSummary = textMode ? groupDigits(formatQualifierValue(activeRange)) : formatRangeSummary(activeRange);
     // Use the same blank-cell affordance as an unentered range in the expanded
     // editor. `rangeSummary` remains the source of truth for expand-vs-edit.
     // An empty range is a valid all-values specification, not required data
@@ -5868,7 +5982,7 @@ export const getSpecRows = (tolerance, rangeUnit = tolerance?.unit || "") => {
         ? "Unknown nominal"
         : "Known nominal";
     return [
-      `${isLow ? "≥" : "≤"} ${singleSided.limit}${unit ? ` ${unit}` : ""} (${measurement})`,
+      `${isLow ? "≥" : "≤"} ${groupDigits(singleSided.limit)}${unit ? ` ${unit}` : ""} (${measurement})`,
     ];
   }
 
@@ -5936,18 +6050,18 @@ export const getSpecRows = (tolerance, rangeUnit = tolerance?.unit || "") => {
     const suffix = tagSuffix(comp, tag);
     if (comp.threshold) {
       // "≤ +n" (upper limit, open below) or "≥ −n" (lower limit, open above).
-      const body = comp.upper ? `≤ +${comp.mag}` : `≥ −${comp.mag}`;
+      const body = comp.upper ? `≤ +${groupDigits(comp.mag)}` : `≥ −${groupDigits(comp.mag)}`;
       return `${body}${suffix}`.trim();
     }
     if (comp.symmetric) {
       const sign = withSign ? "±" : "";
-      return `${sign}${comp.mag}${suffix}`.trim();
+      return `${sign}${groupDigits(comp.mag)}${suffix}`.trim();
     }
     // Asymmetric term: keep both signs. Parenthesize when sharing a line with
     // other signed terms so the "+high/low" reads cleanly (no stray "+ +").
     const highText = Number(comp.high) < 0 ? String(comp.high) : `+${comp.high}`;
     const lowText = Number(comp.low) > 0 ? `+${comp.low}` : String(comp.low);
-    const body = `${highText}/${lowText}`;
+    const body = groupDigits(`${highText}/${lowText}`);
     return `${withSign ? `(${body})` : body}${suffix}`.trim();
   };
 
@@ -5973,7 +6087,7 @@ export const getSpecRows = (tolerance, rangeUnit = tolerance?.unit || "") => {
   // All symmetric: factor the ± out front — "± 2% IV" or "±(2% IV + 1% FS)".
   if (!anyAsymmetric) {
     if (present.length === 1) {
-      return [`± ${termText(present[0].comp, present[0].cfg.tag, { withSign: false })}`];
+      return [`±${termText(present[0].comp, present[0].cfg.tag, { withSign: false })}`];
     }
     const inner = present
       .map((p) => termText(p.comp, p.cfg.tag, { withSign: false }))
@@ -6006,12 +6120,12 @@ export const getCollapsedSpecRows = (tolerance = {}, referencePoint, range = tol
       const number = Number(value);
       if (resolution > 0) {
         const formatted = formatPointLimit(number, resolution);
-        if (number === 0 || Number(formatted) !== 0) return formatted;
+        if (number === 0 || /[1-9]/.test(formatted)) return formatted;
       }
-      return String(Number(number.toPrecision(4)));
+      return groupDigits(Number(number.toPrecision(4)));
     };
     const resolved = resolveDynamicComponent({ dynamicOutputId: definition.columns?.[0]?.id }, definition, referencePoint, referencePoint, formatValue);
-    if (resolved.dynamicSummary) return [`${resolved.dynamicSummary.replace(/^±\s+/, "±")} (${definition.kind === "table" ? "Table" : "Eq."})`];
+    if (resolved.dynamicSummary) return [`${resolved.dynamicSummary} (${definition.kind === "table" ? "Table" : "Eq."})`];
     return [definition.kind === "table" && /^No table entry/.test(resolved.pendingReason || "") ? "Tabular – No matching points" : "Not Set"];
   }
   return getSpecRows(spec, range?.unit || spec.unit || "");
@@ -6026,7 +6140,7 @@ const formatResolutionLabel = (range = {}) => {
   const unit =
     range?.resolutionUnit || range?.measuringResolutionUnit || range?.unit || "";
   const unitLabel = getUnitDisplayLabel(unit);
-  return `${toPlainNumber(resolution)}${unitLabel ? ` ${unitLabel}` : ""}`;
+  return `${groupDigits(toPlainNumber(resolution))}${unitLabel ? ` ${unitLabel}` : ""}`;
 };
 
 // The measuring-resolution detail for a point's UUT tolerance, used to offer
@@ -6231,7 +6345,14 @@ export const resolveUutRangeHelper = (
 // changing a point's budget assignments. Reuse the budget's menu and formatter;
 // only format the complete list while open (large readers have hundreds of rows).
 const instrumentRangeMenuKey = (range, index) => `${range.functionId || range.functionName || ""}:${range.rangeId ?? range.id ?? index}`;
-const InstrumentRangeMenu = React.memo(function InstrumentRangeMenu({ item, functionKey, referencePoint, savedTolerance, qualifierNames, contextKey, closeOnAncestorScroll }) {
+const LIBRARY_RANGE_LIMIT = 3;
+const LibraryRangeToggle = ({ name, expanded, hiddenCount, onToggle }) => <button type="button" className="library-range-toggle"
+  aria-expanded={expanded} aria-label={`${expanded ? "Show fewer" : "Show all"} ranges for ${name}`}
+  onClick={event => { event.stopPropagation(); onToggle(); }}>
+  <FontAwesomeIcon icon={expanded ? faChevronUp : faChevronDown} size="xs" />
+  {expanded ? "Show fewer" : `${hiddenCount} more range${hiddenCount === 1 ? "" : "s"}`}
+</button>;
+const InstrumentRangeMenu = React.memo(function InstrumentRangeMenu({ item, functionKey, referencePoint, savedTolerance, qualifierNames, contextKey }) {
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState(null);
   const { ranges, activeIndex } = useMemo(() => resolveUutRangeHelper(item, null, savedTolerance, referencePoint, functionKey),
@@ -6249,7 +6370,7 @@ const InstrumentRangeMenu = React.memo(function InstrumentRangeMenu({ item, func
   if (!ranges.length) return <span className="budget-range-selector instrument-range-menu">Range: Not Set</span>;
   return <InlineMenuSelect className="budget-range-selector instrument-range-menu"
     ariaLabel={`Ranges and specifications for ${formatInstrumentIdentity(item, "Untitled instrument")}`}
-    width="max-content" menuWidth={440} showOptionMeta={false} blurOnPointerClose closeOnAncestorScroll={closeOnAncestorScroll}
+    width="max-content" menuWidth={440} showOptionMeta={false} blurOnPointerClose
     value={instrumentRangeMenuKey(ranges[index], index)} options={options}
     getDisplayLabel={option => <RangeSummaryLabel value={option?.label} />}
     onOpenChange={setOpen} onChange={key => setSelection({ contextKey, key })} />;
@@ -6726,7 +6847,7 @@ const calculateToleranceMetrics = (activeTolerance, nominalObj) => {
     if (
       utilResult &&
       utilResult !== "Not Calculated" &&
-      utilResult !== "± -" &&
+      !/^±\s*-/.test(utilResult) &&
       !utilResult.includes("NaN")
     ) {
       const match = utilResult.match(/±\s*([\d.]+)/);
@@ -6743,7 +6864,7 @@ const calculateToleranceMetrics = (activeTolerance, nominalObj) => {
     return {
       numericTolerance,
       limits: { low: low.toPrecision(6), high: high.toPrecision(6) },
-      display: `± ${Number(numericTolerance.toPrecision(4))} ${nominalObj?.unit || ""}`,
+      display: `±${groupDigits(Number(numericTolerance.toPrecision(4)))} ${nominalObj?.unit || ""}`,
     };
   }
 
@@ -7122,11 +7243,12 @@ const SummaryDashboard = ({
   libraryEmptyMessage,
   libraryToolbar,
   onReviewSubmission,
-  libraryRenderSpecifications,
   libraryVisibleIds,
   libraryExpandedIds = [],
   libraryActiveId = null,
+  libraryQueryKey,
   onLibraryExpand,
+  onLibraryToggleRanges,
   onLibraryDragStart,
   viewMode,
   contextId,
@@ -7204,17 +7326,15 @@ const SummaryDashboard = ({
     allowSessionDemotion={!libraryMode} onSync={libraryReviewMode ? undefined : () => handleSyncItem("tmde", item)}
     onDemote={libraryReviewMode ? undefined : () => handleDemoteItem("tmde", item)} />;
   const renderLibraryNotesCell = (item, rowSpan = 1) => libraryMode ? <td className="cell-library-notes" data-instrument-column="notes" rowSpan={rowSpan}>{libraryRenderNotes?.(item.id)}</td> : null;
-  const libraryColumnItems = libraryMode ? sessionData.tmdes.filter(item => libraryExpandedIds.includes(item.id))
-    .sort((a, b) => (libraryVisibleIds || libraryExpandedIds).indexOf(a.id) - (libraryVisibleIds || libraryExpandedIds).indexOf(b.id)) : sessionData.tmdes;
-  const libraryHeaderItem = libraryMode ? libraryColumnItems.find(item => item.id === (libraryActiveId ?? currentTmdeSelection?.at(-1)))
-    || libraryColumnItems.find(item => item.id === libraryExpandedIds.at(-1)) : null;
-  const customColumnsFor = (kind) => {
-    const columns = sessionData.instrumentCustomColumns?.[kind] || [];
-    if (!libraryMode || kind !== "tmde") return columns;
-    return [...new Map(libraryColumnItems.flatMap(item => item.instrument?.customColumns || []).map(column => [column.key, column])).values()];
-  };
-  const libraryColumnOwner = key => libraryHeaderItem?.instrument?.customColumns?.some(column => column.key === key)
-    ? libraryHeaderItem : libraryColumnItems.find(item => item.instrument?.customColumns?.some(column => column.key === key));
+  const libraryColumnItems = useMemo(() => {
+    if (!libraryMode || !libraryVisibleIds) return sessionData.tmdes;
+    const byId = new Map(sessionData.tmdes.map(item => [item.id, item]));
+    return libraryVisibleIds.map(id => byId.get(id)).filter(Boolean);
+  }, [libraryMode, libraryVisibleIds, sessionData.tmdes]);
+  const libraryHeaderItem = libraryMode ? libraryColumnItems.find(item => item.id === (libraryActiveId ?? currentTmdeSelection?.at(-1))) : null;
+  // Custom columns belong to a session. The library keeps any that an
+  // instrument was saved with, but its own table has a Notes column instead.
+  const customColumnsFor = (kind) => libraryMode ? [] : sessionData.instrumentCustomColumns?.[kind] || [];
   const saveLibraryColumns = (item, changes) => {
     if (item) persistInlineItem("tmde", { ...item, instrument: { ...item.instrument, ...changes } });
   };
@@ -7253,11 +7373,6 @@ const SummaryDashboard = ({
   );
   const requestCustomColumn = (kind, insertAfter = "resolution") => {
     const key = `field-${uuidv4().slice(0, 8)}`;
-    if (libraryMode && kind === "tmde") {
-      if (!libraryHeaderItem) return;
-      saveLibraryColumns(libraryHeaderItem, { customColumns: [...(libraryHeaderItem.instrument.customColumns || []), { key, label: "Name", insertAfter }] });
-      setEditingCustomColumnKey(key); return;
-    }
     const current = sessionData.instrumentCustomColumns || {};
     onSessionSave?.({
       ...sessionData,
@@ -7265,18 +7380,13 @@ const SummaryDashboard = ({
         ...current,
         [kind]: [
           ...(current[kind] || []),
-          { key, label: "Name", insertAfter, ...(libraryMode ? { libraryInstrumentIds: libraryExpandedIds } : {}) },
+          { key, label: "Name", insertAfter },
         ],
       },
     });
     setEditingCustomColumnKey(key);
   };
   const updateCustomColumnLabel = (kind, key, label) => {
-    if (libraryMode && kind === "tmde") {
-      const item = libraryColumnOwner(key);
-      saveLibraryColumns(item, { customColumns: item?.instrument.customColumns.map(column => column.key === key ? { ...column, label } : column) });
-      setEditingCustomColumnKey(null); return;
-    }
     const current = sessionData.instrumentCustomColumns || {};
     onSessionSave?.({
       ...sessionData,
@@ -7290,13 +7400,6 @@ const SummaryDashboard = ({
     setEditingCustomColumnKey(null);
   };
   const requestDeleteCustomColumn = (kind, column) => {
-    if (libraryMode && kind === "tmde") {
-      const item = libraryColumnOwner(column.key);
-      if (!item) return;
-      const cleaned = removeInstrumentCustomColumn({ tmdes: [item] }, kind, column.key).tmdes[0];
-      persistInlineItem(kind, { ...cleaned, instrument: { ...item.instrument, customColumns: item.instrument.customColumns.filter(entry => entry.key !== column.key) } });
-      setEditingCustomColumnKey(null); return;
-    }
     const nextSession = removeInstrumentCustomColumn(latestSessionDataRef.current, kind, column.key);
     latestSessionDataRef.current = nextSession;
     onSessionSave?.(nextSession);
@@ -8075,6 +8178,7 @@ const SummaryDashboard = ({
     if (!onSessionSave) return;
     const updated = removeParentRangeFromItem(item, rangeId);
     persistItem(kind, updated);
+    onLibraryExpand?.(item.id);
     const setIdx = kind === "uut" ? setLocalRangeIndices : setTmdeRangeIndices;
     setIdx((prev) => {
       const next = { ...prev };
@@ -8099,6 +8203,7 @@ const SummaryDashboard = ({
       activeRangeId,
     );
     persistItem(kind, updated);
+    if (newRangeId) onLibraryExpand?.(item.id);
     if (focusNew && newRangeId) {
       setExpandedRangeKeys(previous => new Set(previous).add(itemStateKey(kind, item.id)));
       setPendingRangeEditKey(`${itemStateKey(kind, item.id)}:${newRangeId}`);
@@ -8590,7 +8695,7 @@ const SummaryDashboard = ({
     // React portal events still capture through their source row. Editing a
     // floating unit equation must not replace the current row selection.
     if (event.target.closest(INLINE_EDITOR_PORTAL_SELECTOR)) return;
-    if (libraryMode && event.target.closest('.instrument-library-notes')) return;
+    if (libraryMode && event.target.closest('.instrument-library-notes, .library-range-toggle')) return;
     onInstrumentSelection();
     if (event.button !== undefined && event.button !== 0) return;
     if (libraryMode && event.target.closest('.inline-tolerance-editor, .inline-resolution-editor, .inline-range-editor.is-editing, .dynamic-budget-editor')) return;
@@ -8599,8 +8704,10 @@ const SummaryDashboard = ({
       // the batch when dragging a description. Specification cells use the
       // same row/span selection as the workspace tables, including qualifiers.
       if (event.ctrlKey || event.metaKey || event.shiftKey) handleTmdeClick(event, item.id, true);
-      else if (!selectedTmdeIds.includes(item.id)) {
-        setSelectedTmdeIds([item.id]);
+      else {
+        // A later Shift-click extends from here.
+        tmdeSelectionAnchorRef.current = item.id;
+        if (!selectedTmdeIds.includes(item.id)) setSelectedTmdeIds([item.id]);
       }
       setSelectedRangeIds({});
       setLastSelectionTarget("tmde");
@@ -8641,14 +8748,44 @@ const SummaryDashboard = ({
   // the old per-cell `.range-stack` columns did. Only ever used in onSessionSave
   // mode. Explicit add/delete controls remain independent of the range inputs.
   // `kind` is "uut" | "tmde".
-  const saveInstrumentSources = (item, transform) => {
-    const current = latestSessionDataRef.current.tmdes?.find(entry => sameId(entry.id, item.id)) || item;
-    persistInlineItem("tmde", withInstrumentUncertaintySources(current, transform(instrumentUncertaintySources(current))));
+  const saveInstrumentSources = (kind, item, transform) => {
+    const current = latestSessionDataRef.current[kind === "uut" ? "uuts" : "tmdes"]?.find(entry => sameId(entry.id, item.id)) || item;
+    persistInlineItem(kind, withInstrumentUncertaintySources(current, transform(instrumentUncertaintySources(current))));
   };
-  const addInstrumentSource = (item, kind, range) => saveInstrumentSources(item, sources => [...sources, {
+  const addInstrumentSource = (role, item, kind, range) => saveInstrumentSources(role, item, sources => [...sources, {
     id: uuidv4(), name: "", kind, tolerance: {},
     ...(kind !== "parametric" ? { dynamicDefinition: createDynamicDefinition(kind, range, range) } : {}),
   }]);
+  // Additional uncertainties sit under the ranges of either instrument role.
+  const renderInstrumentSources = (kind, item, { rowKey, functionKey, activeRange, isSelected }) => {
+    const sources = instrumentUncertaintySources(item);
+    const selectionKey = itemStateKey(kind, item.id);
+    const { qualifierEnabled } = kind === "uut" ? uutTableColumns : tmdeTableColumns;
+    return sources.map((source, sourceIndex) => {
+      const rowId = uncertaintyRowId(source.id);
+      const isRowSelected = selectedRangeIds[selectionKey]?.includes(rowId);
+      return <InstrumentUncertaintyRow readOnly={libraryReviewMode} key={source.id} source={source} sourceIndex={sourceIndex} sourceCount={sources.length}
+        qualifierEnabled={qualifierEnabled} includeDistribution={kind === "tmde"}
+        onAddSecondary={type => addInstrumentSource(kind, item, type, activeRange)}
+        showRowActions={lastSelectionTarget === "range" && isRowSelected}
+        selected={isRowSelected ?? isSelected}
+        rowProps={{
+          "data-instrument-id": item.id,
+          "data-selection-key": selectionKey,
+          "data-range-group": itemStateKey(kind, rowKey),
+          "data-measurement-area": functionKey,
+          onMouseDownCapture: event => selectRangeRow(event, kind, item, null, rowId, rowKey),
+          onClickCapture: event => { if (event.ctrlKey || event.metaKey || event.shiftKey) { event.preventDefault(); event.stopPropagation(); } },
+          onContextMenu: event => libraryReviewMode ? openInstrumentRowMenu(event, kind, item) : openUncertaintyRowMenu(event, kind, item, source),
+        }}
+        style={functionRowStyle(functionKey)}
+        activeRange={activeRange}
+        onChange={updated => saveInstrumentSources(kind, item, values => values.map(value => value.id === source.id ? updated : value))}
+        onRemove={() => saveInstrumentSources(kind, item, values => values.filter(value => value.id !== source.id))}
+        renderCustomAfter={anchor => customColumnsAfter(kind, customColumnsFor(kind), anchor, qualifierEnabled).map(column => <td key={column.key} data-custom-column={`custom:${column.key}`} />)}
+      />;
+    });
+  };
   const renderRangeRowCells = (
     kind,
     item,
@@ -8660,6 +8797,7 @@ const SummaryDashboard = ({
       totalRanges = 1,
       nextRange = null,
       stateId = item.id,
+      rangeToggle = null,
       renderCustomAfter = () => null,
     } = {},
   ) => {
@@ -8674,7 +8812,9 @@ const SummaryDashboard = ({
 
     const qualifierEnabled = (kind === "uut" ? uutTableColumns : tmdeTableColumns).qualifierEnabled;
     const splitQualifierCells = customColumnsFor(kind).some(column => column.insertAfter === "range" || column.insertAfter?.startsWith("qualifier"));
-    const span = libraryReviewMode && !rangeView.rows.length ? 1 : rangeView.rowSpan(range);
+    // A shortened range list can end inside a qualifier group.
+    const visibleSpan = rows => Math.min(rows, totalRanges - rangeIndex);
+    const span = visibleSpan(!rangeView.rows.length ? 1 : rangeView.rowSpan(range));
     const updateQualifier = (action, patch, depth = 1) => {
       const current = (latestSessionDataRef.current[kind === "uut" ? "uuts" : "tmdes"] || []).find(entry => sameId(entry.id, item.id)) || item;
       const exists = getInstrumentRangeRows(current).some(row => sameId(rangeIdOf(row), rangeKey));
@@ -8740,6 +8880,7 @@ const SummaryDashboard = ({
               />
             </RangeCell>
           </div>
+          {rangeIndex + span === totalRanges && rangeToggle}
         </td>}
         {renderCustomAfter("range")}
         {Array.from({ length: Number(qualifierEnabled) }, (_, index) => {
@@ -8748,7 +8889,7 @@ const SummaryDashboard = ({
           const columnKey = depth === 1 ? "qualifier" : `qualifier${depth}`;
           const custom = renderCustomAfter(columnKey);
           if (!qualifier) return splitQualifierCells ? <React.Fragment key={depth}><td data-qualifier-empty={depth} />{custom}</React.Fragment> : null;
-          const rowSpan = rangeView.rowSpan(range, depth);
+          const rowSpan = visibleSpan(rangeView.rowSpan(range, depth));
           if (!rowSpan) return <React.Fragment key={depth}>{custom}</React.Fragment>;
           const actionsSelected = rangeView.rows.slice(rangeIndex, rangeIndex + rowSpan)
             .some(row => (selectedRangeIds[itemStateKey(kind, item.id)] || []).some(id => sameId(id, rangeIdOf(row))));
@@ -8777,7 +8918,7 @@ const SummaryDashboard = ({
           title={getSpecRows(tolerance, range.unit)[0]}
         >
           <InlineToleranceCell biasRole={kind} readOnly={libraryReviewMode}
-            onAddSecondary={kind === "tmde" ? type => addInstrumentSource(item, type, range) : undefined}
+            onAddSecondary={type => addInstrumentSource(kind, item, type, range)}
             tolerance={tolerance}
             activeRange={range}
             editable
@@ -8853,7 +8994,7 @@ const SummaryDashboard = ({
   ) => (
     <GhostRangeRow
       key={`ghost-${kind}-${stateId}`}
-      unit={activeRange?.unit || ""}
+      unit={firstRangeUnit(item, rangeIdOf(activeRange))}
       includeDistribution={includeDistribution}
       dataGroup={itemStateKey(kind, stateId)}
       onMaterialize={(bounds, options) =>
@@ -9028,6 +9169,10 @@ const SummaryDashboard = ({
       libraryMode, libraryVisibleIds,
     ],
   );
+  const libraryRows = useProgressiveRows(groupedTmdeRows.length, {
+    enabled: libraryMode, resetKey: libraryQueryKey,
+    keepIndex: libraryMode ? groupedTmdeRows.findIndex(row => row.item?.id === libraryActiveId) : -1,
+  });
 
   // --- HANDLERS ---
 
@@ -9344,22 +9489,20 @@ const SummaryDashboard = ({
         (selection[itemStateKey(role, source.id)] || []).map(id => ({ kind: role, source, id }))))
       : [{ kind, source: item, id: rangeId }];
     const clip = collectRangeClipboard(selected, depth);
-    if (!clip.ranges.length) return null;
+    if (!clip.ranges.length && !clip.uncertainties.length) return null;
     instrumentClipboard = null;
     claimWorkspaceClipboard("range");
     rangeClipboard = { kind, ...clip };
-    const count = depth ? new Set(clip.ranges.map(entry => JSON.stringify(qualifierAt(entry.range, depth)))).size
-      : new Set(clip.ranges.map(entry => entry.range.qualifierGroupId || entry.range.id)).size;
-    showToast?.(`${count} ${depth ? "Qualifier" : "Range"}${count === 1 ? "" : "s"} ${mode === "cut" ? "cut" : "copied"} to clipboard`);
+    showToast?.(`${clipboardCountLabel(clip, depth)} ${mode === "cut" ? "cut" : "copied"} to clipboard`);
     return clip;
   };
   const cutRange = (kind, item, range, depth = clipboardDepthRef.current, selection = selectedRangeIds) => {
     const clip = copyRange(kind, item, rangeIdOf(range), "cut", depth, selection);
     if (clip) handleDeleteSelectedRanges(clip.selection, depth);
   };
-  const pasteRange = (kind, item, activeRangeId) => {
+  const pasteRange = (kind, item, activeRangeId, afterUncertaintyId = null) => {
     if (!onSessionSave || !currentRangeClipboard()) return;
-    const { item: updated, newRangeId } = pasteRangeClipboard(item, activeRangeId, rangeClipboard, clipboardDepthRef.current || 1);
+    const { item: updated, newRangeId } = pasteRangeClipboard(item, activeRangeId, rangeClipboard, clipboardDepthRef.current || 1, afterUncertaintyId);
     persistItem(kind, updated);
     const setIdx = kind === "uut" ? setLocalRangeIndices : setTmdeRangeIndices;
     const resolved = resolveUutRangeHelper(updated, {}, null, null).ranges || [];
@@ -9373,9 +9516,9 @@ const SummaryDashboard = ({
     if (pruned === item) return;
     handleRemoveRange(kind, item, rangeId);
   };
-  const openUncertaintyRowMenu = (event, item, source) => {
+  const openUncertaintyRowMenu = (event, kind, item, source) => {
     event.preventDefault(); event.stopPropagation();
-    const key = itemStateKey("tmde", item.id), id = uncertaintyRowId(source.id);
+    const key = itemStateKey(kind, item.id), id = uncertaintyRowId(source.id);
     const selection = lastSelectionTarget === "range" && selectedRangeIds[key]?.includes(id)
       ? selectedRangeIds : { [key]: [id] };
     setSelectedRangeIds(selection);
@@ -9383,8 +9526,16 @@ const SummaryDashboard = ({
     setSelectedUutIds((sessionData.uuts || []).filter(row => selection[itemStateKey("uut", row.id)]?.length).map(row => row.id));
     setSelectedTmdeIds((sessionData.tmdes || []).filter(row => selection[itemStateKey("tmde", row.id)]?.length).map(row => row.id));
     const count = Object.values(selection).reduce((sum, ids) => sum + ids.length, 0);
-    setRowMenu({ x: event.clientX, y: event.clientY, items: [{
-      label: count > 1 ? "Delete Selected Rows" : "Delete Uncertainty", icon: faTrashAlt, className: "destructive",
+    const noun = count > 1 ? "Selected Rows" : "Uncertainty";
+    const { activeRange } = resolveUutRangeHelper(item, kind === "uut" ? localRangeIndices : tmdeRangeIndices, null, null);
+    setRowMenu({ x: event.clientX, y: event.clientY, items: [
+      { label: `Copy ${noun}`, icon: faCopy, action: () => copyRange(kind, item, id, "copy", 0, selection) },
+      { label: `Cut ${noun}`, icon: faScissors, action: () => cutRange(kind, item, { id }, 0, selection) },
+      ...(currentRangeClipboard() && !currentRangeClipboard().depth ? [{ label: clipboardPasteLabel(currentRangeClipboard()), icon: faPaste,
+        action: () => pasteRange(kind, item, rangeIdOf(activeRange), id) }] : []),
+      { type: "divider" },
+      {
+      label: `Delete ${noun}`, icon: faTrashAlt, className: "destructive",
       action: () => handleDeleteSelectedRanges(selection),
     }] });
   };
@@ -9416,6 +9567,7 @@ const SummaryDashboard = ({
         : [String(rangeId)] };
     setSelectedRangeIds(selection);
     const noun = depth ? "Qualifier" : "Range";
+    const selectedRows = depth ? { count: 1 } : selectedRowsForDelete(sessionData, selection);
     const canPaste = !!currentRangeClipboard();
     const canDelete = Boolean(rangeId);
     const items = [
@@ -9433,7 +9585,7 @@ const SummaryDashboard = ({
     }
     if (canPaste) {
       items.push({
-        label: currentRangeClipboard()?.depth ? "Paste Qualifiers" : "Paste Range",
+        label: clipboardPasteLabel(currentRangeClipboard()),
         icon: faPaste,
         action: () => pasteRange(kind, item, rangeId),
       });
@@ -9441,10 +9593,11 @@ const SummaryDashboard = ({
     if (canDelete) {
       items.push({ type: "divider" });
       items.push({
-        label: `Delete ${noun}`,
+        label: selectedRows.label || `Delete ${noun}`,
         icon: faTrashAlt,
         className: "destructive",
-        action: () => depth ? handleDeleteSelectedRanges(selection, depth) : deleteRange(kind, item, rangeId),
+        action: () => selectedRows.count > 1 ? handleDeleteSelectedRanges(selectedRows.selection)
+          : depth ? handleDeleteSelectedRanges(selection, depth) : deleteRange(kind, item, rangeId),
       });
     }
     items.push({ type: "divider" });
@@ -9474,10 +9627,6 @@ const SummaryDashboard = ({
         return;
       }
       const key = e.key.toLowerCase();
-      if ((key === "c" || key === "x") && lastSelectionTarget === "range" &&
-          Object.values(selectedRangeIds).some(ids => ids.some(isUncertaintyRowId))) {
-        e.preventDefault(); e.stopImmediatePropagation(); return;
-      }
       const oneUut = selectedUutIds.length === 1 ? selectedUutIds[0] : null;
       const oneTmde = selectedTmdeIds.length === 1 ? selectedTmdeIds[0] : null;
       const kind = selectedUutIds.length ? "uut" : selectedTmdeIds.length ? "tmde" : null;
@@ -9488,20 +9637,22 @@ const SummaryDashboard = ({
 
       // When the selected instrument is expanded (view-all-ranges), copy/cut/
       // paste act on the ACTIVE RANGE rather than the whole instrument.
-      if (kind && (lastSelectionTarget === "range" || (key === "v" && currentRangeClipboard()))) {
+      if (kind && (lastSelectionTarget === "range" || onlyUncertaintyRowsSelected(selectedRangeIds) || (key === "v" && currentRangeClipboard()))) {
         const target = getSelectedRangeTarget(kind);
         if (target?.activeRange) {
           if (key === "c" || key === "x") {
             e.preventDefault();
             e.stopImmediatePropagation();
-            if (key === "x") cutRange(kind, target.item, target.activeRange);
-            else copyRange(kind, target.item, rangeIdOf(target.activeRange));
+            const row = clipboardTargetRow(selectedRangeIds[itemStateKey(kind, target.item.id)], target.activeRange);
+            if (key === "x") cutRange(kind, target.item, row);
+            else copyRange(kind, target.item, rangeIdOf(row));
             return;
           }
           if (key === "v" && currentRangeClipboard()) {
             e.preventDefault();
             e.stopImmediatePropagation();
-            pasteRange(kind, target.item, rangeIdOf(target.activeRange));
+            pasteRange(kind, target.item, rangeIdOf(target.activeRange),
+              selectedRangeIds[itemStateKey(kind, target.item.id)]?.find(isUncertaintyRowId));
             return;
           }
         }
@@ -9735,7 +9886,7 @@ const SummaryDashboard = ({
                       ? specRows.length
                       : 1;
                   const isSelected = selectedUutIds.includes(uut.id);
-                  const showAllRanges = isShowingAllRanges("uut", uutRowKey) || hasBlankRange(ranges);
+                  const showAllRanges = isShowingAllRanges("uut", uutRowKey) || hasBlankRange(ranges) || instrumentUncertaintySources(uut).length > 0;
                   const visibleRangeRows = getVisibleRangeRows(
                     ranges,
                     activeIndex,
@@ -9749,7 +9900,7 @@ const SummaryDashboard = ({
                   // selects that range so the header +/-/tolerance buttons act on it.
                   if (showAllRanges || visibleRangeRows.length > 1 || ranges.length === 1) {
                     const n = visibleRangeRows.length;
-                    const spanRows = n;
+                    const spanRows = n + instrumentUncertaintySources(uut).length;
                     const activeRangeIndex = localRangeIndices[uutRowKey] ?? activeIndex;
                     return (
                       <React.Fragment key={uutRowKey}>
@@ -9838,6 +9989,7 @@ const SummaryDashboard = ({
                             </tr>
                           );
                         })}
+                        {renderInstrumentSources("uut", uut, { rowKey: uutRowKey, functionKey: uutFnKey, activeRange, isSelected })}
                       </React.Fragment>
                     );
                   }
@@ -10158,14 +10310,14 @@ const SummaryDashboard = ({
           <table
             onMouseDownCapture={event => { if (event.shiftKey || event.ctrlKey || event.metaKey) event.preventDefault(); }}
             data-selection-mode={lastSelectionTarget === "range" ? "range" : "instrument"}
-            className={`instrument-summary-table industry-table equipment-summary-table instrument-equipment-table${libraryMode && !libraryExpandedIds.length ? " instrument-library-names-only" : ""}`}
+            className="instrument-summary-table industry-table equipment-summary-table instrument-equipment-table"
             style={{
               tableLayout: "fixed",
               width: tmdeTableColumns.tableWidth,
               minWidth: `${tmdeTableColumns.minimumTableWidth}px`,
             }}
           >
-            {(!libraryMode || libraryExpandedIds.length > 0) && <><InstrumentTableColgroup
+            <InstrumentTableColgroup
               kind="tmde"
               customColumns={customColumnsFor("tmde")}
               columns={tmdeTableColumns}
@@ -10180,21 +10332,17 @@ const SummaryDashboard = ({
               customColumns={customColumnsFor("tmde")}
               columns={tmdeTableColumns}
               renderCustomColumnHeader={renderCustomColumnHeader}
-              onInsertAfter={tmdeNamesOnly || libraryReviewMode ? undefined : (columnKey) => requestCustomColumn("tmde", columnKey)}
-            /></>}
-            {libraryMode && !libraryExpandedIds.length && <>
-              <colgroup><col /><col style={{ "--instrument-live-column-width": "190px" }} /><col style={{ "--instrument-live-column-width": "80px" }} /></colgroup>
-              <thead><tr><th data-instrument-column="description">{libraryRenderColumnHeader?.("description", "Description") || "Description"}</th><th data-instrument-column="notes">Notes</th><th className="cell-sync" data-instrument-column="sync">{libraryRenderColumnHeader?.("sync", "Status") || "Status"}</th></tr></thead>
-            </>}
+              onInsertAfter={tmdeNamesOnly || libraryMode ? undefined : (columnKey) => requestCustomColumn("tmde", columnKey)}
+            />
             <tbody>
               {groupedTmdeRows.length === 0 ? (libraryMode ? (
                 <tr className="panel-empty-row">
-                  <td colSpan={!libraryExpandedIds.length ? 3 : tmdeTableColumns.keys.length}>
+                  <td colSpan={tmdeTableColumns.keys.length}>
                     <span>{libraryEmptyMessage || (libraryReviewMode ? "No instruments are awaiting validation." : "No instruments match. Add an instrument or adjust your search.")}</span>
                   </td>
                 </tr>
               ) : null) : (
-                groupedTmdeRows.map((row) => {
+                (libraryRows.hasMore ? groupedTmdeRows.slice(0, libraryRows.limit) : groupedTmdeRows).map((row) => {
                   if (row.type === "function") {
                     return renderFunctionHeaderRow(
                       "tmde",
@@ -10208,37 +10356,6 @@ const SummaryDashboard = ({
                   const tmdeRowKey = row.rowKey ?? tmde.id;
                   const tmdeFnKey = row.functionKey ?? null;
                   if (simplifiedTmde && !specificationsExpanded("tmde", tmde)) return renderSimplifiedInstrument("tmde", tmde, tmdeRowKey, tmdeFnKey);
-                  if (libraryMode && !libraryExpandedIds.includes(tmde.id)) {
-                    const name = formatInstrumentIdentity(tmde, "Untitled instrument");
-                    return <React.Fragment key={tmdeRowKey}>
-                      {renderInstrumentDeleteButton("tmde", tmde, tmdeFnKey)}
-                      <tr data-instrument-id={tmde.id} data-measurement-area={tmdeFnKey} style={functionRowStyle(tmdeFnKey)} draggable={false}
-                        onDragStart={event => onLibraryDragStart?.(event, tmde.id)}
-                        onContextMenu={event => openInstrumentRowMenu(event, "tmde", tmde)}
-                        onClick={event => {
-                          if (event.target.closest('button:not(.instrument-library-name), input, select, a')) return;
-                          handleTmdeClick(event, tmde.id, true);
-                          if (event.detail > 0) event.currentTarget.closest('table')?.querySelector('.instrument-library-name:focus')?.blur();
-                        }}
-                        className={`instrument-function-row instrument-library-name-row${selectedTmdeIds.includes(tmde.id) ? " selected-row" : ""}`}>
-                      <td className="cell-description" colSpan={!libraryExpandedIds.length ? 1 : tmdeTableColumns.keys.length - 2}>
-                        <div className="instrument-library-description">
-                          <div className="instrument-library-name-and-range">
-                            <button className="instrument-library-name" aria-pressed={selectedTmdeIds.includes(tmde.id)} aria-label={`Select instrument ${name}`}>{name}</button>
-                            <InstrumentRangeMenu item={tmde} contextKey={sessionData.id} qualifierNames={sessionData.qualifierColumnNames?.tmde} closeOnAncestorScroll />
-                          </div>
-                          {libraryRenderSpecifications?.(tmde.id)}
-                        </div>
-                      </td>
-                      {renderLibraryNotesCell(tmde)}
-                      <td className="cell-sync">
-                        <div className="instrument-row-tools">
-                          {renderTmdeSyncBadge(tmde)}
-                          {renderInstrumentDeleteButton("tmde", tmde, tmdeFnKey, true)}
-                        </div>
-                      </td>
-                    </tr></React.Fragment>;
-                  }
                   const resolution = resolveUutRangeHelper(
                     tmde,
                     { [tmde.id]: tmdeRangeIndices[tmdeRowKey] },
@@ -10257,17 +10374,24 @@ const SummaryDashboard = ({
                       : 1;
                   const isSelected = selectedTmdeIds.includes(tmde.id);
                   const showAllRanges = isShowingAllRanges("tmde", tmdeRowKey) || hasBlankRange(ranges) || instrumentUncertaintySources(tmde).length > 0;
-                  const visibleRangeRows = getVisibleRangeRows(
+                  const allRangeRows = getVisibleRangeRows(
                     ranges,
                     activeIndex,
                     activeRange,
                     showAllRanges,
                   );
+                  // The library lists the first few ranges of each instrument.
+                  const libraryShowsAll = libraryExpandedIds.includes(tmde.id);
+                  const visibleRangeRows = libraryMode && !libraryShowsAll && !hasBlankRange(ranges)
+                    ? allRangeRows.slice(0, LIBRARY_RANGE_LIMIT) : allRangeRows;
+                  const libraryRangeToggle = libraryMode && allRangeRows.length > LIBRARY_RANGE_LIMIT && (libraryShowsAll || visibleRangeRows.length < allRangeRows.length)
+                    ? <LibraryRangeToggle name={formatInstrumentIdentity(tmde, "Untitled instrument")} expanded={libraryShowsAll}
+                        hiddenCount={allRangeRows.length - LIBRARY_RANGE_LIMIT} onToggle={() => onLibraryToggleRanges?.(tmde.id)} /> : null;
 
                   // Expanded "view all ranges": one real <tr> per range (see the
                   // UUT block above for the rationale). TMDE adds the Distribution
                   // per-range cell.
-                  if (libraryReviewMode || showAllRanges || visibleRangeRows.length > 1 || ranges.length === 1) {
+                  if (libraryMode || showAllRanges || visibleRangeRows.length > 1 || ranges.length === 1) {
                     const n = visibleRangeRows.length;
                     const sources = instrumentUncertaintySources(tmde);
                     const spanRows = n + sources.length;
@@ -10309,10 +10433,10 @@ const SummaryDashboard = ({
                               {i === 0 && (
                                 <td
                                   rowSpan={spanRows}
-                                  className={`cell-description${libraryMode ? "" : " has-order-controls"}${libraryMode || simplifiedTmde ? " instrument-library-expanded-description" : ""}`}
+                                  className={`cell-description${libraryMode ? "" : " has-order-controls"}${simplifiedTmde ? " instrument-library-expanded-description" : ""}`}
                                   title={tmde.name}
                                 >
-                                  {libraryMode ? libraryRenderSpecifications?.(tmde.id) : simplifiedTmde && renderSpecificationsButton("tmde", tmde)}
+                                  {simplifiedTmde && renderSpecificationsButton("tmde", tmde)}
                                   {!libraryMode && <InstrumentOrderControls instruments={sessionData.tmdes || []} functionKey={tmdeFnKey}
                                     onMoveUp={() => moveInstrument("tmde", tmde.id, tmdeFnKey, -1)}
                                     onMoveDown={() => moveInstrument("tmde", tmde.id, tmdeFnKey, 1)}
@@ -10342,6 +10466,7 @@ const SummaryDashboard = ({
                                 rangeIndex: index,
                                 totalRanges: n,
                                 nextRange: visibleRangeRows[i + 1]?.range || null,
+                                rangeToggle: libraryRangeToggle,
                                 renderCustomAfter: (anchorKey) =>
                                   renderCustomCellsAfter("tmde", tmde, anchorKey, 1, visibleRangeRows, i),
                               })}
@@ -10361,26 +10486,7 @@ const SummaryDashboard = ({
                             </tr>
                           );
                         })}
-                      {sources.map((source, sourceIndex) => <InstrumentUncertaintyRow readOnly={libraryReviewMode} qualifierEnabled={tmdeTableColumns.qualifierEnabled} key={source.id} source={source} sourceIndex={sourceIndex} sourceCount={sources.length}
-                            onAddSecondary={type => addInstrumentSource(tmde, type, activeRange)}
-                            showRowActions={lastSelectionTarget === "range" && selectedRangeIds[itemStateKey("tmde", tmde.id)]?.includes(uncertaintyRowId(source.id))}
-                            selected={selectedRangeIds[itemStateKey("tmde", tmde.id)]?.includes(uncertaintyRowId(source.id)) ?? isSelected}
-                            rowProps={{
-                              "data-instrument-id": tmde.id,
-                              "data-selection-key": itemStateKey("tmde", tmde.id),
-                              "data-range-group": itemStateKey("tmde", tmdeRowKey),
-                              "data-measurement-area": tmdeFnKey,
-                              onMouseDownCapture: event => selectRangeRow(event, "tmde", tmde, null, uncertaintyRowId(source.id), tmdeRowKey),
-                              onClickCapture: event => { if (event.ctrlKey || event.metaKey || event.shiftKey) { event.preventDefault(); event.stopPropagation(); } },
-                              onContextMenu: event => libraryReviewMode ? openInstrumentRowMenu(event, "tmde", tmde) : openUncertaintyRowMenu(event, tmde, source),
-                            }}
-                            style={functionRowStyle(tmdeFnKey)}
-                            activeRange={activeRange}
-
-                            onChange={updated => saveInstrumentSources(tmde, values => values.map(value => value.id === source.id ? updated : value))}
-                            onRemove={() => saveInstrumentSources(tmde, values => values.filter(value => value.id !== source.id))}
-                            renderCustomAfter={anchor => customColumnsAfter("tmde", customColumnsFor("tmde"), anchor, tmdeTableColumns.qualifierEnabled).map(column => <td key={column.key} data-custom-column={`custom:${column.key}`} />)}
-                          />)}
+                        {renderInstrumentSources("tmde", tmde, { rowKey: tmdeRowKey, functionKey: tmdeFnKey, activeRange, isSelected })}
                       </React.Fragment>
                     );
                   }
@@ -10420,10 +10526,10 @@ const SummaryDashboard = ({
                       >
                         <td
                           rowSpan={rowSpan}
-                          className={`cell-description${libraryMode ? "" : " has-order-controls"}${libraryMode || simplifiedTmde ? " instrument-library-expanded-description" : ""}`}
+                          className={`cell-description${libraryMode ? "" : " has-order-controls"}${simplifiedTmde ? " instrument-library-expanded-description" : ""}`}
                           title={tmde.name}
                         >
-                          {libraryMode ? libraryRenderSpecifications?.(tmde.id) : simplifiedTmde && renderSpecificationsButton("tmde", tmde)}
+                          {simplifiedTmde && renderSpecificationsButton("tmde", tmde)}
                           {!libraryMode && <InstrumentOrderControls instruments={sessionData.tmdes || []} functionKey={tmdeFnKey}
                             onMoveUp={() => moveInstrument("tmde", tmde.id, tmdeFnKey, -1)}
                             onMoveDown={() => moveInstrument("tmde", tmde.id, tmdeFnKey, 1)}
@@ -10701,6 +10807,7 @@ const SummaryDashboard = ({
                   );
                 })
               )}
+              {libraryRows.hasMore && <tr key={libraryRows.limit} ref={libraryRows.sentinelRef} aria-hidden="true"><td colSpan={tmdeTableColumns.keys.length} /></tr>}
             </tbody>
           </table>
         </div>
@@ -11368,31 +11475,29 @@ function DetailedView({
         (selection[itemStateKey(role, source.id)] || []).map(id => ({ kind: role, source, id }))))
       : [{ kind, source: item, id: rangeId }];
     const clip = collectRangeClipboard(selected, depth);
-    if (!clip.ranges.length) return null;
+    if (!clip.ranges.length && !clip.uncertainties.length) return null;
     instrumentClipboard = null;
     claimWorkspaceClipboard("range");
     rangeClipboard = { kind, ...clip };
-    const count = depth ? new Set(clip.ranges.map(entry => JSON.stringify(qualifierAt(entry.range, depth)))).size
-      : new Set(clip.ranges.map(entry => entry.range.qualifierGroupId || entry.range.id)).size;
-    showToast?.(`${count} ${depth ? "Qualifier" : "Range"}${count === 1 ? "" : "s"} ${mode === "cut" ? "cut" : "copied"} to clipboard`);
+    showToast?.(`${clipboardCountLabel(clip, depth)} ${mode === "cut" ? "cut" : "copied"} to clipboard`);
     return clip;
   };
   const cutRange = (kind, item, range, depth = clipboardDepthRef.current, selection = selectedRangeIds) => {
     const clip = copyRange(kind, item, rangeIdOf(range), "cut", depth, selection);
     if (clip) handleDeleteSelectedRanges(clip.selection, depth);
   };
-  const pasteRange = (kind, item, activeRangeId) => {
+  const pasteRange = (kind, item, activeRangeId, afterUncertaintyId = null) => {
     if (!onSessionSave || !currentRangeClipboard()) return;
-    const { item: updated, newRangeId } = pasteRangeClipboard(item, activeRangeId, rangeClipboard, clipboardDepthRef.current || 1);
+    const { item: updated, newRangeId } = pasteRangeClipboard(item, activeRangeId, rangeClipboard, clipboardDepthRef.current || 1, afterUncertaintyId);
     persistInlineItemDetail(kind, updated);
     const setIdx = kind === "uut" ? setLocalRangeIndices : setTmdeRangeIndices;
     const resolved = resolveUutRangeHelper(updated, {}, null, null).ranges || [];
     const newIdx = resolved.findIndex((r) => sameId(r.id, newRangeId));
     if (newIdx >= 0) setIdx((prev) => ({ ...prev, [item.id]: newIdx }));
   };
-  const openUncertaintyRowMenu = (event, item, source) => {
+  const openUncertaintyRowMenu = (event, kind, item, source) => {
     event.preventDefault(); event.stopPropagation();
-    const key = itemStateKey("tmde", item.id), id = uncertaintyRowId(source.id);
+    const key = itemStateKey(kind, item.id), id = uncertaintyRowId(source.id);
     const selection = lastSelectionTarget === "range" && selectedRangeIds[key]?.includes(id)
       ? selectedRangeIds : { [key]: [id] };
     setSelectedRangeIds(selection);
@@ -11400,8 +11505,16 @@ function DetailedView({
     setSelectedUutIds((sessionData.uuts || []).filter(row => selection[itemStateKey("uut", row.id)]?.length).map(row => row.id));
     setSelectedTmdeIds((sessionData.tmdes || []).filter(row => selection[itemStateKey("tmde", row.id)]?.length).map(row => row.id));
     const count = Object.values(selection).reduce((sum, ids) => sum + ids.length, 0);
-    setRowMenu({ x: event.clientX, y: event.clientY, items: [{
-      label: count > 1 ? "Delete Selected Rows" : "Delete Uncertainty", icon: faTrashAlt, className: "destructive",
+    const noun = count > 1 ? "Selected Rows" : "Uncertainty";
+    const { activeRange } = resolveUutRangeHelper(item, kind === "uut" ? localRangeIndices : tmdeRangeIndices, null, null);
+    setRowMenu({ x: event.clientX, y: event.clientY, items: [
+      { label: `Copy ${noun}`, icon: faCopy, action: () => copyRange(kind, item, id, "copy", 0, selection) },
+      { label: `Cut ${noun}`, icon: faScissors, action: () => cutRange(kind, item, { id }, 0, selection) },
+      ...(currentRangeClipboard() && !currentRangeClipboard().depth ? [{ label: clipboardPasteLabel(currentRangeClipboard()), icon: faPaste,
+        action: () => pasteRange(kind, item, rangeIdOf(activeRange), id) }] : []),
+      { type: "divider" },
+      {
+      label: `Delete ${noun}`, icon: faTrashAlt, className: "destructive",
       action: () => handleDeleteSelectedRanges(selection),
     }] });
   };
@@ -11433,6 +11546,7 @@ function DetailedView({
         : [String(rangeId)] };
     setSelectedRangeIds(selection);
     const noun = depth ? "Qualifier" : "Range";
+    const selectedRows = depth ? { count: 1 } : selectedRowsForDelete(sessionData, selection);
     const canPaste = !!currentRangeClipboard();
     const canDelete = Boolean(rangeId);
     const items = [
@@ -11450,7 +11564,7 @@ function DetailedView({
     }
     if (canPaste) {
       items.push({
-        label: currentRangeClipboard()?.depth ? "Paste Qualifiers" : "Paste Range",
+        label: clipboardPasteLabel(currentRangeClipboard()),
         icon: faPaste,
         action: () => pasteRange(kind, item, rangeId),
       });
@@ -11458,10 +11572,11 @@ function DetailedView({
     if (canDelete) {
       items.push({ type: "divider" });
       items.push({
-        label: `Delete ${noun}`,
+        label: selectedRows.label || `Delete ${noun}`,
         icon: faTrashAlt,
         className: "destructive",
-        action: () => depth ? handleDeleteSelectedRanges(selection, depth) : deleteRangeDetail(kind, item, rangeId),
+        action: () => selectedRows.count > 1 ? handleDeleteSelectedRanges(selectedRows.selection)
+          : depth ? handleDeleteSelectedRanges(selection, depth) : deleteRangeDetail(kind, item, rangeId),
       });
     }
     items.push({ type: "divider" });
@@ -11491,10 +11606,6 @@ function DetailedView({
         return;
       }
       const key = e.key.toLowerCase();
-      if ((key === "c" || key === "x") && lastSelectionTarget === "range" &&
-          Object.values(selectedRangeIds).some(ids => ids.some(isUncertaintyRowId))) {
-        e.preventDefault(); e.stopImmediatePropagation(); return;
-      }
       const oneUut = selectedUutIds.length === 1 ? selectedUutIds[0] : null;
       const oneTmde = selectedTmdeIds.length === 1 ? selectedTmdeIds[0] : null;
       const kind = selectedUutIds.length ? "uut" : selectedTmdeIds.length ? "tmde" : null;
@@ -11504,20 +11615,22 @@ function DetailedView({
         );
 
       // Expanded instrument → copy/cut/paste act on the active range.
-      if (kind && (lastSelectionTarget === "range" || (key === "v" && currentRangeClipboard()))) {
+      if (kind && (lastSelectionTarget === "range" || onlyUncertaintyRowsSelected(selectedRangeIds) || (key === "v" && currentRangeClipboard()))) {
         const target = getSelectedRangeTargetDetail(kind);
         if (target?.activeRange) {
           if (key === "c" || key === "x") {
             e.preventDefault();
             e.stopImmediatePropagation();
-            if (key === "x") cutRange(kind, target.item, target.activeRange);
-            else copyRange(kind, target.item, rangeIdOf(target.activeRange));
+            const row = clipboardTargetRow(selectedRangeIds[itemStateKey(kind, target.item.id)], target.activeRange);
+            if (key === "x") cutRange(kind, target.item, row);
+            else copyRange(kind, target.item, rangeIdOf(row));
             return;
           }
           if (key === "v" && currentRangeClipboard()) {
             e.preventDefault();
             e.stopImmediatePropagation();
-            pasteRange(kind, target.item, rangeIdOf(target.activeRange));
+            pasteRange(kind, target.item, rangeIdOf(target.activeRange),
+              selectedRangeIds[itemStateKey(kind, target.item.id)]?.find(isUncertaintyRowId));
             return;
           }
         }
@@ -12340,14 +12453,45 @@ function DetailedView({
     setPendingRangeEditKey(`${itemStateKey(kind, item.id)}:${rangeKey}`);
   };
 
-  const saveInstrumentSources = (item, transform) => {
-    const current = latestSessionDataRef.current.tmdes?.find(entry => sameId(entry.id, item.id)) || item;
-    persistInlineItemDetail("tmde", withInstrumentUncertaintySources(current, transform(instrumentUncertaintySources(current))));
+  const saveInstrumentSources = (kind, item, transform) => {
+    const current = latestSessionDataRef.current[kind === "uut" ? "uuts" : "tmdes"]?.find(entry => sameId(entry.id, item.id)) || item;
+    persistInlineItemDetail(kind, withInstrumentUncertaintySources(current, transform(instrumentUncertaintySources(current))));
   };
-  const addInstrumentSource = (item, kind, range) => saveInstrumentSources(item, sources => [...sources, {
+  const addInstrumentSource = (role, item, kind, range) => saveInstrumentSources(role, item, sources => [...sources, {
     id: uuidv4(), name: "", kind, tolerance: {},
     ...(kind !== "parametric" ? { dynamicDefinition: createDynamicDefinition(kind, range, range) } : {}),
   }]);
+  // Additional uncertainties sit under the ranges of either instrument role.
+  const renderInstrumentSources = (kind, item, { rowKey, functionKey, activeRange, isSelected }) => {
+    const sources = instrumentUncertaintySources(item);
+    const selectionKey = itemStateKey(kind, item.id);
+    const { qualifierEnabled } = kind === "uut" ? uutTableColumns : tmdeTableColumns;
+    return sources.map((source, sourceIndex) => {
+      const rowId = uncertaintyRowId(source.id);
+      const isRowSelected = selectedRangeIds[selectionKey]?.includes(rowId);
+      return <InstrumentUncertaintyRow key={source.id} source={source} sourceIndex={sourceIndex} sourceCount={sources.length}
+        qualifierEnabled={qualifierEnabled} includeDistribution={kind === "tmde"}
+        onAddSecondary={type => addInstrumentSource(kind, item, type, activeRange)}
+        showRowActions={lastSelectionTarget === "range" && isRowSelected}
+        selected={isRowSelected ?? isSelected}
+        rowProps={{
+          "data-instrument-id": item.id,
+          "data-selection-key": selectionKey,
+          "data-range-group": itemStateKey(kind, rowKey),
+          "data-measurement-area": functionKey,
+          onMouseDownCapture: event => selectRangeRowDetail(event, kind, item, null, rowId, rowKey),
+          onClickCapture: event => { if (event.ctrlKey || event.metaKey || event.shiftKey) { event.preventDefault(); event.stopPropagation(); } },
+          onContextMenu: event => openUncertaintyRowMenu(event, kind, item, source),
+        }}
+        style={functionBadgeStyle(functionKey)}
+        activeRange={activeRange}
+        referencePoint={getInstrumentToleranceNominal(kind, item, activeRange)}
+        onChange={updated => saveInstrumentSources(kind, item, values => values.map(value => value.id === source.id ? updated : value))}
+        onRemove={() => saveInstrumentSources(kind, item, values => values.filter(value => value.id !== source.id))}
+        renderCustomAfter={anchor => customColumnsAfter(kind, customColumnsFor(kind), anchor, qualifierEnabled).map(column => <td key={column.key} data-custom-column={`custom:${column.key}`} />)}
+      />;
+    });
+  };
   const renderRangeRowCellsDetail = (
     kind,
     item,
@@ -12476,7 +12620,7 @@ function DetailedView({
           title={getSpecRows(tolerance, range.unit)[0]}
         >
           <InlineToleranceCell biasRole={kind}
-            onAddSecondary={kind === "tmde" ? type => addInstrumentSource(item, type, range) : undefined}
+            onAddSecondary={type => addInstrumentSource(kind, item, type, range)}
             referencePoint={getInstrumentToleranceNominal(kind, item, range)}
             tolerance={tolerance}
             activeRange={range}
@@ -12553,7 +12697,7 @@ function DetailedView({
   ) => (
     <GhostRangeRow
       key={`ghost-${kind}-${stateId}`}
-      unit={activeRange?.unit || ""}
+      unit={firstRangeUnit(item, rangeIdOf(activeRange))}
       includeDistribution={includeDistribution}
       dataGroup={itemStateKey(kind, stateId)}
       onMaterialize={(bounds, options) =>
@@ -13266,6 +13410,11 @@ function DetailedView({
     setIsEquationEditorOpen(false);
   }, [isDerived, testPointData?.id]);
 
+  // Budget rows can come from either instrument table; labels read both.
+  const budgetInstruments = useMemo(
+    () => [...(sessionData.tmdes || []), ...(sessionData.uuts || [])],
+    [sessionData.tmdes, sessionData.uuts],
+  );
   const relevantTmdes = useMemo(() => {
     // Detail view exposes the same TMDE inventory as Session Overview.
     return sessionData.tmdes || [];
@@ -14472,6 +14621,12 @@ function DetailedView({
             : [{ tmde, kind, comp }]),
       );
 
+      // A UUT's additional uncertainties belong to the measurement result, so
+      // they go in the final budget rather than an equation input's.
+      const uutSourceOptions = isDerived && !isDerivedFinalScope ? []
+        : (sessionData.uuts || []).filter(item => instrumentHasMeasurementArea(item, activePointFunctionKey)
+          && instrumentUncertaintySources(item).length > 0);
+
       // Manual components and repeatability are always addable to an input/final
       // budget (the scope carries the flags), so the menu opens for those even
       // when there's no TMDE / resolution / Type B source to offer.
@@ -14482,6 +14637,7 @@ function DetailedView({
         !resolutionOption &&
         tmdeResolutionOptions.length === 0 &&
         typeBOptions.length === 0 &&
+        uutSourceOptions.length === 0 &&
         !canAddManual &&
         !canAddRepeatability
       ) {
@@ -14502,6 +14658,7 @@ function DetailedView({
         resolutionOption,
         tmdeResolutionOptions,
         typeBOptions,
+        uutSourceOptions,
         canAddManual,
         canAddRepeatability,
         rect,
@@ -14526,13 +14683,13 @@ function DetailedView({
     ],
   );
 
-  const addBudgetTmde = (tmde, requestedRange = null, sourceId = "primary") => {
+  const addBudgetTmde = (tmde, requestedRange = null, sourceId = "primary", instrumentKind = "tmde") => {
     if (!budgetTmdePicker) return;
 
     {
       const scope = budgetTmdePicker.scope || {};
       const variableType = scope.variableType || scope.label || "";
-      const nominalPoint = isDerived ? scope.nominalPoint || null : uutNominal;
+      const nominalPoint = isDerived && instrumentKind === "tmde" ? scope.nominalPoint || null : uutNominal;
       // Budget usage is independent from an instrument assignment. Every click
       // creates a uniquely-addressable component instead of incrementing a
       // quantity on an earlier row.
@@ -14586,7 +14743,8 @@ function DetailedView({
           id: instanceId,
           componentId: instanceId,
           name: formatTmdeBudgetLabel(sourceTmde, component, suffix),
-          sourceTmdeId: sourceTmde.id ?? sourceTmde.sourceId,
+          // sourceTmdeId is reserved for TMDEs: point limits, TAR and bias read it.
+          ...(instrumentKind === "uut" ? { budgetSourceKind: "uut" } : { sourceTmdeId: sourceTmde.id ?? sourceTmde.sourceId }),
           tmdeBudgetSourceId: tmde.id ?? tmde.sourceId,
           tmdeBudgetRangeId: activeRange.rangeId ?? activeRange.id ?? "",
           tmdeBudgetRange: budgetRangeSnapshot(activeRange),
@@ -14958,6 +15116,21 @@ function DetailedView({
           {/* Grouped by the TYPE of uncertainty source so the user knows exactly
               what they're adding to the budget. */}
           {(() => {
+            const renderSourceChoices = (tmde, nominalPoint, instrumentKind = "tmde") => instrumentUncertaintySources(tmde).map(source => {
+                const type = source.kind === "table" ? "Table" : source.kind === "equation" ? "Equation" : "Manual";
+                const tolerance = source.kind === "table" || source.kind === "equation"
+                  ? { tmdeUncertaintyDefinition: source.dynamicDefinition } : source.tolerance || {};
+                const uncertainty = getCollapsedSpecRows(tolerance, nominalPoint).join("; ") || "Not Set";
+                const distribution = getBandDistLabel(tolerance);
+                const detail = `${source.name || "Uncertainty"} (${type}) | ${uncertainty} | ${distribution === "—" ? "Not Set" : distribution}`;
+                return <button key={source.id} type="button" className="budget-tmde-picker-range budget-tmde-picker-source"
+                  style={itemStyle} title={detail} onClick={() => addBudgetTmde(tmde, null, source.id, instrumentKind)}
+                  onMouseEnter={event => { event.currentTarget.style.background = "var(--input-background)"; }}
+                  onMouseLeave={event => { event.currentTarget.style.background = "transparent"; }}>
+                  <span className="budget-tmde-picker-range-mark" aria-hidden="true" />
+                  <span className="budget-tmde-picker-detail">{detail}</span>
+                </button>;
+              });
             const renderTmdeOption = (tmde) => {
               const scope = budgetTmdePicker.scope || {};
               const choices = getUsableBudgetRangeChoices(
@@ -14968,23 +15141,7 @@ function DetailedView({
                   requireFunctionMatch: false,
                 },
               );
-              const sources = instrumentUncertaintySources(tmde);
               const nominalPoint = isDerived ? scope.nominalPoint || null : uutNominal;
-              const renderSourceChoices = () => sources.map(source => {
-                const type = source.kind === "table" ? "Table" : source.kind === "equation" ? "Equation" : "Manual";
-                const tolerance = source.kind === "table" || source.kind === "equation"
-                  ? { tmdeUncertaintyDefinition: source.dynamicDefinition } : source.tolerance || {};
-                const uncertainty = getCollapsedSpecRows(tolerance, nominalPoint).join("; ") || "Not Set";
-                const distribution = getBandDistLabel(tolerance);
-                const detail = `${source.name || "Uncertainty"} (${type}) | ${uncertainty} | ${distribution === "—" ? "Not Set" : distribution}`;
-                return <button key={source.id} type="button" className="budget-tmde-picker-range budget-tmde-picker-source"
-                  style={itemStyle} title={detail} onClick={() => addBudgetTmde(tmde, null, source.id)}
-                  onMouseEnter={event => { event.currentTarget.style.background = "var(--input-background)"; }}
-                  onMouseLeave={event => { event.currentTarget.style.background = "transparent"; }}>
-                  <span className="budget-tmde-picker-range-mark" aria-hidden="true" />
-                  <span className="budget-tmde-picker-detail">{detail}</span>
-                </button>;
-              });
               // A one-choice instrument is one click target, with its range
               // description inside the same tile. Multiple choices retain the
               // instrument heading and indented children so scope stays clear.
@@ -15000,7 +15157,7 @@ function DetailedView({
                     {unitWarning && <FontAwesomeIcon icon={faExclamationTriangle} role="img" aria-label={unitWarning} />}{detail}
                   </span>
                 </button>
-                {renderSourceChoices()}
+                {renderSourceChoices(tmde, nominalPoint)}
                 </div>;
               }
               return (
@@ -15051,7 +15208,7 @@ function DetailedView({
                 </div>
                 );
                   })}
-                  {renderSourceChoices()}
+                  {renderSourceChoices(tmde, nominalPoint)}
                 </div>
               );
             };
@@ -15063,6 +15220,20 @@ function DetailedView({
                       TMDEs
                     </div>
                     {budgetTmdePicker.options.map(renderTmdeOption)}
+                  </div>
+                )}
+                {(budgetTmdePicker.uutSourceOptions || []).length > 0 && (
+                  <div className="budget-picker-section budget-picker-section--uut-uncertainty">
+                    <div className="budget-tmde-picker-category">UUT additional uncertainties</div>
+                    {budgetTmdePicker.uutSourceOptions.map(uut => (
+                      <div key={`uut-group-${uut.id}`} className="budget-tmde-picker-instrument">
+                        <button type="button" className="budget-tmde-picker-instrument-name" disabled>
+                          <FontAwesomeIcon icon={faTools} />
+                          <span>{getEquationTmdeLabel(uut)}</span>
+                        </button>
+                        {renderSourceChoices(uut, uutNominal, "uut")}
+                      </div>
+                    ))}
                   </div>
                 )}
               </>
@@ -15470,7 +15641,7 @@ function DetailedView({
               <tr className="measurement-inputs-match-status">
                 <td colSpan={3} style={{ color: calcStatusStyle.color, backgroundColor: calcStatusStyle.backgroundColor }}>
                   {calcStatusStyle.icon && <FontAwesomeIcon icon={calcStatusStyle.icon} />}{" "}
-                  {nominalPreview.unitsMatch ? "Does not match measurement point value" : "Does not match measurement point unit"}
+                  {nominalPreview.unitsMatch ? "Does not match test point value" : "Does not match test point unit"}
                 </td>
               </tr>
             </tfoot>
@@ -15573,7 +15744,7 @@ function DetailedView({
                   const specRows = getUutSpecRows(activeRange);
                   const rowSpan = !onSessionSave && specRows.length > 0 ? specRows.length : 1;
                   const isSelected = selectedUutIds.includes(uut.id);
-                  const showAllRanges = isShowingAllRangesDetail("uut", uutRowKey) || hasBlankRange(ranges);
+                  const showAllRanges = isShowingAllRangesDetail("uut", uutRowKey) || hasBlankRange(ranges) || instrumentUncertaintySources(uut).length > 0;
                   const visibleRangeRows = getVisibleRangeRows(
                     ranges,
                     activeIndex,
@@ -15585,7 +15756,7 @@ function DetailedView({
                   // columns line up (see the Session-Overview panel for rationale).
                   if (showAllRanges || visibleRangeRows.length > 1 || ranges.length === 1) {
                     const n = visibleRangeRows.length;
-                    const spanRows = n;
+                    const spanRows = n + instrumentUncertaintySources(uut).length;
                     const activeRangeIndex = localRangeIndices[uutRowKey] ?? activeIndex;
                     return (
                       <React.Fragment key={uutRowKey}>
@@ -15702,6 +15873,7 @@ function DetailedView({
                             </tr>
                           );
                         })}
+                        {renderInstrumentSources("uut", uut, { rowKey: uutRowKey, functionKey: uutFnKey, activeRange, isSelected })}
                       </React.Fragment>
                     );
                   }
@@ -16226,12 +16398,12 @@ function DetailedView({
                       <span>
                         Calculated:{" "}
                         <strong>
-                          {calculatedNominal?.toPrecision(6)} {nominalPreview.unitsMatch ? getUnitDisplayLabel(uutNominal?.unit || "") : ""}
+                          {groupDigits(formatNominal(calculatedNominal))} {nominalPreview.unitsMatch ? getUnitDisplayLabel(uutNominal?.unit || "") : ""}
                         </strong>
                       </span>
                     </div>
                     <div className="measurement-equation-status-target">
-                      Target {Number.isFinite(targetNominal) ? targetNominal.toPrecision(6) : "Not Set"} {getUnitDisplayLabel(uutNominal?.unit || "")}
+                      Target {Number.isFinite(targetNominal) ? groupDigits(formatNominal(targetNominal)) : "Not Set"} {getUnitDisplayLabel(uutNominal?.unit || "")}
                     </div>
                   </div>
                 )}
@@ -16506,26 +16678,7 @@ function DetailedView({
                                 </tr>
                               );
                             })}
-                          {sources.map((source, sourceIndex) => <InstrumentUncertaintyRow qualifierEnabled={tmdeTableColumns.qualifierEnabled} key={source.id} source={source} sourceIndex={sourceIndex} sourceCount={sources.length}
-                            onAddSecondary={type => addInstrumentSource(masterTmde, type, activeRange)}
-                            showRowActions={lastSelectionTarget === "range" && selectedRangeIds[itemStateKey("tmde", masterTmde.id)]?.includes(uncertaintyRowId(source.id))}
-                            selected={selectedRangeIds[itemStateKey("tmde", masterTmde.id)]?.includes(uncertaintyRowId(source.id)) ?? isSelectedRow}
-                            rowProps={{
-                              "data-instrument-id": masterTmde.id,
-                              "data-selection-key": itemStateKey("tmde", masterTmde.id),
-                              "data-range-group": itemStateKey("tmde", tmdeRowKey),
-                              "data-measurement-area": tmdeFnKey,
-                              onMouseDownCapture: event => selectRangeRowDetail(event, "tmde", masterTmde, null, uncertaintyRowId(source.id), tmdeRowKey),
-                              onClickCapture: event => { if (event.ctrlKey || event.metaKey || event.shiftKey) { event.preventDefault(); event.stopPropagation(); } },
-                              onContextMenu: event => openUncertaintyRowMenu(event, masterTmde, source),
-                            }}
-                            style={functionBadgeStyle(tmdeFnKey)}
-                            activeRange={activeRange}
-                            referencePoint={getInstrumentToleranceNominal("tmde", masterTmde, activeRange)}
-                            onChange={updated => saveInstrumentSources(masterTmde, values => values.map(value => value.id === source.id ? updated : value))}
-                            onRemove={() => saveInstrumentSources(masterTmde, values => values.filter(value => value.id !== source.id))}
-                            renderCustomAfter={anchor => customColumnsAfter("tmde", customColumnsFor("tmde"), anchor, tmdeTableColumns.qualifierEnabled).map(column => <td key={column.key} data-custom-column={`custom:${column.key}`} />)}
-                          />)}
+                          {renderInstrumentSources("tmde", masterTmde, { rowKey: tmdeRowKey, functionKey: tmdeFnKey, activeRange, isSelected: isSelectedRow })}
                       </React.Fragment>
                         );
                       }
@@ -16978,7 +17131,7 @@ function DetailedView({
               measurementAreaColor={resolveSessionMeasurementAreas(sessionData).find(area =>
                 area.key === measurementAreaKeyOf(testPointData)
               )?.color}
-              budgetInstruments={sessionData.tmdes || []}
+              budgetInstruments={budgetInstruments}
               budgetUut={(sessionData.uuts || []).find(uut => String(uut.id) === String(testPointData.activeUutId || testPointData.associatedUutIds?.[0]))}
               components={calcResults?.calculatedBudgetComponents || []}
               onRemove={onRemoveComponent}
@@ -17110,10 +17263,11 @@ const UncertaintyPanel = (props) => {
         libraryEmptyMessage={props.libraryEmptyMessage}
         libraryToolbar={props.libraryToolbar}
         onReviewSubmission={props.onReviewSubmission}
-        libraryRenderSpecifications={props.libraryRenderSpecifications}
+        onLibraryToggleRanges={props.onLibraryToggleRanges}
         libraryVisibleIds={props.libraryVisibleIds}
         libraryExpandedIds={props.libraryExpandedIds}
         libraryActiveId={props.libraryActiveId}
+        libraryQueryKey={props.libraryQueryKey}
         onLibraryExpand={props.onLibraryExpand}
         onLibraryDragStart={props.libraryReviewMode ? undefined : props.onLibraryDragStart}
         viewMode={viewMode}

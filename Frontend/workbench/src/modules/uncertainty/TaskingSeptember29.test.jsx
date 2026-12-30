@@ -29,16 +29,16 @@ it('opens one value field and retains the value while choosing a unit and prefix
     return <><SidebarPointItem point={point} onSave={save} onSelect={()=>{}} visibleColumns={{value:true}}/><output>{JSON.stringify(point.testPointInfo.parameter)}</output></>;
   }
   render(<Harness/>);
-  expect(screen.queryByRole('button',{name:'Measurement point unit base unit'})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Edit measurement point value'}));
+  expect(screen.queryByRole('button',{name:'Test point unit base unit'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Edit test point value'}));
   fireEvent.change(screen.getByPlaceholderText('Value'),{target:{value:'5'}});
-  fireEvent.click(screen.getByRole('button',{name:'Measurement point unit prefix'}));
+  fireEvent.click(screen.getByRole('button',{name:'Test point unit prefix'}));
   fireEvent.click(screen.getByRole('option',{name:/Kilo/}));
   expect(screen.getByRole('status')).toHaveTextContent('"value":"5","unit":"kUnits"');
   expect(unitSystem.toBaseUnit(5,'kUnits')).toBe(5000);
   screen.getByPlaceholderText('Value').focus();
   fireEvent.keyDown(screen.getByPlaceholderText('Value'),{key:'Enter'});
-  expect(screen.getByRole('button',{name:'Edit measurement point value'})).toHaveTextContent('5 kUnits');
+  expect(screen.getByRole('button',{name:'Edit test point value'})).toHaveTextContent('5 kUnits');
 });
 
 it('uses a changed manual floor unit as the full-scale reference for an unassigned point', () => {
@@ -68,7 +68,7 @@ it('allows mixed budget source types to move in the displayed order', () => {
   expect(names()[0]).toContain('Manual');
   fireEvent.click(within(container.querySelectorAll('.component-group-tbody > tr')[2]).getByRole('button',{name:'Move component up'}));
   expect(names()[1]).toContain('Repeatability');
-  expect(screen.getByRole('button',{name:'Edit repeatability measurements'})).toHaveTextContent('± 1.000 V');
+  expect(screen.getByRole('button',{name:'Edit repeatability measurements'})).toHaveTextContent('±1.000 V');
 });
 
 it('inserts tabular rows in place and retains unit prefix selection', () => {
@@ -84,16 +84,16 @@ it('inserts tabular rows in place and retains unit prefix selection', () => {
   render(<Harness/>);
   expect(screen.getByRole('columnheader',{name:'Uncertainty',exact:true})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Add table row after row 1'}));
-  expect(screen.getByLabelText('Measurement point row 3')).toHaveValue('100');
-  fireEvent.change(screen.getByLabelText('Measurement point row 2'),{target:{value:'99'}});
+  expect(screen.getByLabelText('Test point row 3')).toHaveValue('100');
+  fireEvent.change(screen.getByLabelText('Test point row 2'),{target:{value:'99'}});
   fireEvent.click(screen.getByRole('button',{name:'Add table row after row 1'}));
-  expect(screen.getByLabelText('Measurement point row 3')).toHaveValue('99');
-  expect(screen.getByLabelText('Measurement point row 4')).toHaveValue('100');
+  expect(screen.getByLabelText('Test point row 3')).toHaveValue('99');
+  expect(screen.getByLabelText('Test point row 4')).toHaveValue('100');
   fireEvent.click(screen.getByRole('button',{name:'Edit uncertainty unit'}));
   fireEvent.click(screen.getByRole('button',{name:'Uncertainty unit prefix'}));
   fireEvent.click(screen.getByRole('option',{name:/Kilo/}));
   expect(screen.getByRole('button',{name:'Uncertainty unit prefix'})).toHaveTextContent('k');
-  fireEvent.pointerDown(screen.getByLabelText('Measurement point row 1'));
+  fireEvent.pointerDown(screen.getByLabelText('Test point row 1'));
   expect(screen.queryByRole('button',{name:'Uncertainty unit prefix'})).not.toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Edit uncertainty unit'})).toHaveTextContent('k');
   fireEvent.click(screen.getByRole('button',{name:'Edit uncertainty unit'}));
@@ -113,9 +113,9 @@ it('edits the Point header unit independently and preserves physical lookup valu
   fireEvent.click(within(pointHeader).getByRole('button',{name:'Edit point unit'}));
   fireEvent.click(screen.getByRole('button',{name:'Point unit prefix'}));
   fireEvent.click(screen.getByRole('option',{name:/Milli/}));
-  fireEvent.pointerDown(screen.getByLabelText('Measurement point row 1'));
+  fireEvent.pointerDown(screen.getByLabelText('Test point row 1'));
   expect(screen.getByRole('columnheader',{name:'Point mV'})).toBeInTheDocument();
-  expect(screen.getByLabelText('Measurement point row 1')).toHaveValue('1000');
+  expect(screen.getByLabelText('Test point row 1')).toHaveValue('1000');
   expect(screen.getByRole('columnheader',{name:'Uncertainty V'})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Edit point unit'}));
   expect(screen.getByRole('button',{name:'Point unit prefix'})).toHaveTextContent('m');

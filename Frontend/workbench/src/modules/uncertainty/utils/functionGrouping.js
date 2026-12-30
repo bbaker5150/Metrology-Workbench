@@ -163,7 +163,7 @@ const formatFunctionDependencyList = (dependencies = {}) => {
   const labels = [
     [dependencies.uuts?.length || 0, "UUT"],
     [dependencies.tmdes?.length || 0, "TMDE"],
-    [dependencies.measurementPoints?.length || 0, "measurement point"],
+    [dependencies.measurementPoints?.length || 0, "test point"],
   ]
     .filter(([count]) => count > 0)
     .map(([count, label]) => `${count} ${label}${count === 1 ? "" : "s"}`);

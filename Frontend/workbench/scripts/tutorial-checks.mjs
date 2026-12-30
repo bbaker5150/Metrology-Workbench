@@ -122,7 +122,7 @@ export async function checkTutorial({frame,page,until,check}) {
   }));
   await selectStep('column-menu');
   await frame.getByRole('button',{name:'Columns',exact:true}).click();
-  const menu=frame.getByRole('dialog',{name:'Visible measurement point columns',exact:true});
+  const menu=frame.getByRole('dialog',{name:'Visible test point columns',exact:true});
   await menu.waitFor();
   await assertCard('tutorial navigation remains clickable above the native column popover');
   check('tutorial spotlights the current column menu',await until(()=>menu.evaluate(node=>{

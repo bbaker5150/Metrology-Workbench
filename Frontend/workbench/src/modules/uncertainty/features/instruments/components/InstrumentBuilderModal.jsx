@@ -281,7 +281,8 @@ const InstrumentBuilderModal = ({ isOpen, onClose, onSave, onDelete, initialData
     if (!activeFunction) return;
     // Resolution is editable in the ranges table (Resolution column) and flows
     // into a UUT's uncertainty budget when "include in budget" is ticked.
-    const newRange = { id: Date.now(), min: 0, max: 0, unit: "", unitless: true, resolution: 0, tolerances: {} };
+    const unit = activeFunction.ranges[0]?.unit || "";
+    const newRange = { id: Date.now(), min: 0, max: 0, unit, ...(unit ? {} : { unitless: true }), resolution: 0, tolerances: {} };
     const updatedRanges = [...activeFunction.ranges, newRange].sort((a, b) => parseFloat(a.min) - parseFloat(b.min));
     setInstrument(prev => ({ ...prev, functions: prev.functions.map(f => f.id === activeFunctionId ? { ...f, ranges: updatedRanges } : f) }));
   };

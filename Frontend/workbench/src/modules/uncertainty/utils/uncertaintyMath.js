@@ -1,3 +1,4 @@
+import { groupDigits } from "./digitGrouping";
 import { DIMENSIONS_BY_QUANTITY } from "./unitDimensions";
 import { createCompoundUnitResolver } from "./compoundUnits";
 import { inputSymbol } from "./budgetScope";
@@ -428,7 +429,8 @@ export const getUnitDisplayLabel = (unit) => {
   const definition = unitSystem.units[key];
   if (definition?.prefixKey) {
     const symbol = definition.prefixKey === "u" ? "µ" : definition.prefixKey;
-    const base = getUnitDisplayLabel(definition.prefixBase);
+    // The period only separates bare "in." from the word; "µin" needs none.
+    const base = getUnitDisplayLabel(definition.prefixBase).replace(/^in\.$/, "in");
     return /[^a-zA-Z]/.test(definition.prefixBase) ? `${symbol}(${base})` : `${symbol}${base}`;
   }
   return key;
@@ -1026,8 +1028,8 @@ export const getToleranceSummary = (toleranceData) => {
     const highText = preserveNotation ? floorBoundText(part.high ?? high, high < 0) : high;
     const lowText = preserveNotation ? floorBoundText(part.low != null && part.low !== "" ? part.low : part.high ?? low, low < 0) : low;
     if ((preserveNotation ? floorBoundsAreSymmetric(high, low) : Math.abs(high + low) < 1e-9) && high > 0)
-      return `±${highText} ${unitLabel}`;
-    return `${high < 0 ? "" : "+"}${highText}/${low > 0 ? "+" : ""}${lowText} ${unitLabel}`;
+      return `±${groupDigits(highText)}${unitLabel === "%" ? "" : " "}${unitLabel}`;
+    return `${high < 0 ? "" : "+"}${groupDigits(highText)}/${low > 0 ? "+" : ""}${groupDigits(lowText)} ${unitLabel}`;
   };
 
   const parts = [];

@@ -57,7 +57,7 @@ export async function checkSeptember21Collapse({ frame, page, saved, until, chec
   await area.getByRole('button', { name: 'Add direct point', exact: true }).click();
   const point = area.locator('.point-grid-item').first();
   await point.locator('input.sidebar-inline-input.value').fill('5'); await point.locator('input.sidebar-inline-input.value').press('Enter');
-  const unit = point.getByRole('combobox', { name: 'Measurement point unit', exact: true });
+  const unit = point.getByRole('combobox', { name: 'Test point unit', exact: true });
   const freshPoint = () => saved().testPoints.find(p => p.testPointInfo?.measurementArea === 'Fresh Area');
   check('point stays unassigned and unitless despite an existing same-area Fahrenheit UUT', await until(() => freshPoint()?.testPointInfo.parameter.value === '5') && await unit.inputValue() === '' && !freshPoint().associatedUutIds.length);
   await capture('e4-unassigned-unit');

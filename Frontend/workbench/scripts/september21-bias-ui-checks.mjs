@@ -52,7 +52,7 @@ export async function checkSeptember21BiasUi({ frame, page, saved, until, check 
   await freshArea.getByRole('button', { name: 'Add direct point', exact: true }).click();
   const fresh = freshArea.locator('.point-grid-item').first();
   await fresh.locator('input.sidebar-inline-input.value').fill('5'); await fresh.locator('input.sidebar-inline-input.value').press('Enter');
-  const unit = fresh.getByRole('combobox', { name: 'Measurement point unit', exact: true });
+  const unit = fresh.getByRole('combobox', { name: 'Test point unit', exact: true });
   check('TMDE and area metadata cannot preassign a new point unit', await unit.inputValue() === '' && await unit.locator('option[value="A"]').count() === 1);
   await fresh.getByRole('button', { name: 'UUT', exact: true }).click();
   await frame.locator('.inline-unit-menu').getByRole('button', { name: 'Add UUT to this measurement area', exact: true }).click();
