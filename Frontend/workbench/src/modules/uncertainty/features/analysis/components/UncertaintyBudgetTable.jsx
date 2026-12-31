@@ -309,7 +309,7 @@ const DeviationFlag = ({ component }) => {
     >
       <FontAwesomeIcon
         icon={faExclamationTriangle}
-        style={{ fontSize: "0.78em" }}
+        style={{ fontSize: "var(--type-small)" }}
       />
     </span>
   );
@@ -347,7 +347,7 @@ const ManualValueCell = ({ component, onCommit, suffix, displayText }) => {
           borderBottom: "1px dotted var(--border-color)",
         }}
       >
-        {displayText ?? <>{original ? `±${groupDigits(original)}` : "—"}{suffix ? ` ${suffix}` : ""}</>}
+        {displayText ?? <>{original ? `±${groupDigits(original)}` : BLANK}{suffix ? ` ${suffix}` : ""}</>}
       </span>
     );
   }

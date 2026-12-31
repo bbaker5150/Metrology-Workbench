@@ -1,3 +1,4 @@
+import { BLANK } from "../../../utils/blankValue";
 import SymbolButton from "../../../components/common/SymbolButton";
 import { createPortal } from "react-dom";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -244,7 +245,7 @@ export default function DynamicUncertaintyFields({
                       aria-invalid={cell.key === "point" && Boolean(pointErrors[index])}
                       title={cell.key === "point" ? pointErrors[index] || "Enter a point or an inclusive range, such as 50 to 100." : undefined}
                       data-has-value={String(cell.key === "point" ? row.point ?? "" : row.values?.[cell.column]?.[cell.key] ?? "").trim() !== ""}
-                      placeholder="—" value={cell.key === "point" ? pointValue(row) : row.values?.[cell.column]?.[cell.key] ?? ""}
+                      placeholder={BLANK} value={cell.key === "point" ? pointValue(row) : row.values?.[cell.column]?.[cell.key] ?? ""}
                       onFocus={() => { if (!readOnly && cell.key === "point") setPointDraft({ definitionId: draft.id, rowId: row.id, unit: measurementUnit, value: String(displayPoint(row.point) ?? "") }); }}
                       onBlur={() => { if (cell.key === "point") setPointDraft(null); }}
                       onChange={event => {

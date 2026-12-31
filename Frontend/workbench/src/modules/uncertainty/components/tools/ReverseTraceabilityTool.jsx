@@ -229,7 +229,7 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
   };
 
   const labelStyle = { 
-    fontSize: '0.7rem', 
+    fontSize: 'var(--type-small)', 
     fontWeight: '700', 
     color: 'var(--text-color-muted)', 
     textTransform: 'uppercase', 
@@ -240,7 +240,7 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
   const inputStyle = { 
     width: '100%', 
     padding: '8px 10px', 
-    fontSize: '0.9rem', 
+    fontSize: 'var(--type-body)', 
     fontFamily: 'var(--main-font)',
     borderRadius: '6px', 
     border: '1px solid var(--border-color)', 
@@ -249,19 +249,6 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
     transition: 'border-color 0.2s',
     outline: 'none'
   };
-
-  const tabButtonStyle = (isActive) => ({
-    flex: 1, 
-    padding: '10px', 
-    background: 'transparent', 
-    border: 'none', 
-    color: isActive ? 'var(--primary-color)' : 'var(--text-color-muted)',
-    borderBottom: isActive ? '2px solid var(--primary-color)' : '1px solid var(--border-color)',
-    fontWeight: '600', 
-    fontSize: '0.85rem',
-    cursor: 'pointer', 
-    transition: 'all 0.2s'
-  });
 
   return (
     <div className="floating-tool" style={containerStyle} ref={nodeRef}>
@@ -326,7 +313,7 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
                 <input 
                     type="date" 
                     value={startDate} onChange={e => setStartDate(e.target.value)}
-                    style={{...inputStyle, fontSize: '0.8rem'}}
+                    style={{...inputStyle, fontSize: 'var(--type-body)'}}
                 />
             </div>
             <div>
@@ -334,7 +321,7 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
                 <input 
                     type="date" 
                     value={endDate} onChange={e => setEndDate(e.target.value)}
-                    style={{...inputStyle, fontSize: '0.8rem'}}
+                    style={{...inputStyle, fontSize: 'var(--type-body)'}}
                 />
             </div>
             <div>
@@ -360,16 +347,16 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
         </div>
         
         {/* --- Navigation Tabs --- */}
-        <div style={{display:'flex', marginTop: '5px'}}>
+        <div className="analysis-tabs" style={{ flexShrink: 0, margin: '4px 0 0' }}>
             <button 
                 onClick={() => setActiveTab("results")}
-                style={tabButtonStyle(activeTab === "results")}
+                className={activeTab === "results" ? "active" : ""}
             >
                 <FontAwesomeIcon icon={faList} style={{marginRight:'6px'}}/> Analysis
             </button>
             <button 
                 onClick={() => setActiveTab("graph")}
-                style={tabButtonStyle(activeTab === "graph")}
+                className={activeTab === "graph" ? "active" : ""}
             >
                 <FontAwesomeIcon icon={faChartLine} style={{marginRight:'6px'}}/> Projection
             </button>
@@ -416,7 +403,7 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
                                 borderLeftColor: analysis.statusColor
                             }}>
                                 <div style={{ 
-                                    fontSize: '0.75rem', 
+                                    fontSize: 'var(--type-body)', 
                                     fontWeight: '700', 
                                     color: 'var(--text-color-muted)', 
                                     textTransform: 'uppercase', 
@@ -428,11 +415,11 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
                                     <FontAwesomeIcon icon={analysis.isOut ? faExclamationTriangle : faCheckCircle} style={{ color: analysis.statusColor }} />
                                     Recommendation
                                 </div>
-                                <div style={{ fontWeight: '700', fontSize: '1.1rem', color: analysis.statusColor }}>
+                                <div style={{ fontWeight: '700', fontSize: 'var(--type-name)', color: analysis.statusColor }}>
                                     {analysis.recommendation}
                                 </div>
                                 {analysis.isOut && (
-                                     <div style={{ fontSize: '0.85rem', marginTop: '5px', color: 'var(--text-color)', opacity: 0.8 }}>
+                                     <div style={{ fontSize: 'var(--type-body)', marginTop: '5px', color: 'var(--text-color)', opacity: 0.8 }}>
                                         Reliability dropped to <strong>{analysis.intervalHealth}%</strong> of interval.
                                      </div>
                                 )}
@@ -446,11 +433,11 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
                                     borderRadius: '6px',
                                     border: '1px solid var(--seal-background-color-derived)' 
                                 }}>
-                                    <span style={{display: 'block', fontSize: '0.7rem', color: 'var(--seal-background-color-derived)', fontWeight: '700', marginBottom: '4px'}}>LINEAR FAIL</span>
-                                    <div style={{fontSize: '0.9rem', fontWeight: '600', color: 'var(--text-color)'}}>
+                                    <span style={{display: 'block', fontSize: 'var(--type-small)', color: 'var(--seal-background-color-derived)', fontWeight: '700', marginBottom: '4px'}}>LINEAR FAIL</span>
+                                    <div style={{fontSize: 'var(--type-body)', fontWeight: '600', color: 'var(--text-color)'}}>
                                         {analysis.linearDate?.toISOString().split('T')[0]}
                                     </div>
-                                    <div style={{fontSize: '0.75rem', color: 'var(--text-color-muted)'}}>
+                                    <div style={{fontSize: 'var(--type-body)', color: 'var(--text-color-muted)'}}>
                                         {analysis.linMonthsToFail} months
                                     </div>
                                 </div>
@@ -464,11 +451,11 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
                                     overflow: 'hidden'
                                 }}>
                                     <div style={{position:'absolute', top:0, right:0, width:'0', height:'0', borderStyle:'solid', borderWidth:'0 25px 25px 0', borderColor: 'transparent #f59e0b transparent transparent', opacity: 0.2}}></div>
-                                    <span style={{display: 'block', fontSize: '0.7rem', color: '#f59e0b', fontWeight: '700', marginBottom: '4px'}}>EXPONENTIAL FAIL</span>
-                                    <div style={{fontSize: '0.9rem', fontWeight: '700', color: 'var(--text-color)'}}>
+                                    <span style={{display: 'block', fontSize: 'var(--type-small)', color: '#f59e0b', fontWeight: '700', marginBottom: '4px'}}>EXPONENTIAL FAIL</span>
+                                    <div style={{fontSize: 'var(--type-body)', fontWeight: '700', color: 'var(--text-color)'}}>
                                         {analysis.expDate?.toISOString().split('T')[0]}
                                     </div>
-                                    <div style={{fontSize: '0.75rem', color: '#f59e0b'}}>
+                                    <div style={{fontSize: 'var(--type-body)', color: '#f59e0b'}}>
                                         {analysis.expMonthsToFail} months
                                     </div>
                                 </div>
@@ -484,7 +471,7 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
                     height: '280px', 
                     width: '100%', 
                     marginTop: '15px',
-                    fontSize: '0.75rem',
+                    fontSize: 'var(--type-body)',
                     backgroundColor: 'var(--background-color)',
                     borderRadius: '8px',
                     padding: '10px',
@@ -500,13 +487,13 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
                             <LineChart data={analysis.chartData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
                                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
                                 <XAxis dataKey="date" hide={true} />
-                                <YAxis domain={['auto', 'auto']} style={{ fontSize: '0.7rem' }} tick={{fill: 'var(--text-color-muted)'}} stroke="var(--border-color)" />
+                                <YAxis domain={['auto', 'auto']} style={{ fontSize: 'var(--type-small)' }} tick={{fill: 'var(--text-color-muted)'}} stroke="var(--border-color)" />
                                 <Tooltip 
                                     contentStyle={{ backgroundColor: 'var(--content-background)', borderColor: 'var(--border-color)', color: 'var(--text-color)', borderRadius: '6px', boxShadow: '0 4px 10px rgba(0,0,0,0.1)' }}
-                                    itemStyle={{ fontSize: '0.8rem', padding: 0 }}
-                                    labelStyle={{ fontSize: '0.7rem', color: 'var(--text-color-muted)', marginBottom: '4px' }}
+                                    itemStyle={{ fontSize: 'var(--type-body)', padding: 0 }}
+                                    labelStyle={{ fontSize: 'var(--type-small)', color: 'var(--text-color-muted)', marginBottom: '4px' }}
                                 />
-                                <Legend wrapperStyle={{ fontSize: '0.7rem', paddingTop: '10px' }}/>
+                                <Legend wrapperStyle={{ fontSize: 'var(--type-small)', paddingTop: '10px' }}/>
                                 
                                 {/* Linear: Purple (Derived/Standard Calculation) */}
                                 <Line 
@@ -528,7 +515,7 @@ const ReverseTraceabilityTool = ({ isOpen, onClose }) => {
                                     dot={false} 
                                     isAnimationActive={false} 
                                 />
-                                <ReferenceLine y={analysis.chartData[0]?.Limit} label={{ value: 'Tol', fill: 'var(--status-bad)', fontSize: '0.7rem' }} stroke="var(--status-bad)" strokeDasharray="3 3" />
+                                <ReferenceLine y={analysis.chartData[0]?.Limit} label={{ value: 'Tol', fill: 'var(--status-bad)', fontSize: 11 }} stroke="var(--status-bad)" strokeDasharray="3 3" />
                             </LineChart>
                         </ResponsiveContainer>
                     )}

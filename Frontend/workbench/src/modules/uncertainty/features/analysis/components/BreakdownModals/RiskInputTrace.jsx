@@ -93,6 +93,6 @@ export default function RiskInputTrace({ modalType, results, trace }) {
       </>}
     </section>
     <h5>4. Follow the calculation for this metric</h5>
-    <p>The substituted equations below show the normalization, probability calculation, and any guardband or interval adjustment. Probability 0.01 means 1%; N/A means the model cannot supply that quantity with the available inputs.</p>
+    <p>The substituted equations below show the normalization, probability calculation, and any guardband or interval adjustment. Probability 0.01 means 1%; N/A or a dash (–) means the model cannot supply that quantity with the available inputs.</p>
   </div>;
 }

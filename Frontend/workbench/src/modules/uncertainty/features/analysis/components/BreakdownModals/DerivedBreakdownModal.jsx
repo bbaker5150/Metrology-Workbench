@@ -1,3 +1,4 @@
+import { BLANK } from "../../../../utils/blankValue";
 import SymbolButton from "../../../../components/common/SymbolButton";
 import * as math from "../../../../utils/equationMath";
 import React, { useMemo } from 'react';
@@ -285,7 +286,7 @@ const DerivedBreakdownModal = ({ isOpen, onClose, breakdownData }) => {
                             <h5>Final Budget Combination</h5>
                             <p>The Monte Carlo approximation is combined by RSS with UUT resolution and any manual final-budget components.</p>
                             <Latex>{`$$ u_y = \\mathbf{${formatNumberForLatex(combinedUncertaintyInDerivedUnit, 6)}} \\text{ ${derivedUnit}} $$`}</Latex>
-                            <strong>Final Combined Uncertainty: {Number.isFinite(combinedUncertaintyInDerivedUnit) ? `${formatSignificant(combinedUncertaintyInDerivedUnit, 6)} ${derivedUnit}` : 'N/A'}</strong>
+                            <strong>Final Combined Uncertainty: {Number.isFinite(combinedUncertaintyInDerivedUnit) ? `${formatSignificant(combinedUncertaintyInDerivedUnit, 6)} ${derivedUnit}` : BLANK}</strong>
                         </div>
                     </>
                 )}
@@ -384,7 +385,7 @@ const DerivedBreakdownModal = ({ isOpen, onClose, breakdownData }) => {
                     <Latex>{`$$ u_y = \\mathbf{${formatNumberForLatex(combinedUncertaintyInDerivedUnit, 5)}} \\text{ ${derivedUnit}} $$`}</Latex>
 
                     <hr style={{margin: '15px 0'}}/>
-                    <strong>Final Combined Uncertainty (<Latex>$u_y$</Latex>): {isNaN(combinedUncertaintyInDerivedUnit) ? 'N/A' : `${combinedUncertaintyInDerivedUnit.toPrecision(5)} ${derivedUnit}`}</strong>
+                    <strong>Final Combined Uncertainty (<Latex>$u_y$</Latex>): {isNaN(combinedUncertaintyInDerivedUnit) ? BLANK : `${combinedUncertaintyInDerivedUnit.toPrecision(5)} ${derivedUnit}`}</strong>
                 </div>}
 
                 {/* 2nd-order Taylor series summary — only for nonlinear equations
@@ -436,7 +437,7 @@ const DerivedBreakdownModal = ({ isOpen, onClose, breakdownData }) => {
                             {Number.isFinite(correctedMean) && (
                                 <Latex>{`$$ E[y] \\approx f(\\bar{x}) + \\Delta y = ${formatNumberForLatex(linearMean, 6)} + ${formatNumberForLatex(meanShift, 5)} = \\mathbf{${formatNumberForLatex(correctedMean, 6)}} \\text{ (${derivedUnit})} $$`}</Latex>
                             )}
-                            <p style={{ color: 'var(--text-color-muted)', fontSize: '0.9em' }}>
+                            <p style={{ color: 'var(--text-color-muted)', fontSize: 'var(--type-body)' }}>
                                 These second-order values are diagnostic only (diagonal terms only;
                                 correlations, manual components, and UUT resolution are not included;
                                 symmetric input distributions are assumed. For the authoritative

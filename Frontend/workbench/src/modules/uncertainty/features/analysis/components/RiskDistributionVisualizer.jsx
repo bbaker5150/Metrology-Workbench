@@ -1,3 +1,4 @@
+import { BLANK } from "../../../utils/blankValue";
 import { groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import { toKnownRiskDistribution } from "../../../utils/risk8/knownMeasurementRisk8";
@@ -28,7 +29,7 @@ const finite = (value, fallback = 0) => {
 
 const formatNumber = (value, digits = 5) => {
   const number = Number(value);
-  if (!Number.isFinite(number)) return "N/A";
+  if (!Number.isFinite(number)) return BLANK;
   if (number === 0) return "0";
   if (Math.abs(number) >= 1e12 || Math.abs(number) < 0.001) {
     return number.toExponential(3);

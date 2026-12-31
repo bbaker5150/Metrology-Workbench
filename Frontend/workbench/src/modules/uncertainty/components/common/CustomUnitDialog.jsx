@@ -285,7 +285,7 @@ export default function CustomUnitDialog({ isOpen, onClose, onSelect }) {
           onChange={chooseUnit} onDismiss={dismissUnit} />}
         <div className="correlation-modal-actions custom-unit-actions">
           <span id={fieldId + "-error"} className="custom-unit-feedback" role="status" aria-live="polite">{feedbackError}</span>
-          <button ref={applyRef} type="button" className="custom-unit-apply" disabled={!valid}
+          <button ref={applyRef} type="button" className="window-action" disabled={!valid}
             // Keep a tall preview from moving this button between press and
             // release. Keyboard navigation still previews normally on blur.
             onMouseDown={event => { if (event.button === 0) event.preventDefault(); }}

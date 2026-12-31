@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { newMeasurementAreaColor, resolveSessionMeasurementAreas } from "./measurementAreaGrouping";
 import { FUNCTION_COLOR_PALETTE } from "./functionGrouping";
-import { measurementAreaAccent } from "./measurementAreaColors";
+import { measurementAreaAccent, measurementAreaNameColor } from "./measurementAreaColors";
 it("randomizes new areas, avoids existing colors, and leaves saved colors unchanged", () => {
   const session = { measurementAreaGroups: [{ name: "First", color: FUNCTION_COLOR_PALETTE[0] }], uuts: [], tmdes: [], testPoints: [] };
   const before = JSON.stringify(session);
@@ -35,4 +35,11 @@ it("gives every automatic label readable contrast on light and dark surfaces", (
     for (const surface of ["#111a2e", "#1f2a40", "#27354c"]) expect(contrast(dark, surface)).toBeGreaterThanOrEqual(4.5);
   }
   expect(measurementAreaAccent("#ffff00")).toBe("#ffff00"); // explicitly chosen
+});
+
+it("lifts area names further than their bars in dark mode, including colors the user picked", () => {
+  expect(measurementAreaNameColor("#225d95")).toContain(measurementAreaAccent("#225d95"));
+  for (const color of ["#225d95", "#a10000"])
+    expect(measurementAreaNameColor(color)).toContain(`var(--area-name-lightener, ${color}) 38%`);
+  expect(measurementAreaNameColor(undefined)).toBeUndefined();
 });

@@ -11,11 +11,11 @@ describe("BugReportModal actions", () => {
     expect(onLoad).not.toHaveBeenCalled();
     rerender(<BugReportModal {...props} isOpen loadState={{ phase: "loading" }} />);
     expect(onLoad).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Submit report" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send report" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "History" }));
     expect(onLoad).toHaveBeenCalledOnce();
     expect(screen.getByRole("status")).toHaveTextContent("Loading feedback");
-    expect(screen.queryByRole("button", { name: "Submit report" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send report" })).toBeNull();
     rerender(<BugReportModal {...props} isOpen loadState={{ phase: "error", error: "Read denied" }} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Read denied");
     fireEvent.click(screen.getByRole("button", { name: "Retry feedback" }));
@@ -32,22 +32,22 @@ describe("BugReportModal actions", () => {
     render(<BugReportModal isOpen onSave={onSave} onLoad={onLoad} loadState={{ phase: "error", error: "Read denied" }} />);
     fireEvent.change(screen.getByPlaceholderText("Brief summary..."), { target: { value: "Display issue" } });
     fireEvent.change(screen.getByPlaceholderText("Describe the issue..."), { target: { value: "Keep these details" } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit report" }));
-    fireEvent.click(screen.getByRole("button", { name: "Submit report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
     expect(onSave).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "Submit report" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send report" })).toBeDisabled();
     await act(async () => rejectSave(new Error("Flow approval cancelled")));
     await screen.findByText("Failed to save report.");
     expect(screen.queryByText("Report submitted.")).toBeNull();
     expect(screen.getByPlaceholderText("Brief summary...")).toHaveValue("Display issue");
     expect(screen.getByPlaceholderText("Describe the issue...")).toHaveValue("Keep these details");
-    fireEvent.click(screen.getByRole("button", { name: "Submit report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
     expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Display issue" }), { create: true });
     expect(onLoad).not.toHaveBeenCalled();
     expect(await screen.findByText("Report submitted.")).toBeInTheDocument();
   });
-  it("uses the shared borderless check action for submit and completion", () => {
+  it("labels its main action and keeps a check action for completion", () => {
     render(
       <BugReportModal
         isOpen
@@ -68,9 +68,9 @@ describe("BugReportModal actions", () => {
       />,
     );
 
-    const submit = screen.getByRole("button", { name: "Submit report" });
-    expect(submit).toHaveClass("bug-report-check-action");
-    expect(submit).not.toHaveClass("nav-btn", "primary");
+    const submit = screen.getByRole("button", { name: "Send report" });
+    expect(submit).toHaveClass("window-action");
+    expect(submit).toHaveTextContent("Send report");
 
     fireEvent.click(screen.getByRole("button", { name: /History/ }));
     const complete = screen.getByRole("button", { name: "Mark Complete" });

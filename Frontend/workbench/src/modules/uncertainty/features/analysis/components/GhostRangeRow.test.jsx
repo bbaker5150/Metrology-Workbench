@@ -376,7 +376,7 @@ describe("inline resolution distribution", () => {
     const emptyResolution = screen.getByRole("button", { name: "Set resolution" });
     expect(emptyResolution).toHaveTextContent("Not Set");
     fireEvent.click(emptyResolution);
-    expect(screen.getByPlaceholderText("—")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("–")).toBeInTheDocument();
   });
 
   it("reopens resolution after a tolerance commit remounts the table row", () => {
@@ -969,7 +969,7 @@ describe("inline range editing", () => {
     );
 
     fireEvent.click(screen.getByTitle("Edit resolution"));
-    expect(screen.getByPlaceholderText("—")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("–")).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.getByTitle("Edit resolution")).toBeInTheDocument();
 

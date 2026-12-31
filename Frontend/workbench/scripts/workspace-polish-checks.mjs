@@ -269,7 +269,7 @@ export async function checkWorkspacePolish({ frame, page, saved, until, check })
     check(`${metric} plain click keeps the budget visible`, await frame.locator('.breakdown-modal-content').count() === 0);
     await card.click({ modifiers: ['Control'] });
     const modal = frame.locator('.breakdown-modal-content'); await modal.waitFor();
-    check(`${metric} Ctrl-click opens its calculation`, await modal.locator('.breakdown-modal-title').innerText().then(text => text.includes(metric === 'PFA' ? 'Accept' : 'Reject')));
+    check(`${metric} Ctrl-click opens its calculation`, await modal.locator('.breakdown-modal-title').textContent().then(text => text.includes(metric === 'PFA' ? 'Accept' : 'Reject')));
     await modal.locator('.modal-close-button').click();
   }
   check('risk cards omit the redundant gray captions', await frame.locator('.budget-decision-caption').count() === 0);

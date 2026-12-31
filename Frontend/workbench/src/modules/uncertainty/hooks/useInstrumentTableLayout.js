@@ -259,6 +259,17 @@ export default function useInstrumentTableLayout(containerRef) {
         }
       });
       if (!absolute) {
+        // "Distribution" is the one heading longer than its column's share.
+        const distribution = headers.findIndex(header => header.dataset.instrumentColumn === 'distribution');
+        const label = headers[distribution]?.querySelector('.instrument-resizable-header-content');
+        if (!library && label?.offsetWidth) {
+          const text = document.createRange();
+          text.selectNodeContents(label);
+          const style = getComputedStyle(headers[distribution]);
+          const scale = label.getBoundingClientRect().width / label.offsetWidth || 1;
+          requirements[distribution] = Math.max(requirements[distribution] || 0,
+            Math.ceil(text.getBoundingClientRect().width / scale) + 2 + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight));
+        }
         // Preserve wrapping in descriptions, but reserve space for their badges.
         table.querySelectorAll('.uut-description-content').forEach(wrapper => {
           const badge = wrapper.querySelector('.instrument-usage-badge, .active-uut-badge');

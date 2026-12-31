@@ -88,5 +88,5 @@ test.each([["reqPFA"], ["reliability"]])("a blank %s target blanks mitigation an
   const { container } = render(<RiskMitigationDashboard results={result.current.riskResults} onShowBreakdown={() => {}} />);
   expect(container.textContent).not.toMatch(/NaN|undefined/);
   const label = target === "reqPFA" ? "Required PFA" : "Measurement Reliability Target";
-  expect(container.textContent).toContain(`${label}N/A`);
+  expect(container.textContent).toContain(`${label}–`);
 });

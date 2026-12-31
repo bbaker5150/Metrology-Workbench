@@ -147,7 +147,7 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
                 top: position.y,
                 left: position.x,
                 width: '600px',
-                height: '750px',
+                height: '690px',
                 maxWidth: '95vw',
                 maxHeight: '90vh',
                 zIndex: 3000,
@@ -159,25 +159,14 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
             <div
                 className="window-header"
                 onMouseDown={handleMouseDown}
-                style={{
-                    padding: '12px 20px',
-                    borderBottom: '1px solid var(--border-color)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    cursor: 'move',
-                    backgroundColor: 'var(--background-secondary)',
-                    userSelect: 'none'
-                }}
             >
-                <h3 style={{ margin: 0, fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <h3>
                     <FontAwesomeIcon icon={faCommentDots} style={{ color: 'var(--primary-color)' }} />
                     Feedback & Issues
                 </h3>
                 <SymbolButton
                     onClick={onClose}
                     className="modal-close-button"
-                    style={{ position: 'static', fontSize: '1.2rem' }}
                  />
             </div>
 
@@ -185,7 +174,7 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
             <div className="bug-window-body" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
 
                 {/* Tabs */}
-                <div className="analysis-tabs" style={{ padding: '0 20px', marginTop: '15px', flexShrink: 0 }}>
+                <div className="analysis-tabs" style={{ padding: '2px 16px 0', marginTop: '6px', flexShrink: 0 }}>
                     <button
                         className={activeTab === 'new' ? 'active' : ''}
                         onClick={() => {
@@ -208,7 +197,7 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
                     </button>
                 </div>
 
-                <div className="modal-body-scrollable" style={{ flex: 1, minHeight: 0, maxHeight: 'none', padding: '20px', overflowY: 'auto' }}>
+                <div className="modal-body-scrollable" style={{ flex: 1, minHeight: 0, maxHeight: 'none', padding: '16px', overflowY: 'auto' }}>
 
                     {notification && (
                         <div className={`form-section-warning`} style={{
@@ -216,7 +205,7 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
                             color: notification.type === 'success' ? 'var(--status-good)' : 'var(--status-bad)',
                             borderColor: notification.type === 'success' ? 'var(--status-good)' : 'var(--status-bad)',
                             display: 'flex', alignItems: 'center', gap: '10px', marginTop: '0', marginBottom: '20px',
-                            padding: '10px 15px', fontSize: '0.9rem'
+                            padding: '10px 15px', fontSize: 'var(--type-body)'
                         }}>
                             <FontAwesomeIcon icon={notification.type === 'success' ? faCheck : faTimes} />
                             {notification.message}
@@ -343,23 +332,23 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
                                                     <span className={`status-pill ${report.type === 'Bug' ? 'bad' : 'good'}`} style={{
                                                         background: report.type === 'Bug' ? 'rgba(220, 53, 69, 0.1)' : 'rgba(25, 135, 84, 0.1)',
                                                         color: report.type === 'Bug' ? 'var(--status-bad)' : 'var(--status-good)',
-                                                        padding: '2px 8px', borderRadius: '4px', fontSize: '0.7rem', fontWeight: 'bold', border: '1px solid currentColor',
+                                                        padding: '2px 8px', borderRadius: '4px', fontSize: 'var(--type-small)', fontWeight: 'bold', border: '1px solid currentColor',
                                                         height: 'auto'
                                                     }}>
                                                         <FontAwesomeIcon icon={getTypeIcon(report.type)} style={{ marginRight: '4px' }} />
                                                         {report.type.toUpperCase()}
                                                     </span>
-                                                    <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-color)', textDecoration: report.status === 'Complete' ? 'line-through' : 'none' }}>
+                                                    <h4 style={{ margin: 0, fontSize: 'var(--type-heading)', color: 'var(--text-color)', textDecoration: report.status === 'Complete' ? 'line-through' : 'none' }}>
                                                         {report.title}
                                                     </h4>
                                                 </div>
-                                                <span style={{ fontSize: '0.75rem', color: 'var(--text-color-muted)' }}>
+                                                <span style={{ fontSize: 'var(--type-body)', color: 'var(--text-color-muted)' }}>
                                                     {report.date ? new Date(report.date).toLocaleDateString() : new Date(report.timestamp).toLocaleDateString()}
                                                 </span>
                                             </div>
 
                                             {/* --- META INFO --- */}
-                                            <div className="bug-card-meta" style={{ display: 'flex', gap: '15px', fontSize: '0.75rem', color: 'var(--text-color-muted)', marginBottom: '10px', flexWrap: 'wrap' }}>
+                                            <div className="bug-card-meta" style={{ display: 'flex', gap: '15px', fontSize: 'var(--type-body)', color: 'var(--text-color-muted)', marginBottom: '10px', flexWrap: 'wrap' }}>
                                                 <span>Priority: <strong style={{ color: getPriorityColor(report.priority) }}>{report.priority}</strong></span>
                                                 {report.reporter && (
                                                     <span>Reporter: <strong>{report.reporter}</strong></span>
@@ -373,15 +362,15 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
                                             </div>
 
                                             {/* --- FULL DESCRIPTION --- */}
-                                            <p style={{ fontSize: '0.9rem', color: 'var(--text-color)', lineHeight: '1.5', whiteSpace: 'pre-wrap', margin: '0 0 10px 0' }}>
+                                            <p style={{ fontSize: 'var(--type-body)', color: 'var(--text-color)', lineHeight: '1.5', whiteSpace: 'pre-wrap', margin: '0 0 10px 0' }}>
                                                 {report.description}
                                             </p>
 
                                             {/* --- STEPS (If any) --- */}
                                             {report.steps && (
                                                 <div style={{ padding: '8px', background: 'var(--background-color)', borderRadius: '4px', marginBottom: '10px' }}>
-                                                    <strong style={{ fontSize: '0.75rem', color: 'var(--text-color-muted)', display: 'block', marginBottom: '4px' }}>Steps to Reproduce:</strong>
-                                                    <p style={{ fontSize: '0.85rem', color: 'var(--text-color)', margin: 0, whiteSpace: 'pre-wrap', fontFamily: 'monospace' }}>
+                                                    <strong style={{ fontSize: 'var(--type-body)', color: 'var(--text-color-muted)', display: 'block', marginBottom: '4px' }}>Steps to Reproduce:</strong>
+                                                    <p style={{ fontSize: 'var(--type-body)', color: 'var(--text-color)', margin: 0, whiteSpace: 'pre-wrap' }}>
                                                         {report.steps}
                                                     </p>
                                                 </div>
@@ -432,16 +421,14 @@ const BugReportModal = ({ isOpen, onClose, reports = [], onSave, onDelete, onLoa
                     )}
                 </div>
                 {activeTab === "new" && (
-                    <div className="bug-report-footer" style={{ display: 'flex', flexShrink: 0, justifyContent: 'flex-end', padding: '10px 14px', borderTop: '1px solid var(--border-color)' }}>
+                    <div className="bug-report-footer" style={{ display: 'flex', flexShrink: 0, justifyContent: 'flex-end', padding: '10px 16px', borderTop: '1px solid var(--border-color)' }}>
                         {/* Keep the action outside the scrolling fields. Native
                             forms are blocked by the SharePoint host; Enter is
                             handled by submitOnEnter on the field container. */}
                         <button type="button" onClick={handleSubmit}
-                            className="bug-report-check-action"
-                            aria-label={formData.id ? "Save report changes" : "Submit report"}
-                            disabled={submitting}
-                            title={formData.id ? "Save report changes" : "Submit report"}>
-                            <FontAwesomeIcon icon={faCheck} />
+                            className="window-action"
+                            disabled={submitting}>
+                            {formData.id ? "Save changes" : "Send report"}
                         </button>
                     </div>
                 )}

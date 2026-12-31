@@ -39,7 +39,7 @@ describe("RepeatabilityModal", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     const applyButton = screen.getByRole("button", { name: "Add repeatability" });
-    expect(applyButton).toHaveClass("correlation-modal-icon-button", "is-primary");
+    expect(applyButton).toHaveClass("window-action");
     expect(applyButton).not.toBeDisabled();
     fireEvent.click(applyButton);
 

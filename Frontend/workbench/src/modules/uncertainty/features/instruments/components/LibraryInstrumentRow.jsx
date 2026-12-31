@@ -5,6 +5,7 @@ import BuilderUnitSelect from "./BuilderUnitSelect";
 import { unitSystem } from "../../../utils/uncertaintyMath";
 import TypeBComponentsEditor from "./TypeBComponentsEditor";
 import { applyToleranceCaseChange, localizeSharedInstrumentEdit } from "../../analysis/components/UncertaintyPanel";
+import { BLANK } from "../../../utils/blankValue";
 import { validateInstrumentSpecifications } from "../../../utils/instrumentValidation";
 import { patchInstrumentRange } from "../../../utils/instrumentFullScale";
 
@@ -42,7 +43,7 @@ export default function LibraryInstrumentRow({ instrument, selected, onSelect, o
           onBlur={() => setEditing(null)} onKeyDown={event => { event.stopPropagation(); if (event.key === "Enter" || event.key === "Escape") setEditing(null); }} />
           : <button className="library-inline-value" onClick={event => { event.stopPropagation(); setEditing(field); }}
               onDoubleClick={event => { event.stopPropagation(); if (!draft) onEdit(instrument); }}
-              aria-label={`Edit ${field}: ${value[field] || "Not set"}`}>{value[field] || "—"}</button>}
+              aria-label={`Edit ${field}: ${value[field] || "Not set"}`}>{value[field] || BLANK}</button>}
       </td>)}
       <td>{sourceBadge}</td>
       <td onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>

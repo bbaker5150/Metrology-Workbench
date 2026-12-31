@@ -17,7 +17,7 @@
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s;
-    font-size: 0.95rem;
+    font-size: var(--type-small);
 }
 
 .edit-session-tab:hover {
@@ -73,7 +73,7 @@
 
 .session-panel-title {
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--type-heading);
     font-weight: 700;
     color: var(--text-color);
     display: flex;
@@ -105,7 +105,7 @@
     align-items: center;
     padding: 6px 14px;
     border-radius: 20px;
-    font-size: 0.9rem;
+    font-size: var(--type-body);
     font-weight: 500;
     background-color: var(--background-color-secondary);
     border: 1px solid var(--border-color);
@@ -159,7 +159,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 0.82rem;
+    font-size: var(--type-body);
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0;
@@ -208,11 +208,11 @@
 .resource-main-text {
     font-weight: 600;
     color: var(--text-color);
-    font-size: 0.95rem;
+    font-size: var(--type-body);
 }
 
 .resource-sub-text {
-    font-size: 0.85rem;
+    font-size: var(--type-body);
     color: var(--text-color-muted);
 }
 

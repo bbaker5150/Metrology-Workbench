@@ -1,10 +1,11 @@
+import { BLANK } from "../../../utils/blankValue";
 import { groupDigits } from "../../../utils/digitGrouping";
 import React, { useId, useMemo, useState } from "react";
 import { buildRiskDistributionModel, acceptanceAtTrueError, normalCurve } from "../../../utils/riskDistributionModel";
 import { getUnitDisplayLabel } from "../../../utils/uncertaintyMath";
 import "./PointRiskVisualizer.css";
 
-const number = value => Number.isFinite(value) ? groupDigits(Number(value.toPrecision(4))) : "—";
+const number = value => Number.isFinite(value) ? groupDigits(Number(value.toPrecision(4))) : BLANK;
 const percent = value => `${(value * 100).toFixed(2)}%`;
 
 function DistributionPlot({ model, mean, sigma, kind, label, bounds, probe, companion }) {
