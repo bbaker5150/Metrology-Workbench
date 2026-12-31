@@ -18,7 +18,7 @@ import { instrumentMatchesSearch } from "../../../utils/functionGrouping";
 import { formatInstrumentIdentity } from "../../../utils/instrumentIdentity";
 import { journalSession, acknowledgeSession } from "../../../utils/sessionRecovery";
 import "./InstrumentLibraryModal.css";
-import InstrumentLibraryColumnFilter, { compareLibraryRows, matchesLibraryFilters } from "./InstrumentLibraryColumnFilter";
+import InstrumentLibraryColumnFilter, { DEFAULT_LIBRARY_SORT, compareLibraryRows, matchesLibraryFilters } from "./InstrumentLibraryColumnFilter";
 import { claimWorkspaceSelection, WORKSPACE_SELECTION_EVENT } from "../../../utils/workspaceSelection";
 import { useConfirmRecordDeletes } from "../../../contexts/RecordDeletePolicy";
 
@@ -45,7 +45,7 @@ function useLibraryBrowseState() {
   const [activeId, setActiveId] = useState(null);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState({});
-  const [sort, setSort] = useState({ field: "name", direction: "asc" });
+  const [sort, setSort] = useState(DEFAULT_LIBRARY_SORT);
   return { selection, setSelection, expandedIds, setExpandedIds, activeId, setActiveId, query, setQuery, filters, setFilters, sort, setSort };
 }
 
