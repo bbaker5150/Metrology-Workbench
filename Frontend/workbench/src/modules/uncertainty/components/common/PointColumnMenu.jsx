@@ -118,7 +118,7 @@ export default function PointColumnMenu({ sections, columns, setColumns, selecte
           {section.cols.map(col => <button type="button" className={`point-column-add${dragging === col.key ? " is-dragging" : ""}`} key={col.key} aria-label={`Add ${col.label} column`}
             onPointerDown={event => { suppressClick.current = false; startPointerDrag(event, col.key); }}
             onDragStart={event => beginDrag(event, col.key)} onDragEnd={finishDrag}
-            onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } toggle(col.keys || [col.key], true); moveGroup(col.key, null, col.keys || [col.key]); }}><span>{col.label}</span><span aria-hidden="true">+</span></button>)}
+            onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } toggle(col.keys || [col.key], true); moveGroup(col.key, null, col.keys || [col.key]); }}><span>{col.label}</span><span className="point-column-add-sign" aria-hidden="true">+</span></button>)}
         </section>)}
       </div>
     </section>

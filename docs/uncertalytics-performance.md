@@ -21,6 +21,12 @@ bias, and requirements must enter the same invalidation path as other authored
 inputs. Invalid calculations must replace old metrics with unavailable results;
 restoring valid inputs must allow the point to calculate again.
 
+Undo and redo restore a snapshot, whose records are all new objects.
+`keepUnchanged.js` keeps the current object wherever the snapshot says the same
+thing, so only the points that differ are calculated and drawn again.
+`perSessionCache.js` gives each of the four most recent sessions its own point
+caches, so returning to a session reuses its results under the same rules.
+
 `derivedEquationCache.js` retains at most 64 expression plans, evicting the least
 recently used plan. Parsing, compilation, and optional symbolic derivatives may
 be reused because they depend on the expression. Measurement values, units,
@@ -45,6 +51,9 @@ ranges when the measurement point moves outside its selected range.
   (`components/common/memoizedPointRow.jsx`). Pass rows stable definitions, not
   the whole session, and pass functions only as event handlers: rows call the
   newest handler, but a function read during render would go stale.
+- In the points list, avoid `:has()` on rows, a bare `*` or `span` as the subject
+  of a hover or `body` state rule, and custom properties that every cell inherits.
+  Each makes one hover or key press restyle thousands of elements.
 - A measurement that writes a style must settle. Browsers snap layout to
   fractions of a pixel, so ignore sub-half-pixel differences instead of rewriting
   them, or an observer can repeat a full layout every frame while the app is idle.
