@@ -476,6 +476,19 @@ const buildUnitPartModel = () => {
   return { baseOptionsByCategory, scalableByUnit };
 };
 
+// The built-in units never change, so every unit menu can share one list.
+let standardUnits = null;
+const getStandardUnits = () => {
+  if (standardUnits) return standardUnits;
+  const { baseOptionsByCategory, scalableByUnit } = buildUnitPartModel();
+  const scalableByBase = new Map();
+  scalableByUnit.forEach(model => {
+    if (!scalableByBase.has(model.base)) scalableByBase.set(model.base, model);
+  });
+  return standardUnits = { baseOptionsByCategory, scalableByUnit, scalableByBase,
+    flatUnitOptions: buildGroupedUnitOptions().flatMap(group => group.options || []) };
+};
+
 const normalizeUnitToken = (unit) =>
   String(unit || "")
     .trim()
@@ -527,24 +540,12 @@ export const UnitSelect = ({
   const searchRef = useRef(null);
   const selectedRef = useRef(null);
   const activeRef = useRef(null);
-  const groupedUnitOptions = useMemo(() => buildGroupedUnitOptions(), []);
-  const flatUnitOptions = useMemo(
-    () => groupedUnitOptions.flatMap((group) => group.options || []),
-    [groupedUnitOptions],
-  );
+  const { flatUnitOptions, baseOptionsByCategory: standardBaseOptions, scalableByUnit, scalableByBase } = getStandardUnits();
   const selectedOption = resolveUnitOption(flatUnitOptions, value);
   const selectedUnit = selectedOption?.value || value || "";
-  const { baseOptionsByCategory: standardBaseOptions, scalableByUnit } = useMemo(() => buildUnitPartModel(), []);
   const baseOptionsByCategory = useMemo(() => [...standardBaseOptions,
     { label: "Custom unit", options: customUnits.map(unit => ({ value: unit, unit, label: unit })) },
   ], [standardBaseOptions, customUnits]);
-  const scalableByBase = useMemo(() => {
-    const byBase = new Map();
-    scalableByUnit.forEach((model) => {
-      if (!byBase.has(model.base)) byBase.set(model.base, model);
-    });
-    return byBase;
-  }, [scalableByUnit]);
   const selectedModel = scalableByUnit.get(selectedUnit || "Units");
   const selectedBase = selectedModel?.base || selectedUnit;
   const selectedPrefix = selectedModel?.prefix || "";

@@ -12,6 +12,7 @@ import { reconcileImportedInstruments } from "../utils/importedInstrumentLibrary
 import { instrumentForRole } from "../utils/acShuntInstrumentRole";
 import { parseCompoundUnit } from "../utils/uncertaintyMath";
 import { buildValidatedSnapshot, diffFromSnapshot } from "../utils/instrumentSync";
+import { keepUnchanged } from "../utils/keepUnchanged";
 import { formatInstrumentSyncError } from "../utils/instrumentSyncError";
 import { syncInstrumentBudgetComponents } from "../utils/instrumentBudgetComponents";
 
@@ -1187,7 +1188,10 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
 
     if (undoEntry.kind === "workspace") {
       const currentSessions = sessionsRef.current;
-      const restoredSessions = cloneSession(undoEntry.sessions || []).map(session => trackInstrumentOnboarding(session, sessionsRef.current.find(previous => previous.id === session.id)));
+      const restoredSessions = cloneSession(undoEntry.sessions || []).map(session => {
+        const current = sessionsRef.current.find(previous => previous.id === session.id);
+        return trackInstrumentOnboarding(keepUnchanged(session, current), current);
+      });
       const restoredIds = new Set(restoredSessions.map((session) => String(session.id)));
 
       // Undoing Add/Import removes the newly persisted session. Undoing Delete
@@ -1225,7 +1229,8 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
       return true;
     }
 
-    const restoredSession = trackInstrumentOnboarding(undoEntry.session, sessionsRef.current.find(previous => previous.id === undoEntry.session.id));
+    const currentSession = sessionsRef.current.find(previous => previous.id === undoEntry.session.id);
+    const restoredSession = trackInstrumentOnboarding(keepUnchanged(undoEntry.session, currentSession), currentSession);
     replaceSessions((prevSessions) =>
       prevSessions.some((session) => session.id === restoredSession.id)
         ? prevSessions.map((session) =>

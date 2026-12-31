@@ -114,13 +114,10 @@ const RepeatabilityModal = ({
   }, [isOpen]);
 
   const allUnits = useMemo(() => Object.keys(unitSystem.units), []);
+  // The budget keeps this window mounted while it is closed.
   const unitOptions = useMemo(
-    () =>
-      getCategorizedUnitOptions(
-        allUnits,
-        uutNominal?.unit || selectedUnit,
-      ),
-    [allUnits, uutNominal?.unit, selectedUnit],
+    () => isOpen ? getCategorizedUnitOptions(allUnits, uutNominal?.unit || selectedUnit) : [],
+    [isOpen, allUnits, uutNominal?.unit, selectedUnit],
   );
   const stats = useMemo(() => calculateRepeatabilityStats(readings), [readings]);
   const sampleCount = Number(samplesPerObservation);

@@ -8,6 +8,7 @@ import { pointsToAssign, shareRangeChoice } from "./utils/pointSelectionAssignme
 import { choosePointRange, getPointUutRanges, resolvePointRange, isManualPointTolerance, samePointRangeInputs } from "./utils/pointUutRange";
 import { createRiskEvaluationCache } from "./utils/riskEvaluationCache";
 import { createIndependentPointCache } from "./utils/independentPointCache";
+import { createPerSessionCache } from "./utils/perSessionCache";
 import { instrumentForRole } from './utils/acShuntInstrumentRole';
 import InstrumentLibraryModal from "./features/instruments/components/InstrumentLibraryModal";
 import { buildSidebarCellGroups } from "./utils/sidebarCellGroups";
@@ -1394,7 +1395,7 @@ export const SidebarPointItem = ({
     // the workspace or repainting an already highlighted column.
     const alreadyHovered = hovered?.classList.contains("is-cell-hovered");
     if (!alreadyHovered) list.querySelectorAll(".is-cell-hovered").forEach(cell => cell.classList.remove("is-cell-hovered"));
-    if (!column) return;
+    if (!column) { list.removeAttribute("data-column-hovered"); return; }
     const hoveredRow = hovered.parentElement;
     const bounds = hoveredRow.getBoundingClientRect();
     const cellBounds = hovered.getBoundingClientRect();
@@ -1406,6 +1407,7 @@ export const SidebarPointItem = ({
     // (or making the selection outline remeasure on every pointer movement).
     if (list.style.getPropertyValue("--point-hover-left") !== `${left}px`) list.style.setProperty("--point-hover-left", `${left}px`);
     if (list.style.getPropertyValue("--point-hover-right") !== `${right}px`) list.style.setProperty("--point-hover-right", `${right}px`);
+    if (!list.hasAttribute("data-column-hovered")) list.setAttribute("data-column-hovered", "");
     if (alreadyHovered) return;
     list.querySelectorAll(".point-grid-item > [data-sidebar-column]").forEach(cell => {
       if (cell.dataset.sidebarColumn === column) cell.classList.add("is-cell-hovered");
@@ -2567,7 +2569,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     sidebarColumns.noGbPfr ||
     sidebarColumns.noGbCalInt ||
     sidebarColumns.noGbMeasRel;
-  const evaluatePointRisks = useMemo(() => createRiskEvaluationCache(), []);
+  const evaluatePointRisks = useMemo(() => createPerSessionCache(createRiskEvaluationCache), []);
   const { metrics: pointRiskMap, statuses: pointRiskStatusMap, uncertainties: pointUncertaintyMap } = useMemo(
     () =>
       evaluatePointRisks(
@@ -2578,21 +2580,21 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     [evaluatePointRisks, currentTestPoints, currentSessionData, mitigationColumnsEnabled],
   );
 
-  const evaluatePointDiagnostics = useMemo(() => createIndependentPointCache(
+  const evaluatePointDiagnostics = useMemo(() => createPerSessionCache(() => createIndependentPointCache(
     (point, session, riskMetrics, riskStatus, visibleColumns) =>
       getPointDiagnosticEntries(point, session || {}, { riskMetrics, riskStatus, visibleColumns }),
-  ), []);
+  )), []);
   const pointDiagnosticsMap = useMemo(
     () => Object.fromEntries(evaluatePointDiagnostics(currentTestPoints, currentSessionData,
       point => [pointRiskMap[point.id], pointRiskStatusMap[point.id], sidebarColumns])),
     [evaluatePointDiagnostics, currentTestPoints, currentSessionData, pointRiskMap, pointRiskStatusMap, sidebarColumns],
   );
 
-  const evaluateSidebarPoints = useMemo(() => createIndependentPointCache((point, session) => ({
+  const evaluateSidebarPoints = useMemo(() => createPerSessionCache(() => createIndependentPointCache((point, session) => ({
     tmdeLimits: computePointTmdeLimits(point, session),
     resolution: pointDisplayResolution(point, session),
     requirements: getPointRequirements(point, session),
-  })), []);
+  }))), []);
   const sidebarPointData = useMemo(() => evaluateSidebarPoints(currentTestPoints, currentSessionData),
     [evaluateSidebarPoints, currentTestPoints, currentSessionData]);
 

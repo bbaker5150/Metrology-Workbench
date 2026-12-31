@@ -1571,8 +1571,10 @@ body:not(.dark-mode) .uncertainty-module .measurement-point-list {
   cursor: default;
 }
 
+/* Never "*" here: Ctrl switches this on, and body would restyle the whole page
+   on every press and release, so on every copy, paste and undo. */
 body[data-point-breakdown-enabled] .uncertainty-module .point-grid-item[data-breakdown-available] .point-risk-metric-clickable,
-body[data-point-breakdown-enabled] .uncertainty-module .point-grid-item[data-breakdown-available] .point-risk-metric-clickable * {
+body[data-point-breakdown-enabled] .uncertainty-module .point-grid-item[data-breakdown-available] .point-risk-metric-clickable :is(.point-metric-content, .point-metric-list-item) {
   cursor: pointer;
 }
 
@@ -21224,7 +21226,9 @@ body.dark-mode .uncertainty-module .measurement-points-table .area-header-sticky
 .point-column-menu-body .sidebar-column-order-heading strong,
 .point-column-menu-footer button { font-size: .75rem; font-weight: 600; }
 .point-column-add > span:last-child { opacity: 0; }
-.point-column-add:is(:hover, :focus-visible) > span:last-child { opacity: 1; }
+/* Named, not "span": the browser rechecks every matching descendant of whatever
+   is hovered, and the points list holds thousands of spans. */
+.point-column-add:is(:hover, :focus-visible) > .point-column-add-sign { opacity: 1; }
 
 .uncertainty-module .instrument-panel-table-container { padding-top: 0; }
 .uncertainty-module .instrument-custom-field-input { min-width: 150px; }
@@ -21544,24 +21548,29 @@ body.dark-mode .uncertainty-module .measurement-group-container .point-grid-item
 .uncertainty-module .instrument-area-section-row :is(td, th, input, span) { transition: none; }
 
 /* Tint the full column band through row padding as well as its cells. The
-   gradient paints only; its bounds never change table or editor geometry. */
+   gradient paints only; its bounds never change table or editor geometry.
+   The list says that a column is hovered. Asking each row with :has() made
+   every hovered cell recheck all the rows before it. */
 /* The pointer rewrites the band's bounds on the list. Pass them down to the rows
    only: an inherited variable would restyle every cell in the session. */
 @property --point-hover-left { syntax: "*"; inherits: false; }
 @property --point-hover-right { syntax: "*"; inherits: false; }
+/* A merged cell's fill is painted by its own ::after, never by what is inside. */
+@property --sidebar-point-cell-fill { syntax: "*"; inherits: false; }
+.point-grouped-cell::after { --sidebar-point-cell-fill: inherit; }
 .sidebar-points-scroll-wrapper :is(.measurement-points-table-content, .measurement-group-container, .tree-branch, .measurement-area-points, .point-grid-item) {
   --point-hover-left: inherit;
   --point-hover-right: inherit;
 }
-.uncertainty-module .measurement-group-container .point-grid-item:has(> .is-cell-hovered) {
+.uncertainty-module [data-column-hovered] .measurement-group-container .point-grid-item {
   --sidebar-point-row-fill: var(--sidebar-point-surface) !important;
   background: linear-gradient(to right, transparent var(--point-hover-left), var(--sidebar-point-surface-hover) var(--point-hover-left), var(--sidebar-point-surface-hover) var(--point-hover-right), transparent var(--point-hover-right)) border-box var(--sidebar-point-surface) !important;
 }
-.uncertainty-module .measurement-group-container .point-grid-item:is(.active, .active-point):has(> .is-cell-hovered) {
+.uncertainty-module [data-column-hovered] .measurement-group-container .point-grid-item:is(.active, .active-point) {
   --sidebar-point-row-fill: var(--sidebar-point-surface-selected) !important;
   background: linear-gradient(to right, transparent var(--point-hover-left), var(--sidebar-point-surface-selected-hover) var(--point-hover-left), var(--sidebar-point-surface-selected-hover) var(--point-hover-right), transparent var(--point-hover-right)) border-box var(--sidebar-point-surface-selected) !important;
 }
-.uncertainty-module .measurement-group-container .point-grid-item.is-point-row-hovered:has(> .is-cell-hovered):not(.active):not(.active-point):not(.table-highlight) {
+.uncertainty-module [data-column-hovered] .measurement-group-container .point-grid-item.is-point-row-hovered:not(.active):not(.active-point):not(.table-highlight) {
   --sidebar-point-row-fill: var(--sidebar-point-surface-hover) !important;
   background-color: var(--sidebar-point-surface-hover) !important;
 }

@@ -2,18 +2,36 @@ import { alignEmptyHintArrows } from "../utils/alignEmptyHintArrows";
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+const WIDTH_ATTRIBUTES = new Set(['class', 'style', 'value', 'hidden', 'data-sidebar-column']);
 const PAINT_CLASSES = new Set(['is-cell-hovered', 'is-point-row-hovered', 'is-run-hovered', 'active', 'active-point', 'table-highlight', 'point-grouped-cell--highlighted']);
-const widthClasses = value => (value || '').split(/\s+/).filter(name => name && !PAINT_CLASSES.has(name)).sort().join(' ');
-const widthStyles = value => (value || '').split(';').map(rule => rule.trim())
-  .filter(rule => rule && !rule.startsWith('--point-hover-')).sort().join(';');
+const CELL = "[data-sidebar-column], [data-sidebar-header]";
+const CELLS = ".point-grid-item > [data-sidebar-column], [data-sidebar-header]";
+// A session repeats the same few class lists and inline styles in every row.
+const remembered = normalize => {
+  let known = new Map();
+  return value => {
+    if (!value) return '';
+    let result = known.get(value);
+    if (result === undefined) {
+      if (known.size > 2000) known = new Map();
+      known.set(value, result = normalize(value));
+    }
+    return result;
+  };
+};
+const widthClasses = remembered(value => value.split(/\s+/).filter(name => name && !PAINT_CLASSES.has(name)).sort().join(' '));
+const widthStyles = remembered(value => value.split(';').map(rule => rule.trim())
+  .filter(rule => rule && !rule.startsWith('--point-hover-')).sort().join(';'));
+const COPIED_STYLES = ["display", "font", "font-variant-numeric", "font-feature-settings", "text-transform", "letter-spacing", "padding", "border-width", "border-style", "box-sizing", "gap", "flex-direction", "align-items", "margin", "line-height"];
+const familyName = value => value.trim().replace(/^["']|["']$/g, '').toLowerCase();
+
+const paintsOnly = ({ type, attributeName, oldValue, target }) => type === 'attributes' && (
+  (attributeName === 'class' && widthClasses(oldValue) === widthClasses(target.getAttribute('class'))) ||
+  (attributeName === 'style' && widthStyles(oldValue) === widthStyles(target.getAttribute('style'))));
 
 export const sidebarMutationAffectsWidths = record => {
   const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-  if (target?.closest('.point-selection-outline')) return false;
-  if (record.type === 'attributes' && record.attributeName === 'class' &&
-    widthClasses(record.oldValue) === widthClasses(target.getAttribute('class'))) return false;
-  if (record.type === 'attributes' && record.attributeName === 'style' &&
-    widthStyles(record.oldValue) === widthStyles(target.getAttribute('style'))) return false;
+  if (paintsOnly(record) || target?.closest('.point-selection-outline')) return false;
   if (target?.closest('.point-grid-item, .sidebar-column-headers')) return true;
   return [...(record.addedNodes || []), ...(record.removedNodes || [])].some(node =>
     node.nodeType === 1 && (node.matches('.point-grid-item, .sidebar-column-headers') || node.querySelector('.point-grid-item, .sidebar-column-headers')));
@@ -24,6 +42,7 @@ export const sidebarMutationAffectsWidths = record => {
 export default function useSidebarAutoWidths(rootRef) {
   const [widths, setWidths] = useState({});
   const measurementsRef = useRef({ context: null, cells: new Map() });
+  const publishedRef = useRef("{}");
   const measuredFontsRef = useRef(null);
   const layoutRef = useRef(null);
   useLayoutEffect(() => {
@@ -44,33 +63,66 @@ export default function useSidebarAutoWidths(rootRef) {
       window.innerWidth, window.innerHeight,
       root.querySelector('.measurement-points-zoom-surface > .scoped-zoom-content')?.style.cssText,
     ]);
+    // What each cell measured last time. A cell keeps its entry until something
+    // inside it changes, so an edit reads that one cell and not the session.
+    let known = new WeakMap();
+    let recheckShown = false;
+    let shownAtWidth = null;
+    let hintsWaiting = false;
+    const cellFamilies = new Set();
+    // Returns whether any of these changes can alter a column width.
+    const noteChanges = records => {
+      let affected = false;
+      for (const record of records) {
+        const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+        // Hover and selection mark rows and whole cells, thousands at a time.
+        if (paintsOnly(record) && !target.parentElement?.closest(CELL)) continue;
+        const cell = target?.closest(CELL);
+        if (cell) {
+          // Cells can hold marked cells of their own; the measured one is outermost.
+          for (let node = cell; node && node !== root; node = node.parentElement) known.delete(node);
+        } else if (record.type === 'attributes' && !(record.attributeName === 'style' && target.matches('.point-grid-item, .sidebar-column-headers')) &&
+          target.querySelector(CELLS)) recheckShown = true; // A row's own style only sets its column tracks.
+        affected ||= WIDTH_ATTRIBUTES.has(record.attributeName ?? 'class') && sidebarMutationAffectsWidths(record);
+      }
+      return affected;
+    };
     const measure = () => {
-      alignHints();
       // Opening one editor must not clone and force layout for every metric.
       // Reuse unchanged cell measurements across both local editor mutations
       // and owner renders. Theme, typography, zoom and viewport changes still
       // invalidate the cache; each pass retains only cells currently present.
       const context = measurementContext();
-      const previousMeasurements = measurementsRef.current.context === context
-        ? measurementsRef.current.cells : new Map();
+      const sameContext = measurementsRef.current.context === context;
+      const previousMeasurements = sameContext ? measurementsRef.current.cells : new Map();
+      const width = root.clientWidth;
+      if (!sameContext) { known = new WeakMap(); cellFamilies.clear(); }
+      const checkShown = !sameContext || recheckShown || width !== shownAtWidth;
+      recheckShown = false;
+      shownAtWidth = width;
       const measurements = new Map();
       // A selection-only render normally reuses all measurements. Do not
       // mutate the document (and dirty layout) unless a cell needs measuring.
       let host;
       const probes = [];
       const next = {};
-      const seen = new Set();
-      root.querySelectorAll(".point-grid-item > [data-sidebar-column], [data-sidebar-header]").forEach(cell => {
-        if (!cell.getClientRects().length) return;
-        const key = cell.dataset.sidebarColumn || cell.dataset.sidebarHeader;
+      root.querySelectorAll(CELLS).forEach(cell => {
+        let entry = known.get(cell);
+        if (!entry || checkShown) {
+          const shown = cell.getClientRects().length > 0;
+          if (!entry) known.set(cell, entry = { key: cell.dataset.sidebarColumn || cell.dataset.sidebarHeader });
+          entry.shown = shown;
+        }
+        if (!entry.shown) return;
+        const { key } = entry;
         next[key] ||= 44;
-        const signature = `${key}:${widthClasses(cell.className)}:${widthStyles(cell.getAttribute('style'))}:${cell.innerHTML}`;
-        if (seen.has(signature)) return;
-        seen.add(signature);
+        const signature = entry.signature ??= `${key}:${widthClasses(cell.className)}:${widthStyles(cell.getAttribute('style'))}:${cell.innerHTML}`;
+        // Set again below once probed; until then it marks the signature as seen.
+        if (measurements.has(signature)) return;
         const cachedWidth = previousMeasurements.get(signature);
+        measurements.set(signature, cachedWidth);
         if (cachedWidth !== undefined) {
-          measurements.set(signature, cachedWidth);
-          next[key] = Math.max(next[key] || 44, cachedWidth);
+          next[key] = Math.max(next[key], cachedWidth);
           return;
         }
         if (!host) {
@@ -89,7 +141,9 @@ export default function useSidebarAutoWidths(rootRef) {
         sources.forEach((source, index) => {
           const copy = copies[index];
           const style = getComputedStyle(source);
-          for (const property of ["display", "font", "font-variant-numeric", "font-feature-settings", "text-transform", "letter-spacing", "padding", "border-width", "border-style", "box-sizing", "gap", "flex-direction", "align-items", "margin", "line-height"]) copy.style.setProperty(property, style.getPropertyValue(property));
+          cellFamilies.add(style.fontFamily);
+          // Written as one string: thousands of single writes were most of the cost.
+          copy.style.cssText = `${copy.style.cssText};${COPIED_STYLES.map(property => `${property}:${style.getPropertyValue(property)}`).join(";")}`;
           if (style.display === "grid") copy.style.gridTemplateColumns = `repeat(${style.gridTemplateColumns.split(" ").length}, max-content)`;
           if (source.matches('.point-value-with-unit > .point-edit-affordance')) {
             copy.style.display = 'flex';
@@ -147,21 +201,35 @@ export default function useSidebarAutoWidths(rootRef) {
         } finally { host.remove(); }
       }
       measurementsRef.current = { context, cells: measurements };
-      setWidths(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+      const published = JSON.stringify(next);
+      // New widths move the hints too. Wait for the rows to take them, instead
+      // of laying the session out once for the old columns and once for the new.
+      hintsWaiting = published !== publishedRef.current;
+      if (!hintsWaiting) { alignHints(); return; }
+      publishedRef.current = published;
+      setWidths(next);
     };
-    const schedule = () => { if (disposed) return; cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
+    const schedule = () => { if (disposed) return; cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { alignHints(); measure(); }); };
     // Layout refreshes can change a descendant's font without changing the
     // viewport or root font (for example, a newly applied typography rule).
     // Recheck intrinsic sizes on resize while keeping point selection cached.
     const resize = () => { measurementsRef.current.context = null; schedule(); };
+    // The budget and notes bring fonts of their own. Only a font the cells use
+    // can change what they measure.
+    const fontsLoaded = event => {
+      const loaded = [...(event.fontfaces || [])].map(face => familyName(face.family));
+      const used = new Set([...cellFamilies].flatMap(list => list.split(',').map(familyName)));
+      if (!loaded.length || !used.size || loaded.some(family => used.has(family))) resize();
+    };
     // Child editors update independently of this hook's owner. Reconcile their
     // intrinsic widths in the mutation microtask, before the browser paints a
     // new editor into the previous editor's column widths.
     const observer = new MutationObserver(records => {
-      if (!disposed && records.some(sidebarMutationAffectsWidths)) flushSync(measure);
+      if (!disposed && noteChanges(records)) flushSync(measure);
     });
-    observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true,
-      attributeFilter: ['class', 'style', 'value', 'hidden', 'data-sidebar-column'] });
+    // Watch every attribute, so a cell is read again whatever changed in it.
+    // Only WIDTH_ATTRIBUTES start a measurement of their own.
+    observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true });
     const theme = new MutationObserver(resize);
     theme.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     // The split-pane divider changes this panel without resizing the window.
@@ -169,7 +237,7 @@ export default function useSidebarAutoWidths(rootRef) {
     const panelResize = new ResizeObserver(alignHints);
     panelResize.observe(root);
     window.addEventListener("resize", resize);
-    document.fonts?.addEventListener('loadingdone', resize);
+    document.fonts?.addEventListener('loadingdone', fontsLoaded);
     root.addEventListener("scroll", alignHints, true);
     const fontLoading = document.fonts?.ready;
     const fontsReady = () => {
@@ -186,9 +254,10 @@ export default function useSidebarAutoWidths(rootRef) {
         // Keep subscriptions alive across owner renders. React has already
         // committed DOM updates, so consume only relevant pending mutations;
         // unrelated menus, cursor state and save status no longer walk all cells.
-        const changed = observer.takeRecords().some(sidebarMutationAffectsWidths);
+        const changed = noteChanges(observer.takeRecords());
         theme.takeRecords();
         if (changed || measurementsRef.current.context !== measurementContext()) measure();
+        else if (hintsWaiting) { hintsWaiting = false; alignHints(); }
       },
       dispose() {
         root.removeEventListener("scroll", alignHints, true);
@@ -196,7 +265,7 @@ export default function useSidebarAutoWidths(rootRef) {
         observer.disconnect(); theme.disconnect(); panelResize.disconnect();
         cancelAnimationFrame(frame);
         window.removeEventListener("resize", resize);
-        document.fonts?.removeEventListener('loadingdone', resize);
+        document.fonts?.removeEventListener('loadingdone', fontsLoaded);
       },
     };
   });

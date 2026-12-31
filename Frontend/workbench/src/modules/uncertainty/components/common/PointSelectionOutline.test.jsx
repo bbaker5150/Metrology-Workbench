@@ -119,8 +119,13 @@ it('remeasures only selection-changed rows and preserves exact outlines and colu
     });
     expect(overlay.innerHTML).toBe(changedGroup);
     bounds.mockClear();
+    // An edit inside one row reads that row, unless it moves or grows the rest.
     await act(async () => { rows[0].lastElementChild.firstChild.textContent = 'Longer edited value'; });
-    expect(bounds).toHaveBeenCalledTimes(1 + count * (columns.length + 1));
+    expect(bounds).toHaveBeenCalledTimes(1 + columns.length + 1);
+    bounds.mockClear();
+    tallerRow = 0;
+    await act(async () => { rows[0].lastElementChild.firstChild.textContent = 'Wrapped edited value'; });
+    expect(bounds.mock.calls.length).toBeGreaterThanOrEqual(1 + count * (columns.length + 1));
     bounds.mockClear();
     await act(async () => {
       document.body.classList.toggle('dark-mode');

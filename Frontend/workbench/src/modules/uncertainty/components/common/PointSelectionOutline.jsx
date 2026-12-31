@@ -2,15 +2,20 @@ import { useLayoutEffect, useRef } from "react";
 import { selectionPerimeter } from "../../utils/instrumentSelectionOutline";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const outlineClasses = value => (value || '').split(/\s+/)
+// Rows repeat the same few class lists, so settle each spelling once.
+const knownClasses = new Map();
+const outlineClasses = value => {
+  let result = knownClasses.get(value);
+  if (result !== undefined) return result;
+  if (knownClasses.size > 2000) knownClasses.clear();
+  knownClasses.set(value, result = readOutlineClasses(value));
+  return result;
+};
+const readOutlineClasses = value => (value || '').split(/\s+/)
   .filter(name => name && !['is-cell-hovered', 'is-run-hovered', 'is-point-row-hovered'].includes(name)).sort().join(' ');
 const outlineStyles = value => (value || '')
   .replace(/--point-hover-(?:left|right)\s*:[^;]*(?:;|$)/g, '').trim();
-const selectionClasses = new Set(['active', 'active-point', 'table-highlight', 'point-grouped-cell--highlighted']);
-const geometryClasses = value => outlineClasses(value).split(' ').filter(name => !selectionClasses.has(name)).join(' ');
-const selectionOnly = record => record.type === 'attributes' && record.attributeName === 'class' &&
-  record.target.closest('.point-grid-item') &&
-  geometryClasses(record.oldValue) === geometryClasses(record.target.getAttribute('class'));
+const rowOf = ({ target }) => (target.nodeType === 1 ? target : target.parentElement)?.closest('.point-grid-item');
 
 export const pointMutationAffectsOutline = record => {
   if (record.type !== 'attributes') return true;
@@ -37,6 +42,7 @@ export default function PointSelectionOutline() {
     let frame = null;
     let previous = "";
     let geometry = null;
+    let columnTemplate = null, columnOrder = new Map();
     const sync = (changedRows = null) => {
       if (frame !== null) cancelAnimationFrame(frame);
       frame = null;
@@ -45,18 +51,28 @@ export default function PointSelectionOutline() {
       const scale = bounds.width / content.offsetWidth || 1;
       const measureRow = (row, rowBounds = row.getBoundingClientRect()) => {
         const style = getComputedStyle(row);
-        const columnOrder = style.gridTemplateAreas.replaceAll('"', '').split(/\s+/);
-        const cells = [...row.querySelectorAll(":scope > [data-sidebar-column]")]
-          .filter(cell => cell.getClientRects().length)
-          .sort((a, b) => columnOrder.indexOf(a.dataset.sidebarColumn) - columnOrder.indexOf(b.dataset.sidebarColumn));
-        const boxes = cells.map(cell => cell.getBoundingClientRect());
+        const template = style.gridTemplateAreas;
+        if (template !== columnTemplate) {
+          columnTemplate = template;
+          columnOrder = new Map(template.replaceAll('"', '').split(/\s+/).map((name, index) => [name, index]));
+        }
+        const measured = [];
+        for (const cell of row.children) {
+          const column = cell.dataset.sidebarColumn;
+          if (column === undefined) continue;
+          const box = cell.getBoundingClientRect();
+          // Only an empty box can belong to a cell that is not displayed.
+          if (box.width || box.height || cell.getClientRects().length) measured.push({ cell, box, order: columnOrder.get(column) ?? -1 });
+        }
+        measured.sort((a, b) => a.order - b.order);
+        const cells = measured.map(entry => entry.cell), boxes = measured.map(entry => entry.box);
         return { row, rowBounds, cells, boxes, area: row.closest('.measurement-area-points'),
           color: style.getPropertyValue('--sidebar-function-color').trim() || 'var(--primary-color)' };
       };
-      // Selection changes normally affect only two rows. Retain the other
-      // cell boxes, but remeasure changed rows because selection typography
-      // may change their contents. If a row moves or grows, refresh the whole
-      // list so following rows and merged-cell outlines stay exact.
+      // Every row is a grid of its own, so a change inside one can reach the
+      // others only by moving them. Retain the other cell boxes and remeasure
+      // the changed rows. If one of them moves or grows, or the list does,
+      // refresh it all so following rows and merged-cell outlines stay exact.
       let reuse = geometry && changedRows && geometry.scale === scale &&
         ['left', 'top', 'width', 'height'].every(key => geometry.bounds[key] === bounds[key]);
       const updates = new Map();
@@ -146,14 +162,19 @@ export default function PointSelectionOutline() {
         const settled = [...changes, ...relevant(mutations.takeRecords())];
         changes = null;
         if (!overlay.isConnected) return;
-        sync(settled.every(selectionOnly)
-          ? new Set(settled.map(record => record.target.closest('.point-grid-item'))) : null);
+        const rows = new Set(settled.map(rowOf));
+        sync(rows.has(undefined) || rows.has(null) ? null : rows);
       });
     });
     mutations.observe(content, { childList: true, characterData: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "style"] });
     const theme = new MutationObserver(schedule);
     theme.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
-    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      // An edit that resizes the list has already been measured at this size.
+      const bounds = geometry && content.getBoundingClientRect();
+      if (!bounds || bounds.width !== geometry.bounds.width || bounds.height !== geometry.bounds.height ||
+        (bounds.width / content.offsetWidth || 1) !== geometry.scale) schedule();
+    });
     resize?.observe(content);
     scroller.addEventListener("scroll", scrolled, { passive: true });
     window.addEventListener("resize", schedule);
