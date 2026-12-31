@@ -77,3 +77,11 @@ export const getSidebarPointRange = (entries, anchor, target) => {
     new Set(entries.slice(low, high + 1).map((entry) => entry.pointId)),
   );
 };
+
+// Which point the detail view shows after `clickedId` was selected, or
+// deselected: then the one already shown if it is still selected, otherwise the
+// last one selected. With nothing selected the view stays as it is.
+export const pointToShow = (selectedIds, clickedId, shownId) => {
+  if (selectedIds.includes(clickedId)) return clickedId;
+  return !selectedIds.length || selectedIds.includes(shownId) ? shownId : selectedIds.at(-1);
+};

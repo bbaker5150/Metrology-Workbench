@@ -493,6 +493,110 @@ describe("UncertaintyApp", () => {
     ).not.toBeInTheDocument();
   });
 
+  // Three voltage points: a and b on one UUT, c on another.
+  const renderPointList = async () => {
+    const uut = (id, model) => ({ id, description: "DMM", instrument: { manufacturer: "Mock", model, functions: [
+      { id: "fn-voltage", name: "Voltage", unit: "V", ranges: [{ id: `range-${id}`, min: 0, max: 10, unit: "V" }] }] } });
+    const point = (id, value, uutId) => ({ id, measurementType: "direct", associatedUutIds: [uutId], activeUutId: uutId,
+      testPointInfo: { parameter: { name: "Voltage", value, unit: "V" } }, components: [] });
+    apiMock.state.sessions = [{ id: 98, name: "Selection Session", measurementAreas: [], tmdes: [], uncReq: {},
+      functionGroups: [{ name: "Voltage", unit: "V", kind: "uut" }],
+      uuts: [uut("uut-one", "100"), uut("uut-two", "200")],
+      testPoints: [point("a", "1", "uut-one"), point("b", "2", "uut-one"), point("c", "3", "uut-two")] }];
+    render(<ThemeProvider><NotificationProvider><MemoryRouter><UncertaintyApp /></MemoryRouter></NotificationProvider></ThemeProvider>);
+    await waitFor(() => expect(document.querySelectorAll(".point-grid-item")).toHaveLength(3));
+    const row = id => document.querySelector(`.point-grid-item[data-point-id="${id}"]`);
+    const rows = selector => [...document.querySelectorAll(`.point-grid-item:is(${selector})`)].map(node => node.dataset.pointId);
+    const looksSelected = () => rows(".active, .active-point, .table-highlight");
+    const shownUut = () => document.querySelector("tr.active-point-uut-row")?.textContent;
+    return { row, rows, looksSelected, shownUut };
+  };
+
+  test("only the test points that actions use look selected", async () => {
+    const { row, rows, looksSelected, shownUut } = await renderPointList();
+
+    fireEvent.click(row("a"));
+    fireEvent.click(row("b"), { ctrlKey: true });
+    fireEvent.click(row("c"), { ctrlKey: true });
+    expect(looksSelected()).toEqual(["a", "b", "c"]);
+    await waitFor(() => expect(shownUut()).toMatch(/200/));
+    // The point shown moves on to one that is still selected, with its own UUT.
+    fireEvent.click(row("c"), { ctrlKey: true });
+    expect(looksSelected()).toEqual(["a", "b"]);
+    expect(rows(".active-point")).toEqual(["b"]);
+    await waitFor(() => expect(shownUut()).toMatch(/100/));
+    // Deselecting another one leaves it alone.
+    fireEvent.click(row("a"), { ctrlKey: true });
+    expect(looksSelected()).toEqual(["b"]);
+
+    // With none left the budget stays open, and Delete has nothing to delete.
+    // On a value too, Ctrl+click chooses the row instead of opening the field.
+    fireEvent.click(within(row("b")).getByRole("button", { name: "Edit test point value" }), { ctrlKey: true });
+    expect(looksSelected()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Uncertainty Budget" })).toHaveClass("active");
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(document.querySelectorAll(".point-grid-item")).toHaveLength(3);
+
+    fireEvent.click(row("a"), { ctrlKey: true });
+    fireEvent.click(row("c"), { shiftKey: true });
+    expect(looksSelected()).toEqual(["a", "b", "c"]);
+    // The name of a and b is one merged cell, in the row of a.
+    fireEvent.click(row("b"));
+    fireEvent.click(within(row("a")).getByRole("button", { name: "UUT" }));
+    fireEvent.click(within(await screen.findByRole("listbox", { name: "UUT" })).getByRole("option", { name: /Mock 200/ }));
+    await waitFor(() => expect(within(row("b")).getByRole("button", { name: "UUT" })).toHaveTextContent(/Mock 200/));
+    expect(within(row("a")).getByRole("button", { name: "UUT" })).toHaveTextContent(/Mock 100/);
+    expect(looksSelected()).toEqual(["b"]);
+
+    fireEvent.click(row("a"), { ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    await waitFor(() => expect([...document.querySelectorAll(".point-grid-item")].map(node => node.dataset.pointId)).toEqual(["c"]));
+  }, 30000);
+
+  test("only what was just pasted or added is selected", async () => {
+    const { row, looksSelected } = await renderPointList();
+    const order = () => [...document.querySelectorAll(".point-grid-item")].map(node => node.dataset.pointId);
+    const press = (key, target = document.body) => fireEvent.keyDown(target, { key, ctrlKey: key !== "Delete" });
+    const added = () => order().filter(id => !["a", "b", "c"].includes(id));
+
+    fireEvent.click(row("a"));
+    press("c");
+    press("v");
+    await waitFor(() => expect(order()).toEqual(["a", ...added(), "b", "c"]));
+    expect(added()).toHaveLength(1);
+    expect(looksSelected()).toEqual(added());
+    // Deleting right after a paste takes back the paste, not the original.
+    press("Delete");
+    await waitFor(() => expect(order()).toEqual(["a", "b", "c"]));
+
+    fireEvent.click(row("a"));
+    fireEvent.click(row("c"), { ctrlKey: true });
+    press("c");
+    press("v");
+    await waitFor(() => expect(added()).toHaveLength(2));
+    expect(looksSelected()).toEqual(added());
+    press("Delete");
+    await waitFor(() => expect(order()).toEqual(["a", "b", "c"]));
+
+    // Pasting on the area's header selects the area no longer, and copy follows.
+    const header = document.querySelector(".area-header-sticky");
+    fireEvent.click(row("b"));
+    press("c");
+    fireEvent.click(header);
+    expect(looksSelected()).toEqual(["a", "b", "c"]);
+    press("v", header);
+    await waitFor(() => expect(added()).toHaveLength(1));
+    expect(looksSelected()).toEqual(added());
+    expect(header).toHaveAttribute("data-area-selected", "false");
+    expect(document.activeElement).not.toBe(header);
+
+    fireEvent.click(row("a"));
+    fireEvent.click(screen.getByRole("button", { name: "Add direct point" }));
+    await waitFor(() => expect(added()).toHaveLength(2));
+    expect(looksSelected()).toHaveLength(1);
+    expect(looksSelected()).not.toContain("a");
+  }, 30000);
+
   test.each([false, true])("opens the library only by request, with saved open state %s", async (savedOpen) => {
     if (savedOpen) saveEditorDraft("open-instrument-builder", { mode: "library", data: null });
     render(

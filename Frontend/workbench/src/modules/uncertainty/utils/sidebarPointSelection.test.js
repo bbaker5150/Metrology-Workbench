@@ -3,6 +3,7 @@ import {
   findSidebarPointOccurrence,
   getSidebarPointRange,
   getVisibleSidebarPointOrder,
+  pointToShow,
 } from "./sidebarPointSelection";
 
 // Function -> UUT -> Point shape. The same UUT can appear under two functions;
@@ -74,4 +75,11 @@ describe("getVisibleSidebarPointOrder", () => {
       ),
     ).toEqual(["point-2", "point-1", "point-3"]);
   });
+});
+
+test("the point shown is always a selected one while any is selected", () => {
+  expect(pointToShow(["a", "b"], "b", "a")).toBe("b");
+  expect(pointToShow(["a", "b"], "c", "c")).toBe("b");
+  expect(pointToShow(["a", "b"], "c", "a")).toBe("a");
+  expect(pointToShow([], "a", "a")).toBe("a");
 });
