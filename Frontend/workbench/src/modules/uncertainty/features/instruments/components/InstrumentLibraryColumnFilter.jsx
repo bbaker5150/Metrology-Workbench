@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowDownAZ, faArrowUpAZ, faChevronDown, faChevronRight, faFilter } from "@fortawesome/free-solid-svg-icons";
+import { faArrowDown, faArrowDownAZ, faArrowUp, faArrowUpAZ, faChevronDown, faChevronRight, faFilter } from "@fortawesome/free-solid-svg-icons";
 import useExclusiveMenu from "../../../hooks/useExclusiveMenu";
 import { getAnchoredMenuPlacement } from "../../../utils/anchoredMenuPosition";
 
@@ -29,13 +29,25 @@ export function libraryColumnValue(instrument, field) {
 export const matchesLibraryFilters = (instrument, filters) => Object.entries(filters).every(([field, selected]) =>
   selected.includes(valueKey(libraryColumnValue(instrument, field))));
 
+// The order in which a description reads.
+export const DEFAULT_LIBRARY_SORT = { field: "manufacturer", direction: "asc" };
+const statusOrder = ["session", "local", "pending", "shared"];
+const isSessionDraft = instrument => libraryColumnValue(instrument, "status") === "session";
+
+function compareLibraryValues(a, b, field, direction) {
+  const first = libraryColumnValue(a, field);
+  const second = libraryColumnValue(b, field);
+  // Missing values follow the rest in both directions. A new draft has none
+  // yet, and stays at the top where it can be filled in.
+  if (!first || !second) return (first ? 0 : isSessionDraft(a) ? -1 : 1) - (second ? 0 : isSessionDraft(b) ? -1 : 1);
+  const order = field === "status" ? statusOrder.indexOf(first) - statusOrder.indexOf(second) : collator.compare(first, second);
+  return direction === "desc" ? -order : order;
+}
+
+// Instruments that share the sorted value read in order among themselves.
 export function compareLibraryRows(a, b, sort) {
-  const first = libraryColumnValue(a, sort.field);
-  const second = libraryColumnValue(b, sort.field);
-  const order = sort.field === "status"
-    ? ["session", "local", "pending", "shared"].indexOf(first) - ["session", "local", "pending", "shared"].indexOf(second)
-    : collator.compare(first, second);
-  return sort.direction === "desc" ? -order : order;
+  return compareLibraryValues(a, b, sort.field, sort.direction)
+    || descriptionFields.reduce((order, { key }) => order || compareLibraryValues(a, b, key, "asc"), 0);
 }
 
 function FilterValues({ field, instruments, filters, onChange, sort, onSort }) {
@@ -97,12 +109,15 @@ export default function InstrumentLibraryColumnFilter({ columnKey, label, instru
   const menu = useRef(null);
   const fields = columnKey === "sync" ? [{ key: "status", label: "Status" }] : descriptionFields;
   const filtered = fields.some(field => filters[field.key] !== undefined);
+  const sorted = fields.find(field => field.key === sort.field);
+  const sortIcon = sort.direction === "desc" ? faArrowDown : faArrowUp;
+  const state = [sorted && `sorted by ${sorted.label.toLowerCase()}, ${sort.direction === "desc" ? "descending" : "ascending"}`, filtered && "filter active"].filter(Boolean).join("; ");
   const close = () => { setOpen(false); trigger.current?.focus(); };
   useExclusiveMenu(open, () => setOpen(false));
   useLayoutEffect(() => {
     if (!open) return;
     setPlacement(getAnchoredMenuPlacement({ anchorRect: trigger.current?.getBoundingClientRect(),
-      viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, preferredWidth: 292, preferredMaxHeight: 460, gap: 4 }));
+      viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, preferredWidth: 292, preferredMaxHeight: 520, gap: 4 }));
   }, [open]);
   useLayoutEffect(() => {
     if (!open || !placement) return;
@@ -117,16 +132,20 @@ export default function InstrumentLibraryColumnFilter({ columnKey, label, instru
       if (event.key !== "Escape") return;
       event.preventDefault(); event.stopImmediatePropagation(); close();
     };
+    // Only the reader's own scrolling dismisses the menu. Filtering shortens
+    // the list, which scrolls it too while the menu is still in use.
     const closeOnScroll = event => { if (!menu.current?.contains(event.target)) setOpen(false); };
     document.addEventListener("pointerdown", closeOutside);
     window.addEventListener("keydown", keyDown, true);
     window.addEventListener("resize", closeOnScroll);
-    document.addEventListener("scroll", closeOnScroll, true);
+    document.addEventListener("wheel", closeOnScroll, { capture: true, passive: true });
+    document.addEventListener("touchmove", closeOnScroll, { capture: true, passive: true });
     return () => {
       document.removeEventListener("pointerdown", closeOutside);
       window.removeEventListener("keydown", keyDown, true);
       window.removeEventListener("resize", closeOnScroll);
-      document.removeEventListener("scroll", closeOnScroll, true);
+      document.removeEventListener("wheel", closeOnScroll, true);
+      document.removeEventListener("touchmove", closeOnScroll, true);
     };
   }, [open]);
   const changeFilter = (key, values) => onFiltersChange(previous => {
@@ -139,10 +158,11 @@ export default function InstrumentLibraryColumnFilter({ columnKey, label, instru
     <span>{label}</span>
     <button ref={trigger} type="button" className={`instrument-library-filter-trigger${filtered ? " is-filtered" : ""}`}
       aria-label={`Filter and sort ${label}`} aria-haspopup="dialog" aria-expanded={open}
-      title={filtered ? `${label} filter active` : `Filter and sort ${label}`} onPointerDown={event => event.stopPropagation()}
+      title={`Filter and sort ${label}${state && ` (${state})`}`} onPointerDown={event => event.stopPropagation()}
       onDoubleClick={event => event.stopPropagation()}
       onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); setOpen(true); } }}
       onClick={event => { event.stopPropagation(); if (open) close(); else setOpen(true); }}>
+      {sorted && <FontAwesomeIcon className="instrument-library-sort-mark" icon={sortIcon} />}
       <FontAwesomeIcon icon={filtered ? faFilter : faChevronDown} />
     </button>
     {open && placement && ReactDOM.createPortal(<div ref={menu} role="dialog" aria-label={`${label} filter and sort`}
@@ -159,7 +179,10 @@ export default function InstrumentLibraryColumnFilter({ columnKey, label, instru
               return next;
             })}>
             <FontAwesomeIcon icon={sections.has(field.key) ? faChevronDown : faChevronRight} /><span>{field.label}</span>
-            {filters[field.key] !== undefined && <FontAwesomeIcon className="instrument-library-filter-active" icon={faFilter} />}
+            <span className="instrument-library-filter-active">
+              {field === sorted && <FontAwesomeIcon icon={sortIcon} />}
+              {filters[field.key] !== undefined && <FontAwesomeIcon icon={faFilter} />}
+            </span>
           </button>}
           {(columnKey === "sync" || sections.has(field.key)) && <FilterValues key={field.key} field={field} instruments={instruments}
             filters={filters} onChange={changeFilter} sort={sort} onSort={onSort} />}

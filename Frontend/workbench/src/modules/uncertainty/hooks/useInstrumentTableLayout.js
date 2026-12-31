@@ -101,6 +101,7 @@ export default function useInstrumentTableLayout(containerRef) {
     const floatingScrollbar = createInstrumentFloatingScrollbar(container);
     let contentWidths = null;
     let widestTable = 0;
+    let widestColumns = {};
     let authoredWidths = {};
     const qualifierWidths = new WeakMap();
     let actionPointer = null;
@@ -214,7 +215,7 @@ export default function useInstrumentTableLayout(containerRef) {
     const sync = () => {
       // Hidden tables (and non-layout test renderers) have no geometry to
       // synchronize. ResizeObserver will schedule again when they are shown.
-      if (!container.getClientRects().length) { floatingScrollbar.sync(); widestTable = 0; return; }
+      if (!container.getClientRects().length) { floatingScrollbar.sync(); widestTable = 0; widestColumns = {}; return; }
       const cols = [...table.querySelectorAll(":scope > colgroup > col")];
       const absolute = cols.every(col => col.style.width.endsWith("px"));
       // Editor requirements grow only their own columns. The panel fills the
@@ -313,17 +314,26 @@ export default function useInstrumentTableLayout(containerRef) {
         const room = (window.innerWidth - 32) / (parseFloat(getComputedStyle(library).getPropertyValue('--instrument-library-scale')) || 1) - libraryChrome;
         const indexOf = key => headers.findIndex(header => header.dataset.instrumentColumn === key);
         const total = () => naturalWidths.reduce((sum, width) => sum + width, 0);
+        // The window follows the table, but not while a search or filter hides
+        // rows: the box being typed in, or the heading its menu hangs from,
+        // would slide away. Columns keep the widest they have been, and Notes
+        // takes up what is left. Closing the window, or resizing a column,
+        // starts over.
+        const authored = absolute ? Object.fromEntries(headers.map((header, index) => [header.dataset.instrumentColumn, cols[index]?.style.width])) : {};
+        if (Object.keys(authored).some(key => authoredWidths[key] && authoredWidths[key] !== authored[key])) { widestTable = 0; widestColumns = {}; }
+        authoredWidths = authored;
+        const editing = Boolean(table.querySelector(OPEN_EDITORS));
+        headers.forEach((header, index) => {
+          const key = header.dataset.instrumentColumn;
+          if (key === 'notes') return;
+          naturalWidths[index] = Math.max(naturalWidths[index], widestColumns[key] || 0);
+          if (!editing) widestColumns[key] = naturalWidths[index];
+        });
         if (!absolute) for (const [key, smallest] of Object.entries(LIBRARY_SMALL_WIDTHS)) {
           const index = indexOf(key), over = total() - room;
           if (over > 0 && index >= 0) naturalWidths[index] = Math.max(Math.min(smallest, naturalWidths[index]), naturalWidths[index] - over);
         }
-        // The window follows the table, but not while a search hides rows: the
-        // box being typed in would slide away. Notes takes up the difference.
-        // Closing the window, or resizing a column, starts over.
-        const authored = absolute ? Object.fromEntries(headers.map((header, index) => [header.dataset.instrumentColumn, cols[index]?.style.width])) : {};
-        if (Object.keys(authored).some(key => authoredWidths[key] && authoredWidths[key] !== authored[key])) widestTable = 0;
-        authoredWidths = authored;
-        if (!table.querySelector(OPEN_EDITORS)) widestTable = Math.max(widestTable, total());
+        if (!editing) widestTable = Math.max(widestTable, total());
         const notes = indexOf('notes');
         if (notes >= 0) naturalWidths[notes] += Math.max(0, Math.min(widestTable, room) - total());
       }
