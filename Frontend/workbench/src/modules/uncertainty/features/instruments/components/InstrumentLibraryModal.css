@@ -76,9 +76,14 @@ body.dark-mode :is(.uncertainty-module.instrument-library-window) :is(.instrumen
 
 .instrument-library-column-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-width: 0; }
 .cell-sync .instrument-library-column-heading { justify-content: center; }
-.instrument-library-filter-trigger { display: inline-flex; flex: 0 0 18px; align-items: center; justify-content: center; width: 18px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-color-muted); cursor: pointer; font-size: 10px; }
+.instrument-library-filter-trigger { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 3px; min-width: 18px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-color-muted); cursor: pointer; font-size: 10px; }
 .instrument-library-filter-trigger:hover, .instrument-library-filter-trigger[aria-expanded="true"], .instrument-library-filter-trigger.is-filtered { background: var(--primary-color-light); color: var(--primary-color); }
-.instrument-library-filter-trigger:focus-visible, .instrument-library-filter-menu button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+/* The button is as tall as its label. Clicks count over the whole heading row. */
+.instrument-library-filter-trigger::after { content: ""; position: absolute; inset: -6px -3px; }
+.uncertainty-module.instrument-library-window .instrument-equipment-table:not(#\#):not(#\#) .instrument-resizable-header-content:has(> .instrument-library-column-heading) { overflow: visible; }
+.instrument-library-sort-mark { font-size: 8px; }
+.instrument-library-filter-menu button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.instrument-library-filter-trigger:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 0; }
 .instrument-library-filter-menu { position: fixed; z-index: 2600; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; border: 1px solid var(--border-color-strong, var(--border-color)); border-radius: 8px; background: var(--content-background-solid, #fff); color: var(--text-color); box-shadow: 0 12px 30px #0003; font: var(--library-text)/var(--library-line) var(--main-font, system-ui, sans-serif); text-transform: none; letter-spacing: normal; }
 .instrument-library-filter-menu button { font: inherit; color: inherit; cursor: pointer; }
 .instrument-library-filter-menu button:disabled { opacity: .45; cursor: default; }
@@ -91,7 +96,7 @@ body.dark-mode :is(.uncertainty-module.instrument-library-window) :is(.instrumen
 .instrument-library-filter-section > svg { width: 10px; color: var(--text-color-muted); }
 .instrument-library-filter-section:hover { background: var(--table-row-hover, var(--input-background)); }
 .instrument-library-filter-section[aria-expanded="true"] { font-weight: 600; }
-.instrument-library-filter-section .instrument-library-filter-active { margin-left: auto; color: var(--primary-color); }
+.instrument-library-filter-section .instrument-library-filter-active { display: flex; gap: 6px; margin-left: auto; color: var(--primary-color); }
 .instrument-library-filter-values { padding: 8px 12px 12px; }
 .instrument-library-filter-sort { display: flex; gap: 6px; margin-bottom: 10px; }
 .instrument-library-filter-sort button { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1; min-width: 0; padding: 5px 6px; border: 1px solid var(--border-color); border-radius: 5px; background: transparent; }
@@ -105,7 +110,7 @@ body.dark-mode :is(.uncertainty-module.instrument-library-window) :is(.instrumen
 .instrument-library-filter-value:hover { color: var(--primary-color); }
 .instrument-library-filter-select-all { margin-bottom: 3px; border-bottom: 1px solid var(--border-color); padding-bottom: 7px; }
 .instrument-library-filter-value .instrument-library-filter-count { margin-left: auto; padding-left: 8px; color: var(--text-color-muted); font-variant-numeric: tabular-nums; }
-.instrument-library-filter-options { max-height: 180px; overflow-y: auto; overscroll-behavior: contain; }
+.instrument-library-filter-options { max-height: 150px; overflow-y: auto; overscroll-behavior: contain; }
 .instrument-library-filter-empty { margin: 8px 0 0; color: var(--text-color-muted); }
 .instrument-library-filter-footer { display: flex; flex: 0 0 auto; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border-color); }
 .instrument-library-filter-footer button { padding: 5px 9px; border: 0; border-radius: 5px; background: transparent; color: var(--primary-color); }
@@ -174,10 +179,10 @@ body.dark-mode .instrument-library-window .instrument-table-scroll {
 .uncertainty-module.instrument-library-window .instrument-equipment-table > tbody > tr > td[data-range-toggle="tall"] { vertical-align: top; }
 .uncertainty-module.instrument-library-window .instrument-equipment-table:not(#\#) .library-range-toggle {
   display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; margin: 0; padding: 0 6px; border: 0; border-radius: 4px; background: transparent;
-  color: color-mix(in srgb, var(--instrument-function-color, var(--primary-color)) 55%, var(--text-color)); font-family: inherit; font-weight: 600; line-height: inherit; cursor: pointer; white-space: nowrap;
+  color: var(--text-color-muted); font-family: inherit; font-weight: 600; line-height: inherit; cursor: pointer; white-space: nowrap;
 }
 .uncertainty-module.instrument-library-window td:is([data-range-toggle="stacked"], [data-range-toggle="tall"]) > .library-range-toggle--end { position: absolute; left: 5px; bottom: 2px; }
-.uncertainty-module.instrument-library-window .instrument-equipment-table:not(#\#) .library-range-toggle:is(:hover, :focus-visible) { background: color-mix(in srgb, currentColor 14%, transparent); }
+.uncertainty-module.instrument-library-window .instrument-equipment-table:not(#\#) .library-range-toggle:is(:hover, :focus-visible) { background: var(--primary-color-light); color: var(--primary-color); }
 .library-range-toggle:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
 
 .uncertainty-module.instrument-library-window .instrument-uncertainty-row > .cell-resolution { padding-left: var(--library-cell-inset) !important; }
