@@ -170,6 +170,8 @@ export default function useInstrumentTableLayout(containerRef) {
         if (getComputedStyle(tabs).position === 'sticky') restingTop += bounds.height;
       }
       const headerHeight = table.tHead?.getBoundingClientRect().height || 0;
+      // The library continues the heading row to the edges of its window.
+      if (library && headerHeight) setProperty(library, "--instrument-library-header-height", `${headerHeight / (containerScale * zoom)}px`);
       const containerTop = rect.top + container.clientTop * containerScale;
       const travel = Math.max(0, container.clientHeight * containerScale - headerHeight);
       const scrollerScale = scroller ? scroller.getBoundingClientRect().width / scroller.offsetWidth || 1 : 1;

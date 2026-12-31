@@ -4,6 +4,7 @@ import ReactDOM from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronDown } from "@fortawesome/free-solid-svg-icons";
 import { getAnchoredMenuPlacement } from "../../utils/anchoredMenuPosition";
+import { useMenuClassName } from "./menuScale";
 
 // Compact, portaled selector used by inline instrument editors. It intentionally
 // shares the UnitSelect menu classes so unit prefixes and resolution
@@ -51,6 +52,7 @@ const InlineMenuSelect = ({
     onOpenChange?.(false);
   };
   useExclusiveMenu(isOpen, closeMenu);
+  const menuClassName = useMenuClassName(`inline-unit-menu inline-menu-select-menu${prefixTable ? " unit-prefix-menu" : ""}`);
   const positionMenu = () => {
     const rect = rootRef.current?.getBoundingClientRect();
     const accentColor = rootRef.current
@@ -219,7 +221,7 @@ const InlineMenuSelect = ({
         ReactDOM.createPortal(
           <div
             ref={menuRef}
-            className={`inline-unit-menu inline-menu-select-menu${prefixTable ? " unit-prefix-menu" : ""}`}
+            className={menuClassName}
             style={{
               top: menuRect.top,
               bottom: menuRect.bottom,

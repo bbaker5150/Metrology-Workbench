@@ -110,7 +110,7 @@ try {
       await page.mouse.click(5,5);
       await waitOpacity(0);
       const collapsed = await geometry();
-      assert.ok(Math.abs(collapsed.rightGap)<1,'Chevron occupies the right edge of its summary');
+      assert.ok(Math.abs(collapsed.rightGap-(await add.boundingBox()).width)<1,'Chevron sits beside the add button without touching it');
       await page.screenshot({path:path.join(output,`notes-controls-collapsed-${dark?'dark':'light'}-${width}.png`)});
       await summary.click();
       const expanded = await geometry();
@@ -119,6 +119,23 @@ try {
       await summary.click();
     }
     await setNotesWidth(0);
+  };
+  // One size to read and edit, one for labels in capitals, one for the title.
+  const checkTextSizes = async state => {
+    const strays = await app.evaluate(() => {
+      const scale = new Set(['9px', '11px', '14px']), found = [];
+      for (const root of document.querySelectorAll('.instrument-library-window, .library-menu')) {
+        for (const node of root.querySelectorAll('*')) {
+          if (node.closest('svg, sup, sub') || !node.checkVisibility({ visibilityProperty: true })) continue;
+          const text = node.matches('input:not([type="checkbox"], [type="radio"]), textarea') ? node.value || node.placeholder
+            : [...node.childNodes].filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data).join('').trim();
+          const size = getComputedStyle(node).fontSize;
+          if (text && !scale.has(size)) found.push(`${size} "${text.slice(0, 24)}" in ${node.className || node.tagName}`);
+        }
+      }
+      return found;
+    });
+    assert.deepEqual(strays, [], `Library text keeps to its three sizes: ${state}`);
   };
   for (const dark of [false, true]) {
     await app.evaluate(dark => { document.body.classList.toggle('dark-mode', dark); document.body.classList.toggle('light-mode', !dark); }, dark);
@@ -145,6 +162,15 @@ try {
     await checkNotesControls(dark);
   }
   await app.evaluate(() => { document.body.classList.add('light-mode'); document.body.classList.remove('dark-mode'); });
+  await checkTextSizes('at rest');
+  for (const column of ['.cell-description', '[data-range-cell]', '.cell-tolerance', '.cell-distribution', '.cell-value:not([data-range-cell])']) {
+    await first.locator(`${column} button`).first().click();
+    await page.waitForTimeout(200);
+    await checkTextSizes(`editing ${column}`);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.mouse.click(5, 5);
+  }
   for (const [documentZoom, libraryZoom] of [[1, 1], [1, .9], [.9, 1], [1.25, 1]]) {
     await app.evaluate(([documentZoom, libraryZoom]) => { document.documentElement.style.zoom = String(documentZoom); window.setLibraryZoom(libraryZoom); }, [documentZoom, libraryZoom]);
     await first.locator('.cell-description').click({ position: { x: 3, y: 3 } });

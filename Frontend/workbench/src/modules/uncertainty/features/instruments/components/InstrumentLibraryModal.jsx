@@ -6,6 +6,7 @@ import { UNCERTAINTY_API } from "../../../constants/constants";
 import { getDeviceKey, instrumentRequestConfig } from "../../../utils/deviceKey";
 import { applyInstrumentNoteChange, INSTRUMENT_NOTES_REVIEW } from "../../../utils/instrumentNotes";
 import InstrumentLibraryNotes from "./InstrumentLibraryNotes";
+import { MenuScaleContext } from "../../../components/common/menuScale";
 import { formatInstrumentSyncError } from "../../../utils/instrumentSyncError";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faSearch, faTools, faPlus, faBookOpen, faInbox } from "@fortawesome/free-solid-svg-icons";
@@ -492,6 +493,17 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
   // Keep the table mounted while minimized so its editors, selection and
   // scroll position survive reopening along with the floating position.
   if (!isOpen && !hasOpened.current) return null;
+  const searching = Boolean(query.trim()), filtering = Object.values(filters).some(value => value !== undefined);
+  const emptyMessage = <div className="instrument-library-empty">
+    {displayedSession.tmdes.length > 0 ? <>
+      <strong>No instruments match {searching ? `“${query.trim()}”` : "your filters"}</strong>
+      <button type="button" onClick={() => { setQuery(""); setFilters({}); }}>
+        Clear {[searching && "search", filtering && "filters"].filter(Boolean).join(" and ")}</button>
+    </> : reviewing ? <strong>No instruments are awaiting validation</strong> : loadError ? <strong>No instruments could be loaded</strong> : <>
+      <strong>The library is empty</strong>
+      <span>Use the + button in the search box to add an instrument.</span>
+    </>}
+  </div>;
   return ReactDOM.createPortal(<div ref={windowRef} data-library-escape={isOpen && (expandedIds.length > 0 || selection.length > 0) || undefined} className="uncertainty-module instrument-library-window modal-content floating-window-content" role="dialog" aria-label="Instrument library"
     onPointerDownCapture={event => {
       const id = event.target.closest?.('tr[data-instrument-id]')?.dataset.instrumentId;
@@ -506,14 +518,15 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
       dragSelection.current = !reviewing && row ? { id: row.id, ids: selection.includes(row.id) ? [...selection] : [row.id] } : null;
     }}
     data-scoped-zoom-key="instrument-library" data-zoom-level={zoom} hidden={!isOpen} inert={!isOpen}
-    style={{ display: isOpen ? undefined : 'none', left: position.x, top: position.y, '--instrument-library-scale': zoom }}>
+    style={{ display: isOpen ? undefined : 'none', left: Math.round(position.x), top: Math.round(position.y), '--instrument-library-scale': zoom }}>
     <div className="scoped-zoom-content instrument-library-content" role={reviewing ? "region" : undefined}
       aria-label={reviewing ? "Pending instrument validations" : undefined} style={{ zoom }}>
     {loadError && <div className="instrument-library-save-error"><span role="alert">Could not refresh the instrument library. Displayed instruments may be incomplete.</span><button onClick={() => showLoadError("Could not load instrument library", loadError)}>Error details</button><button onClick={onRefresh}>Retry library</button></div>}
     {reviewState.error && <div className="instrument-library-save-error"><span role="alert">Could not load validation inbox.</span><button onClick={() => showLoadError("Could not load validation inbox", reviewState.error)}>Error details</button><button onClick={() => setReviewAttempt(count => count + 1)}>Retry inbox</button></div>}
     {!reviewing && error && <div className="instrument-library-save-error"><span role="alert">{error}</span><button onClick={() => [...failed.current.values()].forEach(enqueue)}>Retry save</button></div>}
+    <MenuScaleContext.Provider value="library-menu">
     <UncertaintyPanel key={displayedSession.id} libraryMode libraryReviewMode={reviewing} canDemoteSharedInstruments={reviewState.canValidate}
-      libraryEmptyMessage={reviewing ? (reviewState.reviews.length ? "No instruments match your search." : "No instruments are awaiting validation.") : undefined}
+      libraryEmptyMessage={emptyMessage}
       testPointData={libraryPoint} sessionData={displayedSession}
       libraryRenderNotes={id => {
         const row = displayedSession.tmdes.find(item => item.id === id);
@@ -558,6 +571,7 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
         <SymbolButton className="icon-btn-ghost" aria-label="Close instrument library" onClick={close} />
         </div>
       </div>} />
+    </MenuScaleContext.Provider>
     </div>
     <NotificationModal {...notification} isOpen={!!notification} onClose={() => setNotification(null)} />
   </div>, document.body);
