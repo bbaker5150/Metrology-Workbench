@@ -32,7 +32,7 @@ describe('unit converter',()=>{
     expect(Number(result())).toBe(.000002);
     fireEvent.click(screen.getByTitle('Copy Result'));
     expect(copy).toHaveBeenCalledWith(result());
-    enter('');expect(result()).toBe('---');expect(screen.getByTitle('Copy Result')).toBeDisabled();
+    enter('');expect(result()).toBe('–');expect(screen.getByTitle('Copy Result')).toBeDisabled();
   });
   it('distinguishes absolute temperature and differences, including prefixes',()=>{
     render(<UnitConverter isOpen onClose={()=>{}}/>);

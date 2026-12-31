@@ -1,3 +1,4 @@
+import { BLANK } from "../../../utils/blankValue";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { decisionRiskLimit, decisionRiskStatus, PFR_ATTENTION_THRESHOLD } from "../../../utils/decisionRiskStatus";
 
@@ -61,7 +62,7 @@ export default function DecisionRiskCards({ results, requiredPfa, formatValue, o
             onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onShowBreakdown?.(metric); } }}>
             <dt>{label}</dt>
             <FittedRiskValue label={`${label}: ${status === "neutral" ? "Unavailable" : `${formatValue(value)} percent, ${statusLabels[status]}`}`}>
-              {status === "neutral" ? (boundary ? "NA" : "—") : <>{formatValue(value)}<span className="budget-decision-unit"> %</span></>}
+              {status === "neutral" ? (boundary ? "NA" : BLANK) : <>{formatValue(value)}<span className="budget-decision-unit"> %</span></>}
             </FittedRiskValue>
           </div>
         );

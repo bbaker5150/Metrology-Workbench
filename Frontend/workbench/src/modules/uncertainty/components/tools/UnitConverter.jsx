@@ -1,3 +1,4 @@
+import { BLANK } from "../../utils/blankValue";
 import SymbolButton from "../common/SymbolButton";
 import GrowingNumericInput from "../common/GrowingNumericInput";
 import React, { useState, useEffect, useRef, useMemo } from "react";
@@ -74,9 +75,9 @@ const UnitConverter = ({ isOpen, onClose }) => {
   }, [isDragging, dragOffset]);
 
   const conversion = useMemo(() => {
-    if (!String(inputValue).trim()) return {value: '---'};
+    if (!String(inputValue).trim()) return {value: BLANK};
     try { return {value: formatSignificant(convertMeasurementUnit(inputValue, fromUnit, toUnit, {temperatureMode, decibelMode}), 7)}; }
-    catch (error) { return {value: '---', error: error.message}; }
+    catch (error) { return {value: BLANK, error: error.message}; }
   }, [inputValue, fromUnit, toUnit, temperatureMode, decibelMode]);
   const convertedValue = conversion.value;
 
@@ -86,7 +87,7 @@ const UnitConverter = ({ isOpen, onClose }) => {
   };
 
   const handleCopy = () => {
-      if(convertedValue !== "---") {
+      if(convertedValue !== BLANK) {
           navigator.clipboard.writeText(withoutDigitGroups(convertedValue));
       }
   };
@@ -158,7 +159,7 @@ const UnitConverter = ({ isOpen, onClose }) => {
                 <label>To</label>
                 <div className="result-display">
                     <output aria-label="Converted value" aria-live="polite">{convertedValue}</output>
-                    <button className="copy-btn-mini" onClick={handleCopy} title="Copy Result" disabled={convertedValue === '---'}>
+                    <button className="copy-btn-mini" onClick={handleCopy} title="Copy Result" disabled={convertedValue === BLANK}>
                         <FontAwesomeIcon icon={faCopy} />
                     </button>
                 </div>
