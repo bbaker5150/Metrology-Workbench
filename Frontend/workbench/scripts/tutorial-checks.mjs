@@ -4,7 +4,7 @@ export const prepareTutorial = session => prepareWorkspacePolish(session);
 
 // Plays the whole tutorial inside the hosted single-file app, then checks the
 // parts that depend on the browser: placement, zoom, menus and session safety.
-export async function checkTutorial({ frame, page, saved, until, check }) {
+export async function checkTutorial({ frame, page, sessions, saved, until, check }) {
   await page.setViewportSize({ width: 1600, height: 950 });
   await page.locator('iframe#app').evaluate(node => { node.style.height = '100vh'; });
   const card = frame.getByRole('dialog', { name: 'Uncertalytics walkthrough', exact: true });
@@ -26,6 +26,9 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
   const sessionPicker = frame.getByRole('combobox', { name: 'Analysis Session' });
   const originalName = saved().name;
   const original = JSON.stringify(saved());
+  const isOwn = doc => /^Tutorial Session/.test(doc.name), isListed = doc => !doc._uncertaintyArchive;
+  const ownSessions = () => [...sessions.values()].filter(doc => isOwn(doc) && isListed(doc));
+  const choice = name => card.locator('.tutorial-choices button').filter({ hasText: name });
 
   await frame.getByRole('button', { name: 'Open walkthrough', exact: true }).click();
   check('tutorial opens on its welcome card', await stepIs('welcome'));
@@ -64,10 +67,32 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
   check('tutorial closes when finished', await until(async () => await card.count() === 0));
   check('tutorial leaves the user\'s own session alone', JSON.stringify(saved()) === original);
 
+  // Every way in but Resume starts a new run, in a session of its own.
   await frame.getByRole('button', { name: 'Open walkthrough', exact: true }).click();
-  await button('Start Over').click();
+  check('a finished run is not offered to resume', await button('Start Fresh').count() === 1 && await choice('Resume').count() === 0);
+  const [finished] = ownSessions(), finishedRun = JSON.stringify(finished);
+  await jump('2.2 UUT Creation', 'fresh');
+  await button('Keep and Start').click();
+  check('a step picked after finishing is not done yet, in a new session', await stepIs('uut-creation') && await until(() => ownSessions().length === 2)
+    && await until(() => button('Do it for me').isEnabled()) && await button('Continue').isDisabled());
+  await button('Do it for me').click();
+  await until(() => button('Continue').isEnabled());
+  await button('Close walkthrough').click();
+  await frame.getByRole('button', { name: 'Open walkthrough', exact: true }).click();
+  await choice('Resume').click();
+  check('Resume goes on in the same session', await stepIs('uut-creation') && await until(() => button('Continue').isEnabled()) && ownSessions().length === 2);
+  await jump('1.1 Analysis Sessions', 'fresh');
+  await button('Back').click();
+  await button('Back').click();
+  check('Back from starting fresh returns to the run', await stepIs('uut-creation') && await button('Continue').isEnabled());
+  await button('Close walkthrough').click();
+
+  await frame.getByRole('button', { name: 'Open walkthrough', exact: true }).click();
+  await choice('Start fresh').click();
+  await button('Keep and Start').click();
   await button('Continue').click();
-  check('Start Over begins again with nothing done yet', await stepIs('analysis-sessions') && await until(() => button('Continue').isDisabled()));
+  check('starting fresh begins again with nothing done yet', await stepIs('analysis-sessions') && await until(() => button('Continue').isDisabled()));
+  check('keeping the earlier runs leaves them as they were', ownSessions().length === 2 && JSON.stringify(ownSessions().find(doc => doc.id === finished.id)) === finishedRun);
   await button('Chapter selection').click();
   await button('Back').click();
   check('Back leaves chapter selection for the step it was opened from', await stepIs('analysis-sessions'));
@@ -111,7 +136,12 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
 
   await button('Close walkthrough').click();
   await frame.getByRole('button', { name: 'Open walkthrough', exact: true }).click();
-  await button('Start Over').click();
+  const earlier = ownSessions().map(doc => doc.id), others = () => JSON.stringify([...sessions.values()].filter(doc => !isOwn(doc)));
+  const othersBefore = others();
+  await choice('Start fresh').click();
+  await button('Delete and Start').click();
+  check('earlier tutorial sessions can be deleted when starting fresh, and only those', await stepIs('chapter-1') && earlier.length === 3
+    && await until(() => ownSessions().length === 0) && others() === othersBefore);
   await jump('5.3 New Test Point Shortcut', 'point-shortcut');
   await typeSixAndSeven(points.last());
   await until(() => button('Continue').isEnabled());

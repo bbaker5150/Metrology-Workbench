@@ -13,7 +13,7 @@ const unnamedImport = { ...imported, id: 4, name: "New Session" };
 const makeApp = sessions => ({
   sessions, session: sessions.at(-1) || null, viewReady: true, selectedPointIds: [],
   view: { isSessionInfoOpen: true, isRequirementsOpen: true, sidebarWidth: 550, workspacePane: "split" },
-  updateSession: vi.fn(), selectSession: vi.fn(), editView: vi.fn(), setWorkspace: vi.fn(), expandArea: vi.fn(), deselectPoints: vi.fn(),
+  updateSession: vi.fn(), selectSession: vi.fn(), deleteSession: vi.fn(async () => true), editView: vi.fn(), setWorkspace: vi.fn(), expandArea: vi.fn(), deselectPoints: vi.fn(),
   selectPoint: vi.fn(), undo: vi.fn(), createSession: vi.fn(() => ({ ...blank, id: 99 })),
 });
 const openStepOne = sessions => {
@@ -31,7 +31,7 @@ test.each([["named", imported], ["called New Session", unnamedImport]])(
     await act(async () => {});
     expect(app.updateSession).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    expect(JSON.parse(localStorage.getItem("uncertalytics.tutorial.v1")).sessionId).toBeNull();
+    expect(localStorage.getItem("uncertalytics.tutorial.v1")).toBeNull();
 
     // Jumping ahead builds the example in a new session instead.
     fireEvent.click(screen.getByRole("button", { name: "Chapter selection" }));
@@ -56,18 +56,97 @@ test("Back returns from chapter selection to the step it was opened from", () =>
   expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "analysis-sessions");
 });
 
-test("Start Over plays the tutorial again in a new session", async () => {
-  const tutorial = { ...blank, name: "Tutorial Session" };
-  localStorage.setItem("uncertalytics.tutorial.v1", JSON.stringify({ stepId: "undo-redo", sessionId: tutorial.id }));
-  const app = makeApp([tutorial]);
-  render(<GuidedTutorial isOpen onClose={() => {}} app={app} />);
-  expect(screen.getByText("Resume where you left off")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Start Over" }));
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+const PROGRESS = "uncertalytics.tutorial.v1";
+const lastRun = { ...blank, name: "Tutorial Session" };
+const olderRun = { ...blank, id: 5, name: "Tutorial Session 2" };
+const progress = () => JSON.parse(localStorage.getItem(PROGRESS));
+const openWith = (sessions, saved) => {
+  localStorage.setItem(PROGRESS, JSON.stringify(saved));
+  const app = makeApp(sessions);
+  const view = render(<GuidedTutorial isOpen onClose={() => {}} app={app} />);
+  const show = (next, isOpen = true) => view.rerender(<GuidedTutorial isOpen={isOpen} onClose={() => {}} app={{ ...app, sessions: next, session: next.at(-1) || null }} />);
+  return { app, show };
+};
+const press = name => fireEvent.click(screen.getByRole("button", { name }));
+const at = () => screen.getByRole("dialog").getAttribute("data-step");
+
+test("starting fresh plays the tutorial again in a new session", async () => {
+  const { app, show } = openWith([lastRun], { stepId: "undo-redo", sessionId: lastRun.id });
+  expect(screen.getByRole("button", { name: /^Resume/ })).toHaveTextContent("5.7 Undo and Redoin Tutorial Session");
+  press(/^Start fresh/);
+  press("Keep and Start");
+  press("Continue");
   await act(async () => {});
-  expect(screen.getByRole("dialog")).toHaveAttribute("data-step", "analysis-sessions");
+  expect(at()).toBe("analysis-sessions");
   expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   expect(app.updateSession).not.toHaveBeenCalled();
+  expect(app.deleteSession).not.toHaveBeenCalled();
+
+  // Closed before it has a session, it leaves the last run to resume.
+  show([lastRun], false);
+  show([lastRun]);
+  expect(screen.getByRole("button", { name: /^Resume/ })).toHaveTextContent("5.7");
+
+  press(/^Start fresh/);
+  press("Keep and Start");
+  press("Continue");
+  show([lastRun, { ...blank, id: 7 }]);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+  expect(app.updateSession.mock.calls).toEqual([[{ ...blank, id: 7, name: "Tutorial Session 2" }]]);
+  expect(progress()).toEqual({ stepId: "analysis-sessions", sessionId: 7, runs: [lastRun.id, 7] });
+});
+
+test.each([["halfway", { stepId: "biases", sessionId: lastRun.id }], ["after finishing", { sessionId: lastRun.id }]])(
+  "a step picked from the welcome card %s starts in a new session", (_label, saved) => {
+    const done = buildExample({ ...lastRun, uncReq: {} }, stepIndexOf("undo-redo"));
+    const { app } = openWith([done], saved);
+    press("Chapter Selection");
+    press("2.2 UUT Creation");
+    expect(at()).toBe("fresh");
+    expect(app.createSession).not.toHaveBeenCalled();
+    press("Keep and Start");
+    expect(at()).toBe("uut-creation");
+    expect(app.updateSession.mock.calls).toEqual([[expect.objectContaining({ id: 99, name: "Tutorial Session 2", uuts: [] })]]);
+    expect(app.deleteSession).not.toHaveBeenCalled();
+  });
+
+test("within a run the chapter list stays in its session, except step 1.1", () => {
+  const { app } = openWith([lastRun], { stepId: "session-info", sessionId: lastRun.id });
+  press(/^Resume/);
+  press("Chapter selection");
+  press("1.4 Test Points Table");
+  expect(at()).toBe("test-points-table");
+  press("Chapter selection");
+  press("1.1 Analysis Sessions");
+  expect(at()).toBe("fresh");
+  press("Back");
+  press("Back");
+  expect(at()).toBe("test-points-table");
+  expect(app.createSession).not.toHaveBeenCalled();
+  expect(progress().sessionId).toBe(lastRun.id);
+});
+
+test("earlier tutorial sessions are deleted only on request, and never any other session", async () => {
+  const mine = { ...blank, id: 6, name: "Tutorial Session 3" }, kept = { ...blank, id: 8, name: "Bench 4 string" };
+  const { app } = openWith([lastRun, olderRun, mine, kept, imported], { sessionId: lastRun.id, runs: [olderRun.id, kept.id, 1234] });
+  app.deleteSession.mockImplementation(async id => id !== olderRun.id);
+  press("Chapter Selection");
+  press("2.4 Range");
+  expect(screen.getByText(/You still have/)).toHaveTextContent("You still have Tutorial Session 2 and Tutorial Session from before.");
+  await act(async () => press("Delete and Start"));
+  expect(app.deleteSession.mock.calls).toEqual([[olderRun.id], [lastRun.id]]);
+  // The name of the one that could not be deleted is still taken.
+  expect(app.updateSession.mock.calls).toEqual([[expect.objectContaining({ id: 99, name: "Tutorial Session" })]]);
+  expect(at()).toBe("range");
+});
+
+test("a finished run is not offered to resume", async () => {
+  openWith([lastRun], { stepId: "undo-redo", sessionId: lastRun.id });
+  press(/^Resume/);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+  press("Continue");
+  expect(at()).toBe("finish");
+  expect(progress()).toEqual({ sessionId: lastRun.id, runs: [lastRun.id] });
 });
 
 test("a tutorial session the user has renamed is no longer offered or changed", async () => {
@@ -75,7 +154,7 @@ test("a tutorial session the user has renamed is no longer offered or changed", 
   localStorage.setItem("uncertalytics.tutorial.v1", JSON.stringify({ stepId: "range", sessionId: kept.id }));
   const app = makeApp([kept]);
   render(<GuidedTutorial isOpen onClose={() => {}} app={app} />);
-  await waitFor(() => expect(screen.queryByText("Resume where you left off")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^Resume/ })).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "Chapter Selection" }));
   fireEvent.click(screen.getByRole("button", { name: "2.4 Range" }));
   expect(app.createSession).toHaveBeenCalledOnce();
@@ -125,7 +204,7 @@ test("a step expands the cell it works in, again when it collapses, until the st
   };
   const view = render(<Workspace session={tutorial} />);
   expect(screen.queryByLabelText("Floor")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByText("Resume where you left off"));
+  fireEvent.click(screen.getByRole("button", { name: /^Resume/ }));
   expect(await screen.findByLabelText("Floor")).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("dialog")).toHaveFocus());
 
@@ -155,7 +234,7 @@ test("a panel left collapsed earlier does not count as this step's work", async 
     </>;
   };
   render(<Workspace />);
-  fireEvent.click(screen.getByText("Resume where you left off"));
+  fireEvent.click(screen.getByRole("button", { name: /^Resume/ }));
   await act(async () => {});
   expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
