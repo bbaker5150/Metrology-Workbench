@@ -169,6 +169,7 @@ import {
 import {
   getSidebarPointRange,
   getVisibleSidebarPointOrder,
+  pointToShow,
 } from "./utils/sidebarPointSelection";
 import {
   makeMeasurementAreaKey,
@@ -938,7 +939,10 @@ export const SidebarPointItem = ({
     );
   };
 
+  // Ctrl and Shift choose rows, so such a click never opens a field.
+  const isRowChoice = e => e.type === "click" && (e.ctrlKey || e.metaKey || e.shiftKey);
   const handleSingleClickEdit = (e, field, currentVal) => {
+    if (isRowChoice(e)) return;
     const isPlainEditableClick =
       ["value", "section", "qualifier"].includes(field) && !e.ctrlKey && !e.metaKey && !e.shiftKey;
     if (!isSelected && isPlainEditableClick) {
@@ -950,6 +954,7 @@ export const SidebarPointItem = ({
   };
 
   const handleSharedFieldClick = (e, field, currentVal, group) => {
+    if (isRowChoice(e)) return;
     // A shared label stays mounted when its continuation row opens an editor.
     // Consume that press's later click so it cannot reopen the new editor.
     if (e.type === "click" && e.detail && sharedFieldPressRef.current === field) {
@@ -3734,21 +3739,21 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
 
     setSelectedSidebarPointIds(newSelection);
 
-    // Update Single Selection State (Legacy/Detail View)
-    // If multiple selected, detail view usually shows the LAST one or clears.
-    // Existing logic expects `selectedTestPointId` to be a string.
-    if (newSelection.length === 1) {
-      setSelectedTestPointId(newSelection[0]);
-    } else {
-      // If multiple, maybe clear detail view or show "X points selected"?
-      // UncertaintyPanel expects single ID.
-      // We'll keep selectedTestPointId as the *last* clicked logic or null.
-      setSelectedTestPointId(tpId);
+    // The detail view shows one point, which is highlighted along with the
+    // selection: the one clicked, or after deselecting that, one still selected.
+    // With none left its budget stays open, like after Escape, but no row is
+    // highlighted.
+    const activeId = pointToShow(newSelection, tpId, selectedTestPointId);
+    setDismissedPointId(newSelection.length ? null : activeId);
+    if (newSelection.includes(tpId)) setSelectedTestPointContextUutId(contextUutId);
+    else if (activeId !== selectedTestPointId) {
+      const point = currentTestPoints.find(item => item.id === activeId);
+      setSelectedTestPointContextUutId(point?.activeUutId || point?.associatedUutIds?.[0] || null);
     }
+    setSelectedTestPointId(activeId);
 
     setSelectedUutId(null);
     setVirtualPoint(null);
-    setSelectedTestPointContextUutId(contextUutId);
     setCurrentUutSelection([]);
     setSelectedTablePointIds([]);
     setAnalysisMode("uncertaintyTool");
@@ -5309,11 +5314,13 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         setSelectedTestPointContextUutId(nextUut?.id || null);
         if (nextUut) {
           setRiskResults(null);
-          setSelectedTestPointId(tp.id);
           setVirtualPoint(null);
           // Keep the points highlighted so their UUT range can be chosen together.
+          // A merged name can belong to a row that is not one of them.
           const assignedIds = selectedSidebarPointIds.filter(id => runPointIds.has(String(id)));
-          setSelectedSidebarPointIds(assignedIds.length > 1 ? assignedIds : [tp.id]);
+          const keptIds = assignedIds.length ? assignedIds : [tp.id];
+          setSelectedTestPointId(pointToShow(keptIds, tp.id, selectedTestPointId));
+          setSelectedSidebarPointIds(keptIds);
           setSelectedTablePointIds([]);
           setSelectedUutId(assignedIds.length > 1 ? null : nextUut.id);
           setCurrentUutSelection([nextUut.id]);

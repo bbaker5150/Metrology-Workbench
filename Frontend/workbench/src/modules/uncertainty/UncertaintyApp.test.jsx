@@ -480,6 +480,60 @@ describe("UncertaintyApp", () => {
     ).not.toBeInTheDocument();
   });
 
+  test("only the test points that actions use look selected", async () => {
+    const uut = (id, model) => ({ id, description: "DMM", instrument: { manufacturer: "Mock", model, functions: [
+      { id: "fn-voltage", name: "Voltage", unit: "V", ranges: [{ id: `range-${id}`, min: 0, max: 10, unit: "V" }] }] } });
+    const point = (id, value, uutId) => ({ id, measurementType: "direct", associatedUutIds: [uutId], activeUutId: uutId,
+      testPointInfo: { parameter: { name: "Voltage", value, unit: "V" } }, components: [] });
+    apiMock.state.sessions = [{ id: 98, name: "Selection Session", measurementAreas: [], tmdes: [], uncReq: {},
+      functionGroups: [{ name: "Voltage", unit: "V", kind: "uut" }],
+      uuts: [uut("uut-one", "100"), uut("uut-two", "200")],
+      testPoints: [point("a", "1", "uut-one"), point("b", "2", "uut-one"), point("c", "3", "uut-two")] }];
+    render(<ThemeProvider><NotificationProvider><MemoryRouter><UncertaintyApp /></MemoryRouter></NotificationProvider></ThemeProvider>);
+    await waitFor(() => expect(document.querySelectorAll(".point-grid-item")).toHaveLength(3));
+    const row = id => document.querySelector(`.point-grid-item[data-point-id="${id}"]`);
+    const rows = selector => [...document.querySelectorAll(`.point-grid-item:is(${selector})`)].map(node => node.dataset.pointId);
+    const looksSelected = () => rows(".active, .active-point, .table-highlight");
+    const shownUut = () => document.querySelector("tr.active-point-uut-row")?.textContent;
+
+    fireEvent.click(row("a"));
+    fireEvent.click(row("b"), { ctrlKey: true });
+    fireEvent.click(row("c"), { ctrlKey: true });
+    expect(looksSelected()).toEqual(["a", "b", "c"]);
+    await waitFor(() => expect(shownUut()).toMatch(/200/));
+    // The point shown moves on to one that is still selected, with its own UUT.
+    fireEvent.click(row("c"), { ctrlKey: true });
+    expect(looksSelected()).toEqual(["a", "b"]);
+    expect(rows(".active-point")).toEqual(["b"]);
+    await waitFor(() => expect(shownUut()).toMatch(/100/));
+    // Deselecting another one leaves it alone.
+    fireEvent.click(row("a"), { ctrlKey: true });
+    expect(looksSelected()).toEqual(["b"]);
+
+    // With none left the budget stays open, and Delete has nothing to delete.
+    // On a value too, Ctrl+click chooses the row instead of opening the field.
+    fireEvent.click(within(row("b")).getByRole("button", { name: "Edit test point value" }), { ctrlKey: true });
+    expect(looksSelected()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Uncertainty Budget" })).toHaveClass("active");
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(document.querySelectorAll(".point-grid-item")).toHaveLength(3);
+
+    fireEvent.click(row("a"), { ctrlKey: true });
+    fireEvent.click(row("c"), { shiftKey: true });
+    expect(looksSelected()).toEqual(["a", "b", "c"]);
+    // The name of a and b is one merged cell, in the row of a.
+    fireEvent.click(row("b"));
+    fireEvent.click(within(row("a")).getByRole("button", { name: "UUT" }));
+    fireEvent.click(within(await screen.findByRole("listbox", { name: "UUT" })).getByRole("option", { name: /Mock 200/ }));
+    await waitFor(() => expect(within(row("b")).getByRole("button", { name: "UUT" })).toHaveTextContent(/Mock 200/));
+    expect(within(row("a")).getByRole("button", { name: "UUT" })).toHaveTextContent(/Mock 100/);
+    expect(looksSelected()).toEqual(["b"]);
+
+    fireEvent.click(row("a"), { ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    await waitFor(() => expect([...document.querySelectorAll(".point-grid-item")].map(node => node.dataset.pointId)).toEqual(["c"]));
+  }, 30000);
+
   test.each([false, true])("opens the library only by request, with saved open state %s", async (savedOpen) => {
     if (savedOpen) saveEditorDraft("open-instrument-builder", { mode: "library", data: null });
     render(
