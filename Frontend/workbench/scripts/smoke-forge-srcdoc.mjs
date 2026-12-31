@@ -388,7 +388,7 @@ if (/not set up yet/i.test(frameText)) {
   if (process.env.SIDEBAR_LAYOUT_FOLLOWUP_SMOKE) await checkSidebarLayoutFollowup({ frame, page });
   if (process.env.SEPTEMBER29_SMOKE) await checkSeptember29({ frame, page, saved, until, check });
   if (process.env.WORKSPACE_POLISH_SMOKE) await checkWorkspacePolish({ frame, page, saved, until, check });
-  if (process.env.TUTORIAL_SMOKE) await checkTutorial({ frame, page, saved, until, check });
+  if (process.env.TUTORIAL_SMOKE) await checkTutorial({ frame, page, sessions, saved, until, check });
   if (process.env.SEPTEMBER28_SMOKE) await checkSeptember28({ frame, page, saved, until, check });
   if (process.env.DOCUMENT_ONE_SMOKE) {
     await checkDocumentOne({ frame, page, saved, until, check });
@@ -452,12 +452,13 @@ if (/not set up yet/i.test(frameText)) {
       check(`${view} ${kind} range × persists through the HTML adapter`, await until(() => saved()[list][0].ranges.length === before));
     }
   }
+  const archived = () => [...sessions.values()].filter(doc => doc._uncertaintyArchive).length, archivedBefore = archived();
   await frame.getByTitle('Delete Session', { exact: true }).click();
   const sessionRemoval = frame.getByRole('alertdialog', { name: 'Delete Session', exact: true });
   await sessionRemoval.waitFor();
-  check('session deletion waits for confirmation', ![...sessions.values()].some(doc => doc._uncertaintyArchive));
+  check('session deletion waits for confirmation', archived() === archivedBefore);
   await sessionRemoval.getByRole('button', { name: 'Delete', exact: true }).click();
-  check('confirmed session deletion archives the full document without a native dialog', await until(() => [...sessions.values()].some(doc => doc._uncertaintyArchive)) && dialogs.length === 0);
+  check('confirmed session deletion archives the full document without a native dialog', await until(() => archived() === archivedBefore + 1) && dialogs.length === 0);
   await frame.getByRole('button', { name: 'Instrument Library', exact: true }).click();
   const selectedLibraryRecords = instrumentItems.filter(item => ['instrument-301', 'instrument-302'].includes(item.RecordId));
   const retainedLibraryRecords = instrumentItems.filter(item => !selectedLibraryRecords.includes(item)).map(item => [item.RecordId, item.PayloadJson]);
@@ -493,7 +494,7 @@ if (/not set up yet/i.test(frameText)) {
   const reloaded = page.frameLocator('iframe#app');
   await reloaded.getByRole('button', { name: 'Instrument Library', exact: true }).click();
   check('archived instruments stay absent after reload', await reloaded.getByRole('dialog', { name: 'Instrument library', exact: true }).locator('tr[data-instrument-id="instrument-301"], tr[data-instrument-id="instrument-302"]').count() === 0);
-  check('records remain recoverable in SharePoint', sessions.size === (process.env.TUTORIAL_SMOKE ? 5 : 2) && selectedLibraryRecords.every(item => JSON.parse(item.PayloadJson).description === 'Archive smoke instrument') && retainedLibraryRecordsUnchanged());
+  check('records remain recoverable in SharePoint', sessions.size === (process.env.TUTORIAL_SMOKE ? 6 : 2) && selectedLibraryRecords.every(item => JSON.parse(item.PayloadJson).description === 'Archive smoke instrument') && retainedLibraryRecordsUnchanged());
 }
 
 check('no delete, recycle, bulk, or mutation override requests', destructiveCalls.length === 0, destructiveCalls.join('\n'));

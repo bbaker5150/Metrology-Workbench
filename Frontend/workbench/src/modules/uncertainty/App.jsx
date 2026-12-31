@@ -3914,20 +3914,23 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     }
   };
 
+  const removeSession = async (sessionId) => {
+    try {
+      await deleteSession(sessionId, sessionImageCache.get(sessionId));
+      return true;
+    } catch (error) {
+      showToast(`Could not delete the session. ${error.message}`, "error");
+      return false;
+    }
+  };
+
   const handleDeleteSession = (sessionId) => {
-    const remove = async () => {
-      try {
-        await deleteSession(sessionId, sessionImageCache.get(sessionId));
-      } catch (error) {
-        showToast(`Could not delete the session. ${error.message}`, "error");
-      }
-    };
     setConfirmationModal({
       title: "Delete Session",
       message:
         "Are you sure you want to delete this session and all its test points?",
       onConfirm: () => {
-        void remove();
+        void removeSession(sessionId);
         setConfirmationModal(null);
       },
     });
@@ -5599,6 +5602,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     view: { isSessionInfoOpen, isRequirementsOpen, sidebarWidth, sidebarAutoFit, workspacePane },
     createSession: addSession,
     selectSession: handleSelectSession,
+    deleteSession: removeSession,
     undo: undoLastSessionChange,
     expandArea: key => setExpandedFunctions(previous => previous.has(key) ? previous : new Set(previous).add(key)),
     selectPoint: (point, uutId) => {

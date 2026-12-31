@@ -38,6 +38,9 @@ const readProgress = () => {
 const saveProgress = progress => {
   try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch { /* Resuming is optional. */ }
 };
+// The sessions the tutorial itself has made in this browser, oldest first.
+const runIds = progress => [...new Set([...(progress.runs || []), progress.sessionId])].filter(id => id != null);
+const inWords = names => names.map((name, key) => <Fragment key={name}>{key ? (key === names.length - 1 ? " and " : ", ") : ""}<strong>{name}</strong></Fragment>);
 
 const RichText = ({ children }) => String(children).split(/(\*\*.+?\*\*|\[\[.+?\]\]|\{\w+\})/).map((part, index) => {
   if (part.startsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
@@ -81,8 +84,11 @@ const EMPTY = { rects: [], editors: [], done: [], entered: [], hint: null, posit
 /**
  * The Uncertalytics tutorial. `app` is the workspace as it is right now:
  * { sessions, session, view, viewReady, selectedPointIds } plus the actions
- * { createSession, updateSession, selectSession, editView, setWorkspace,
- *   expandArea, selectPoint, deselectPoints, undo }.
+ * { createSession, updateSession, selectSession, deleteSession, editView,
+ *   setWorkspace, expandArea, selectPoint, deselectPoints, undo }.
+ *
+ * A run plays in one session of its own. Resume goes on in the last run's
+ * session; every other way in starts a new run, which gets a new session.
  */
 const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const [screen, setScreen] = useState("welcome");
@@ -98,6 +104,8 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const moves = useMoves(), glide = useRef({ to: null, until: 0 });
   const memo = useRef({}), dragged = useRef(null), placed = useRef(null), scrolledTo = useRef(null), hiddenTarget = useRef(null);
   const chaptersFrom = useRef("welcome"), direction = useRef(1);
+  // The step a new run will start at, and the screen that asked for it.
+  const fresh = useRef({ target: 0, from: "welcome" });
   const arrivedAt = useRef(0), scrolledAt = useRef(0), expanding = useRef(null);
   const latest = useRef(null);
 
@@ -110,7 +118,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const lostSession = needsSession && !session;
   const otherSession = needsSession && session && app.session?.id !== session.id;
 
-  latest.current = { app, session, screen, step, index, onStep, stepDone, completed, lostSession, otherSession, busy, isEntered: step.createsSession || enteredVisit === visit };
+  latest.current = { app, isOpen, session, screen, step, index, onStep, stepDone, completed, lostSession, otherSession, busy, isEntered: step.createsSession || enteredVisit === visit };
   const context = useCallback(() => {
     const { app: api, session: current } = latest.current;
     return { api, session: current, view: api.view, selectedPointIds: api.selectedPointIds, memo: memo.current };
@@ -118,13 +126,13 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const complete = useCallback(id => setCompleted(previous => previous.has(id) ? previous : new Set(previous).add(id)), []);
 
   // Create or repair the tutorial session so that step `target` can start.
-  const prepare = useCallback((target) => {
-    const { app: api, session: existing } = latest.current;
+  const prepare = useCallback((target, existing = latest.current.session, deleted = []) => {
+    const { app: api } = latest.current;
     let current = existing;
     if (!current) {
       const created = api.createSession();
       if (!created?.id) return null;
-      current = { ...created, name: tutorialName(api.sessions) };
+      current = { ...created, name: tutorialName(api.sessions.filter(item => !deleted.includes(item.id))) };
       setSessionId(created.id);
     }
     const built = buildExample(current, target);
@@ -157,18 +165,52 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     goTo(target);
   }, [goTo, prepare]);
 
-  const startOver = () => {
+  // A new run takes nothing over from the last one. The last one can still be
+  // resumed until this run has a session of its own.
+  const begin = (target, deleted) => {
     memo.current = {};
     setSessionId(null);
     setCompleted(new Set());
-    goTo(0);
+    if (target > stepIndexOf("analysis-sessions")) prepare(target, null, deleted);
+    goTo(target);
   };
-  const finish = () => { dragged.current = placed.current = null; direction.current = 1; setScreen("finish"); };
+  // Sessions of earlier runs, unless the user has renamed or deleted them.
+  const progress = isOpen ? readProgress() : {};
+  const earlierRuns = runIds(progress).map(id => app.sessions.find(item => item.id === id)).filter(item => item && isTutorialName(item.name));
+  const startFresh = (target) => {
+    if (!earlierRuns.length) { begin(target); return; }
+    fresh.current = { target, from: screen };
+    direction.current = 1;
+    setScreen("fresh");
+  };
+  const deleteAndBegin = async () => {
+    setBusy(true);
+    try {
+      const deleted = [];
+      for (const { id } of earlierRuns) if (await app.deleteSession(id)) deleted.push(id);
+      if (latest.current.isOpen && latest.current.screen === "fresh") begin(fresh.current.target, deleted);
+    } finally { setBusy(false); }
+  };
+  const finish = () => {
+    dragged.current = placed.current = null; direction.current = 1;
+    // Nothing is left to resume.
+    saveProgress({ ...readProgress(), stepId: undefined });
+    setScreen("finish");
+  };
   const showChapters = () => { chaptersFrom.current = screen; setScreen("chapters"); };
+  // Within a run the list moves around in it, except back to where it began.
+  const isMidRun = chaptersFrom.current === "step" && Boolean(session);
+  const pickStep = (target) => {
+    if (chaptersFrom.current === "step" && (!session || target > stepIndexOf("analysis-sessions"))) jumpTo(target);
+    else startFresh(target);
+  };
 
   // Opening always lands on the welcome card, which offers to resume.
   useLayoutEffect(() => {
-    if (isOpen) { setScreen("welcome"); setBusy(false); setLayout(EMPTY); glide.current = { to: null, until: 0 }; }
+    if (!isOpen) return;
+    setScreen("welcome"); setBusy(false); setLayout(EMPTY); glide.current = { to: null, until: 0 };
+    // A run closed before it had a session leaves the one before it to resume.
+    setSessionId(readProgress().sessionId ?? null);
   }, [isOpen]);
   // A tutorial session the user has since renamed is theirs now: leave it alone.
   useEffect(() => {
@@ -203,8 +245,10 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     setEnteredVisit(visit);
   }, [onStep, step, visit, ready, context, showWorkspace]);
   useEffect(() => {
-    if (onStep && !step.isIntro) saveProgress({ stepId: step.id, sessionId });
-  }, [onStep, step, sessionId]);
+    if (!onStep || sessionId === null) return;
+    const lesson = step.isIntro ? TUTORIAL_STEPS[index + 1] : step;
+    saveProgress({ stepId: lesson.id, sessionId, runs: runIds({ runs: runIds(readProgress()), sessionId }) });
+  }, [onStep, step, index, sessionId]);
 
   // Step 1.1: the blank session the user creates becomes the tutorial session.
   // An imported or shared session can appear here too, and must stay untouched;
@@ -386,7 +430,6 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   };
   const keepKeysHere = event => { if (!event.ctrlKey && !event.metaKey) event.stopPropagation(); };
 
-  const progress = readProgress();
   const resumeIndex = stepIndexOf(progress.stepId);
   const canResume = resumeIndex > 0 && Boolean(session);
   const chapterSteps = TUTORIAL_STEPS.filter(item => item.chapter === step.chapter && !item.isIntro);
@@ -397,7 +440,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const travel = isCarried === false ? moves.glide : moves.still;
   // Each screen slides in from the side it was turned to.
   const turning = { className: "tutorial-page", initial: { opacity: 0, x: 18 * direction.current }, animate: { opacity: 1, x: 0 }, transition: { ...moves.glide, opacity: moves.fade } };
-  const heading = { welcome: "Tutorial", chapters: "Chapter selection", finish: "Tutorial complete" }[screen]
+  const heading = { welcome: "Tutorial", chapters: "Chapter selection", fresh: "Start fresh", finish: "Tutorial complete" }[screen]
     || `Chapter ${step.chapter}${step.isIntro ? "" : ` · ${TUTORIAL_CHAPTERS[step.chapter - 1].title}`}`;
 
   return createPortal(
@@ -416,7 +459,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
           <span>{heading}</span>
           <SymbolButton onClick={close} title="Close walkthrough" aria-label="Close walkthrough" />
         </div>
-        {screen !== "chapters" && <TutorialScale index={{ welcome: canResume ? resumeIndex : 0, finish: TUTORIAL_STEPS.length }[screen] ?? index}
+        {screen !== "chapters" && <TutorialScale index={{ welcome: canResume ? resumeIndex : 0, fresh: fresh.current.target, finish: TUTORIAL_STEPS.length }[screen] ?? index}
           chapter={screen === "step" ? step.chapter : null}
           label={screen === "step" && !step.isIntro ? `Step ${chapterSteps.indexOf(step) + 1} of ${chapterSteps.length}` : "Tutorial progress"} />}
 
@@ -426,13 +469,33 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
             <p>In this tutorial, you will be guided through an example analysis session to learn the basics of Uncertalytics.</p>
             <p>You may leave the tutorial at any time. Revisit the tutorial later on by pressing the highlighted <strong>?</strong> button.</p>
           </div>
-          {canResume && <button type="button" className="tutorial-resume" onClick={() => jumpTo(resumeIndex)}>
-            <span>Resume where you left off</span><strong>{TUTORIAL_STEPS[resumeIndex].number} {TUTORIAL_STEPS[resumeIndex].title}</strong>
-          </button>}
+          {canResume && <div className="tutorial-choices">
+            <button type="button" className="is-resume" onClick={() => jumpTo(resumeIndex)}>
+              <span>Resume</span><strong>{TUTORIAL_STEPS[resumeIndex].number} {TUTORIAL_STEPS[resumeIndex].title}</strong><small>in {session.name}</small>
+            </button>
+            <button type="button" onClick={() => startFresh(0)}>
+              <span>Start fresh</span><strong>From the beginning</strong><small>in a new session</small>
+            </button>
+          </div>}
+          {!canResume && earlierRuns.length > 0 && <p className="tutorial-note">Starting fresh uses a new session. Your last run stays in {inWords([earlierRuns.at(-1).name])}.</p>}
           <div className="tutorial-actions">
             <button type="button" onClick={close}>Skip Tutorial</button>
             <button type="button" onClick={showChapters}>Chapter Selection</button>
-            <button type="button" className="is-primary" onClick={startOver}>{session ? "Start Over" : "Continue"} <FontAwesomeIcon icon={faArrowRight} /></button>
+            {!canResume && <button type="button" className="is-primary" onClick={() => startFresh(0)}>{earlierRuns.length ? "Start Fresh" : "Continue"} <FontAwesomeIcon icon={faArrowRight} /></button>}
+          </div>
+        </m.div>}
+
+        {screen === "fresh" && <m.div key="fresh" {...turning}>
+          <h3>Start in a new session</h3>
+          <div className="tutorial-body">
+            <p>{fresh.current.target > stepIndexOf("analysis-sessions")
+              ? "You will work in a new session, with only the earlier parts of the example filled in." : "You will work in a new session, with nothing filled in yet."}</p>
+            <p>You still have {inWords(earlierRuns.map(item => item.name))} from before. Keep {earlierRuns.length > 1 ? "them" : "it"}, or delete {earlierRuns.length > 1 ? "them" : "it"} along with anything you changed there?</p>
+          </div>
+          <div className="tutorial-actions">
+            <button type="button" onClick={() => { direction.current = -1; setScreen(fresh.current.from); }} disabled={busy}><FontAwesomeIcon icon={faArrowLeft} /> Back</button>
+            <button type="button" className="is-pushed" onClick={deleteAndBegin} disabled={busy}>Delete and Start</button>
+            <button type="button" className="is-primary" onClick={() => begin(fresh.current.target)} disabled={busy}>Keep and Start <FontAwesomeIcon icon={faArrowRight} /></button>
           </div>
         </m.div>}
 
@@ -443,14 +506,15 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
               const lessons = TUTORIAL_STEPS.filter(item => item.chapter === chapter.number && !item.isIntro);
               const count = lessons.filter(item => completed.has(item.id)).length, practice = lessons.filter(item => item.goals).length;
               return <li key={chapter.number}>
-                <button type="button" onClick={() => jumpTo(stepIndexOf(`chapter-${chapter.number}`))}>
+                <button type="button" onClick={() => pickStep(stepIndexOf(`chapter-${chapter.number}`))}>
                   <ChapterRing number={chapter.number} share={count / practice} /> {chapter.title}</button>
                 <div>{lessons.map(item => <button type="button" key={item.id} className={completed.has(item.id) ? "is-complete" : ""}
-                  aria-current={item === step && chaptersFrom.current === "step" ? "step" : undefined} onClick={() => jumpTo(stepIndexOf(item.id))}>{item.number} {item.title}</button>)}</div>
+                  aria-current={item === step && chaptersFrom.current === "step" ? "step" : undefined} onClick={() => pickStep(stepIndexOf(item.id))}>{item.number} {item.title}</button>)}</div>
               </li>;
             })}
           </ol>
-          <p className="tutorial-note">Starting partway through fills in the earlier parts of the example in a separate Tutorial Session.</p>
+          <p className="tutorial-note">{isMidRun ? <>Steps open in <strong>{session.name}</strong>, where you are now. Site Overview and step 1.1 start fresh in a new session.</>
+            : "Picking a step starts fresh in a new session, with the earlier parts of the example filled in."}</p>
           <div className="tutorial-actions"><button type="button" onClick={() => setScreen(chaptersFrom.current)}><FontAwesomeIcon icon={faArrowLeft} /> Back</button></div>
         </m.div>}
 
@@ -458,12 +522,12 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
           <h3>You’ve finished the tutorial!</h3>
           <div className="tutorial-body">
             <p>You created instruments, built an uncertainty budget, and customized both tables.</p>
-            <p>Keep the Tutorial Session to experiment with, or delete it from the <strong>ANALYSIS SESSION</strong> section. Press the highlighted <strong>?</strong> button to revisit any chapter.</p>
+            <p>Keep the Tutorial Session to experiment with, or delete it from the <strong>ANALYSIS SESSION</strong> section. Press the highlighted <strong>?</strong> button to go through any chapter again, in a new session.</p>
           </div>
           <div className="tutorial-actions">
             <button type="button" onClick={() => goTo(TUTORIAL_STEPS.length - 1)}><FontAwesomeIcon icon={faArrowLeft} /> Previous</button>
             <button type="button" onClick={showChapters}>Chapter Selection</button>
-            <button type="button" className="is-primary" onClick={() => { saveProgress({ sessionId }); close(); }}><FontAwesomeIcon icon={faCheck} /> Finish</button>
+            <button type="button" className="is-primary" onClick={close}><FontAwesomeIcon icon={faCheck} /> Finish</button>
           </div>
         </m.div>}
 
