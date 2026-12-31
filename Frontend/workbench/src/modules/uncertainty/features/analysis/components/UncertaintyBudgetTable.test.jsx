@@ -1558,7 +1558,9 @@ it("shows explanations in place of unresolved component and total uncertainties"
   const reason = "Enter a measurement value to calculate this value-dependent uncertainty.";
   renderDirectBudget({ components: [], calcResults: { calculatedBudgetGroups: [{ id: "final_budget", kind: "final", label: "Length Uncertainty Budget", unit: "um", components: [{ id: "pending", name: "Reference accuracy", isCore: true, value: null, value_native: null, unit_native: "um", pendingReason: reason }], results: { combined: null, expanded: null, pendingReason: reason } }] }, referencePoint: { value: "", unit: "um" } });
   expect(screen.getAllByRole("img", { name: reason })).toHaveLength(1);
-  expect(screen.getAllByText("Undefined")).toHaveLength(2);
+  const results = document.querySelector(".budget-results-card");
+  const pending = results.querySelectorAll(`strong > span[title="${reason}"]`);
+  expect([...pending].map(node => node.parentElement.textContent)).toEqual(["–", "–"]);
   expect(screen.getByText("Reference accuracy")).toBeInTheDocument();
 });
 

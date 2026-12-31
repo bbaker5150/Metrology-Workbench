@@ -78,6 +78,17 @@ export const expandedInstrumentWidths = (weights, baseline, requirements, absolu
   return widths;
 };
 
+// A badge or qualifier can ask for more than its column's share. Take that from
+// the wrapping columns first so Status stays in view; past a fifth of their
+// width, or while an editor is open, the table scrolls instead.
+export const fitInstrumentWidths = (widths, room, requirements) => {
+  const over = widths.reduce((sum, width) => sum + width, 0) - room;
+  const slack = widths.map((width, index) => Math.max(0, Math.min(width * .2, width - (requirements[index] || 0))));
+  const total = slack.reduce((sum, width) => sum + width, 0);
+  if (over <= 0 || over > total) return widths;
+  return widths.map((width, index) => width - over * slack[index] / total);
+};
+
 // Keep saved proportional widths untouched. Only the live colgroup receives
 // temporary pixel widths, so closing an editor restores the user's layout.
 export default function useInstrumentTableLayout(containerRef) {
@@ -327,7 +338,13 @@ export default function useInstrumentTableLayout(containerRef) {
         const notes = indexOf('notes');
         if (notes >= 0) naturalWidths[notes] += Math.max(0, Math.min(widestTable, room) - total());
       }
-      const widths = library ? naturalWidths : expandedInstrumentWidths(cols.map(col => parseFloat(col.style.width) || 1), baseline, requirements, absolute, fillIndex < 0 ? cols.length - 1 : fillIndex);
+      let widths = library ? naturalWidths : expandedInstrumentWidths(cols.map(col => parseFloat(col.style.width) || 1), baseline, requirements, absolute, fillIndex < 0 ? cols.length - 1 : fillIndex);
+      if (!library && !absolute && !table.querySelector(OPEN_EDITORS)) {
+        const statusIndex = headers.findIndex(header => header.dataset.instrumentColumn === 'sync');
+        const kept = requirements.slice();
+        if (statusIndex >= 0) kept[statusIndex] = widths[statusIndex];
+        widths = fitInstrumentWidths(widths, container.clientWidth / zoom, kept);
+      }
       cols.forEach((col, index) => setProperty(col, "--instrument-live-column-width", `${widths[index]}px`));
       const tableWidth = widths.reduce((sum, width) => sum + width, 0);
       setProperty(table, "--instrument-live-table-width", `${tableWidth}px`);
