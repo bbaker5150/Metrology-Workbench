@@ -12,7 +12,7 @@
 //     unknown function names, bare uses of built-in function names);
 //   - WARNINGS for things that work but deserve attention (symbols shadowed
 //     by mathjs constants, variables the symbolic engine cannot
-//     differentiate — fine in Monte Carlo mode, fatal for the linear budget).
+//     differentiate — the linear budget then uses a numerical sensitivity).
 //
 // The variable-extraction rule here MUST stay identical to the editor's
 // (UncertaintyPanel handleEquationChange): a SymbolNode whose name exists on
@@ -87,6 +87,10 @@ export function extractEquationVariables(expression) {
  * Validate a measurement equation.
  *
  * @param {string} rawEquation  the editor's raw text (may include "y =").
+ * @param {object} [context]    what the point already settles.
+ * @param {boolean} [context.monteCarlo]  Monte Carlo needs no sensitivities.
+ * @param {boolean} [context.evaluated]   the entered nominals give a result, so
+ *   a failure at arbitrary test values says nothing about this point.
  * @returns {{
  *   status: "empty" | "invalid" | "ok",
  *   error: string | null,        // set when status === "invalid"
@@ -96,7 +100,7 @@ export function extractEquationVariables(expression) {
  *   nonDifferentiable: string[], // variables the symbolic engine can't handle
  * }}
  */
-export function validateEquation(rawEquation) {
+export function validateEquation(rawEquation, { monteCarlo = false, evaluated = false } = {}) {
   const expression = stripEquationPrefix(rawEquation);
   const result = {
     status: "ok",
@@ -127,7 +131,30 @@ export function validateEquation(rawEquation) {
     cached = validatePlan(plan, result);
     planValidations.set(plan, cached);
   }
-  return { ...cached, variables: [...cached.variables], warnings: [...cached.warnings], nonDifferentiable: [...cached.nonDifferentiable] };
+  const { domainWarning, sensitivityWarning, ...validation } = cached;
+  const warnings = validation.warnings.filter(warning =>
+    !(evaluated && warning === domainWarning) && !(monteCarlo && warning === sensitivityWarning));
+  return { ...validation, variables: [...validation.variables], warnings, nonDifferentiable: [...validation.nonDifferentiable] };
+}
+
+// Equal inputs make a/(b-c) and log(a-b) fail although the equation is sound.
+// Before warning, try unequal inputs over the same 0.5 to 2 span in a fixed sequence, so
+// an equation always gets the same answer.
+const PROBE_ATTEMPTS = 60;
+function evaluatesAtUnequalInputs(compiled, variables) {
+  if (variables.length === 0) return false;
+  let state = 1;
+  const next = () => (state = (state * 16807) % 2147483647) / 2147483647;
+  for (let attempt = 0; attempt < PROBE_ATTEMPTS; attempt++) {
+    const scope = Object.fromEntries(variables.map(symbol => [symbol, 2 ** (2 * next() - 1)]));
+    try {
+      const value = compiled.evaluate(scope);
+      if (typeof value === "number" && Number.isFinite(value)) return true;
+    } catch {
+      // domain failure at this probe — try the next values
+    }
+  }
+  return false;
 }
 
 function validatePlan(plan, result) {
@@ -250,12 +277,11 @@ function validatePlan(plan, result) {
     result.error = probeTypeError;
     return result;
   }
-  if (!probedOk) {
-    result.warnings.push(
-      producedComplex
+  if (!probedOk && !evaluatesAtUnequalInputs(plan.compiled, result.variables)) {
+    result.domainWarning = producedComplex
         ? "The equation produced a complex (imaginary) result at test values — check for sqrt/log of expressions that can go negative at your operating point."
-        : "The equation could not be evaluated at test values (domain error). It may still work at your actual nominal values — double-check operating ranges.",
-    );
+        : "The equation could not be evaluated at test values (domain error). It may still work at your actual nominal values — double-check operating ranges.";
+    result.warnings.push(result.domainWarning);
   }
 
   // --- 5. Differentiability probe (linear engine compatibility) ---
@@ -267,9 +293,8 @@ function validatePlan(plan, result) {
     }
   });
   if (result.nonDifferentiable.length > 0) {
-    result.warnings.push(
-      `Not symbolically differentiable in ${result.nonDifferentiable.map((s) => `'${s}'`).join(", ")} — the first-order (GUM) budget cannot evaluate this equation. Switch the point to Monte Carlo propagation, which needs no derivatives.`,
-    );
+    result.sensitivityWarning = `Not symbolically differentiable in ${result.nonDifferentiable.map((s) => `'${s}'`).join(", ")} — the first-order (GUM) budget uses a numerical sensitivity instead. Check it if these inputs are near a point where the equation switches or steps, or use Monte Carlo propagation, which needs no derivatives.`;
+    result.warnings.push(result.sensitivityWarning);
   }
 
   return result;

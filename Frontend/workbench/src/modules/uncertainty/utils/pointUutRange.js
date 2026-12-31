@@ -10,12 +10,12 @@ export function getPointUutRanges(uut) {
   return rowsByUut.get(uut);
 }
 
-export function matchingPointRanges(rows, pointInfo = {}) {
+export function matchingPointRanges(rows, pointInfo = {}, options) {
   const nominal = { ...pointInfo?.parameter, qualifier: pointInfo?.qualifier };
   if (nominal.value == null || String(nominal.value).trim() === "" || !nominal.unit) return [];
   return rows.filter(row => {
     const bounds = row.isSingleValue ? { ...row, min: row.value ?? row.min, max: row.value ?? row.min } : row;
-    return assessRangeCompatibility(bounds, nominal, "UUT range").compatible;
+    return assessRangeCompatibility(bounds, nominal, "UUT range", options).compatible;
   });
 }
 
@@ -38,7 +38,7 @@ export function choosePointRange(range, previous) {
 
 export function resolvePointRange(rows, pointInfo, existing, { keepUnmatched = false } = {}) {
   const saved = rows.find(row => samePointRange(row, existing));
-  const candidates = matchingPointRanges(rows, pointInfo);
+  let candidates = matchingPointRanges(rows, pointInfo);
   // Adding a qualifier to an already chosen leaf does not erase that point's
   // budget. Keep its stable range identity when the point inputs are unchanged;
   // qualifiers the point actually supplies still have to match the edited leaf.
@@ -47,6 +47,13 @@ export function resolvePointRange(rows, pointInfo, existing, { keepUnmatched = f
   ).compatible);
   if (existing?.rangeSelection === "explicit" && saved &&
     (candidates.includes(saved) || (keepUnmatched && savedQualifierMatches) || pointInfo?.parameter?.value === "")) return choosePointRange(saved, existing);
+  // A range that was assigned while rounding left only one match stays assigned:
+  // an unchanged point must not lose its tolerance because both sides of a
+  // shared limit now match.
+  if (keepUnmatched && existing && !existing.rangeSelection && candidates.length > 1) {
+    const exact = matchingPointRanges(rows, pointInfo, { allowRounding: false });
+    if (exact.length < 2) candidates = [candidates.includes(saved) ? saved : exact[0] || candidates[0]];
+  }
   if (candidates.length > 1) return existing?.includeResolutionInBudget
     ? { ...awaitingChoice, includeResolutionInBudget: true }
     : awaitingChoice;

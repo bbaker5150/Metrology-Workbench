@@ -52,6 +52,14 @@ export const resolveInstrumentTypeB = (tmdeLike = {}) => {
   return found || [];
 };
 
+// Saved distributions spell the same divisor as "2" or "2.000". Only a real
+// change of distribution is a departure from the instrument's specification.
+export const isDistributionOverride = (spec, current) => {
+  if (spec == null || String(spec) === String(current)) return false;
+  const canonical = value => resolveErrorDistribution(value)?.value ?? String(value);
+  return canonical(spec) !== canonical(current);
+};
+
 const normalizeScopeText = (value) => String(value || "").trim().toLowerCase();
 
 const typeBScopeMatches = (component, scopeContext) => {
@@ -381,17 +389,10 @@ export const getBudgetComponentsFromTolerance = (
         isCore: true,
         distribution: activeDistributionLabel,
         distributionDivisor: activeDistributionRaw,
-        specOverride:
-          activeSpecDistributionRaw != null &&
-          activeSpecDistributionRaw !== activeDistributionRaw,
+        specOverride: isDistributionOverride(activeSpecDistributionRaw, activeDistributionRaw),
         specBaseline: {
-          distributionOverridden:
-            activeSpecDistributionRaw != null &&
-            activeSpecDistributionRaw !== activeDistributionRaw,
-          distributionLabel:
-            errorDistributions.find(
-              (d) => d.value === activeSpecDistributionRaw,
-            )?.label || activeSpecDistributionRaw,
+          distributionOverridden: isDistributionOverride(activeSpecDistributionRaw, activeDistributionRaw),
+          distributionLabel: resolveErrorDistribution(activeSpecDistributionRaw)?.label || activeSpecDistributionRaw,
         },
       });
   }
@@ -663,9 +664,7 @@ export const getBudgetComponentsFromTolerance = (
       specMagnitude != null &&
       Number(specMagnitude) !== Number(isStandard ? mc.standardUncertainty : mc.toleranceLimit);
     const distributionOverridden =
-      !isStandard &&
-      mc.specDistribution != null &&
-      String(mc.specDistribution) !== String(mc.distribution);
+      !isStandard && isDistributionOverride(mc.specDistribution, mc.distribution);
     const specDistLabel =
       errorDistributions.find((d) => parseFloat(d.value) === parseFloat(mc.specDistribution))
         ?.label || mc.specDistribution;

@@ -942,6 +942,8 @@ const UncertaintyBudgetTable = ({
       : group.kind === "equation"
         ? "equation"
         : "final";
+  // An unnamed equation input is identified by its symbol.
+  const rangeWarnings = (group) => rangeWarningsByGroup[groupDofKey(group) || group.variableSymbol || group.variable] || [];
   const derivedUnit = referencePoint?.unit || "Units";
   const derivedName = referencePoint?.name || "Derived";
   const isDirect = measurementType === "direct";
@@ -1699,12 +1701,12 @@ const UncertaintyBudgetTable = ({
                     ? renderEquationActions()
                     : canAddTmdeForGroup(group) && (
                       <>
-                        {(rangeWarningsByGroup[groupDofKey(group)] || []).length > 0 && (
+                        {rangeWarnings(group).length > 0 && (
                           <span
                             className="budget-range-warning"
                             tabIndex={0}
-                            title={(rangeWarningsByGroup[groupDofKey(group)] || []).map(w => `${w.name}: ${w.reason}`).join("\n\n")}
-                            aria-label={(rangeWarningsByGroup[groupDofKey(group)] || []).map(w => `${w.name}: ${w.reason}`).join(" ")}
+                            title={rangeWarnings(group).map(w => `${w.name}: ${w.reason}`).join("\n\n")}
+                            aria-label={rangeWarnings(group).map(w => `${w.name}: ${w.reason}`).join(" ")}
                           >
                             <FontAwesomeIcon icon={faExclamationTriangle} />
                           </span>
