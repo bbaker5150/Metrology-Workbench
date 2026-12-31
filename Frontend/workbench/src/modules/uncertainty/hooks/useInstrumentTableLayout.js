@@ -7,6 +7,7 @@ import { useCallback, useLayoutEffect, useState } from "react";
 import { preserveTableTextSelection } from "../utils/tableTextSelection";
 import { createInstrumentSelectionOutline } from "../utils/instrumentSelectionOutline";
 import { syncInstrumentActions, updateInstrumentActionHover } from "../utils/instrumentActionLayout";
+import { getDocumentZoom } from "../utils/anchoredMenuPosition";
 import { measureTableColumnWidths } from "../utils/measureTableColumnWidths";
 import { followScroll, releaseScroll, verticalScroller } from "../utils/scrollFollow";
 import { createInstrumentFloatingScrollbar } from "../utils/instrumentFloatingScrollbar";
@@ -117,6 +118,7 @@ export default function useInstrumentTableLayout(containerRef) {
     let descriptionShare = Infinity;
     const forgetWidths = () => { widestTable = 0; widestColumns = {}; widestRangeGroups = {}; descriptionShare = Infinity; };
     let authoredWidths = {};
+    let namesOnly = false;
     const qualifierWidths = new WeakMap();
     let actionPointer = null;
     let headerFollow = null;
@@ -230,6 +232,9 @@ export default function useInstrumentTableLayout(containerRef) {
       // Hidden tables (and non-layout test renderers) have no geometry to
       // synchronize. ResizeObserver will schedule again when they are shown.
       if (!container.getClientRects().length) { floatingScrollbar.sync(); forgetWidths(); return; }
+      // Names alone need a smaller window than specifications, so neither view
+      // keeps the widths of the other.
+      if (namesOnly !== table.hasAttribute('data-names-only')) { namesOnly = !namesOnly; forgetWidths(); contentWidths = null; }
       const cols = [...table.querySelectorAll(":scope > colgroup > col")];
       const absolute = cols.every(col => col.style.width.endsWith("px"));
       // Editor requirements grow only their own columns. The panel fills the
@@ -351,7 +356,7 @@ export default function useInstrumentTableLayout(containerRef) {
       if (library) {
         const scroller = container.closest('.instrument-table-scroll') || container;
         libraryChrome = (parseFloat(viewport && getComputedStyle(viewport).paddingRight) || 0) + scroller.offsetWidth - scroller.clientWidth + 2;
-        const room = (window.innerWidth - 32) / (parseFloat(getComputedStyle(library).getPropertyValue('--instrument-library-scale')) || 1) - libraryChrome;
+        const room = (window.innerWidth / getDocumentZoom() - 32) / (parseFloat(getComputedStyle(library).getPropertyValue('--instrument-library-scale')) || 1) - libraryChrome;
         const indexOf = key => headers.findIndex(header => header.dataset.instrumentColumn === key);
         const total = () => naturalWidths.reduce((sum, width) => sum + width, 0);
         // The window follows the table, but not while a search or filter hides

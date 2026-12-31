@@ -18,6 +18,7 @@ export const getAnchoredMenuPlacement = ({
   viewportPadding = 8,
   gap = 6,
   fallbackTop = 60,
+  align = "end",
 }) => {
   const safeViewportWidth = finiteOr(viewportWidth, 1024);
   const safeViewportHeight = finiteOr(viewportHeight, 768);
@@ -51,7 +52,7 @@ export const getAnchoredMenuPlacement = ({
     viewportPadding,
     safeViewportWidth - width - viewportPadding,
   );
-  const canAlignRight = anchorRight - width >= viewportPadding;
+  const canAlignRight = align === "end" && anchorRight - width >= viewportPadding;
   const idealLeft = canAlignRight ? anchorRight - width : anchorLeft;
   const left = Math.max(viewportPadding, Math.min(idealLeft, maxLeft));
 

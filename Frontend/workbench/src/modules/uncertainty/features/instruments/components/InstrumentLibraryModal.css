@@ -9,9 +9,9 @@
 .instrument-library-window.modal-content {
   --instrument-library-width: 560px;
   --instrument-library-scaled-width: calc(var(--instrument-library-width) * var(--instrument-library-scale, 1));
-  position: fixed; z-index: 2100; width: min(var(--instrument-library-scaled-width), calc(100vw - 32px)); height: auto;
-  min-width: min(calc(480px * var(--instrument-library-scale, 1)), calc(100vw - 32px)); min-height: 0; resize: none; border-radius: var(--window-radius);
-  max-width: calc(100vw - 32px); max-height: min(var(--instrument-library-scaled-width), calc(100vw - 32px), calc(100vh - 32px));
+  position: fixed; z-index: 2100; width: min(var(--instrument-library-scaled-width), calc(var(--instrument-library-screen-width, 100vw) - 32px)); height: auto;
+  min-width: min(calc(480px * var(--instrument-library-scale, 1)), calc(var(--instrument-library-screen-width, 100vw) - 32px)); min-height: 0; resize: none; border-radius: var(--window-radius);
+  max-width: calc(var(--instrument-library-screen-width, 100vw) - 32px); max-height: min(var(--instrument-library-scaled-width), calc(var(--instrument-library-screen-width, 100vw) - 32px), calc(var(--instrument-library-screen-height, 100vh) - 32px));
   display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0; margin: 0; overflow: hidden;
   background: var(--content-background-solid, #fff); border: 1px solid var(--border-color); box-shadow: var(--window-shadow);
 }
@@ -24,7 +24,10 @@
 .uncertainty-module .instrument-library-header { cursor: move; flex-shrink: 0; min-height: 48px; padding: 10px 12px 10px 20px; font-size: var(--library-title); }
 .instrument-library-header .panel-card-title { font-size: var(--library-title); line-height: 1.3; }
 .instrument-library-header .panel-card-title > svg { transform: translateY(-1px); }
-.instrument-library-header .panel-card-actions { margin-left: auto; gap: 6px; }
+/* In a narrow window the search box gives way, so the buttons stay in one row. */
+.uncertainty-module .instrument-library-header { flex-wrap: nowrap; }
+.instrument-library-header .panel-card-title { flex: 0 0 auto; }
+.instrument-library-header .panel-card-actions { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; margin-left: auto; gap: 6px; }
 .instrument-library-window .configuration-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 0; }
 .instrument-library-window .instrument-library-header .icon-btn-ghost { flex: 0 0 26px; width: 26px; height: 26px; min-height: 26px; font-size: 13px; }
 .instrument-library-window .instrument-table-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable both-edges; padding-bottom: var(--instrument-library-bottom-gap, 6px); }
@@ -39,7 +42,7 @@
 .uncertainty-module.instrument-library-window .instrument-table-scroll::-webkit-scrollbar-thumb { border-color: transparent; background-clip: padding-box; }
 .instrument-library-window .instrument-table-height-resize-handle { display: none; }
 .instrument-library-table > .panel-card { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin: 0; border: 0; border-radius: 0; overflow: visible; }
-.instrument-library-search { display: flex; flex: 0 1 196px; width: 196px; height: 26px; box-sizing: border-box; gap: 6px; align-items: center; position: relative; border: 1px solid var(--border-color); border-radius: 5px; padding: 2px 2px 2px 8px; background: var(--input-background); color: var(--text-color-muted); font-size: var(--library-text); font-weight: 400; line-height: var(--library-line); letter-spacing: normal; text-transform: none; }
+.instrument-library-search { display: flex; flex: 0 1 196px; width: 196px; min-width: 110px; height: 26px; box-sizing: border-box; gap: 6px; align-items: center; position: relative; border: 1px solid var(--border-color); border-radius: 5px; padding: 2px 2px 2px 8px; background: var(--input-background); color: var(--text-color-muted); font-size: var(--library-text); font-weight: 400; line-height: var(--library-line); letter-spacing: normal; text-transform: none; }
 .instrument-library-search:focus-within { border-color: var(--primary-color); }
 .instrument-library-search input { flex: 1; width: 0; min-width: 0; border: 0; outline: 0; padding: 0; background: transparent; color: var(--text-color); font: inherit; }
 .instrument-library-search button { border: 0; background: transparent; color: var(--text-color-muted); padding: 2px 3px; cursor: pointer; border-radius: 4px; }
@@ -74,16 +77,15 @@ body.dark-mode :is(.uncertainty-module.instrument-library-window) :is(.instrumen
 
 .instrument-library-header .icon-btn-ghost[aria-pressed="true"] { color: var(--primary-color); background: var(--input-background); }
 
-.instrument-library-column-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-width: 0; }
-.cell-sync .instrument-library-column-heading { justify-content: center; }
-.instrument-library-filter-trigger { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 3px; min-width: 18px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-color-muted); cursor: pointer; font-size: 10px; }
-.instrument-library-filter-trigger:hover, .instrument-library-filter-trigger[aria-expanded="true"], .instrument-library-filter-trigger.is-filtered { background: var(--primary-color-light); color: var(--primary-color); }
-/* The button is as tall as its label. Clicks count over the whole heading row. */
-.instrument-library-filter-trigger::after { content: ""; position: absolute; inset: -6px -3px; }
-.uncertainty-module.instrument-library-window .instrument-equipment-table:not(#\#):not(#\#) .instrument-resizable-header-content:has(> .instrument-library-column-heading) { overflow: visible; }
+/* Search, filter and view sit together, and all three act on the whole list. */
+.instrument-library-window .instrument-library-filter-trigger { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text-color-muted); cursor: pointer; }
+.instrument-library-window .instrument-library-filter-trigger:hover { color: var(--primary-color); background: rgba(var(--primary-rgb), .06); border-color: transparent; }
+.instrument-library-window .instrument-library-filter-trigger[aria-expanded="true"], .instrument-library-window .instrument-library-filter-trigger.is-filtered { background: var(--primary-color-light); color: var(--primary-color); }
+.instrument-library-header .panel-card-actions .instrument-view-menu > .btn-add-item { min-width: 34px; height: 26px; padding-inline: 5px; gap: 4px; border-radius: 5px; font-size: 13px; }
+.instrument-library-header .instrument-view-menu > button > svg + svg { width: 8px; }
+.instrument-library-header .instrument-view-menu > button[aria-expanded="true"] { background: var(--primary-color-light); color: var(--primary-color); }
 .instrument-library-sort-mark { font-size: 8px; }
 .instrument-library-filter-menu button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-.instrument-library-filter-trigger:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 0; }
 .instrument-library-filter-menu { position: fixed; z-index: 2600; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; border: 1px solid var(--border-color-strong, var(--border-color)); border-radius: 8px; background: var(--content-background-solid, #fff); color: var(--text-color); box-shadow: 0 12px 30px #0003; font: var(--library-text)/var(--library-line) var(--main-font, system-ui, sans-serif); text-transform: none; letter-spacing: normal; }
 .instrument-library-filter-menu button { font: inherit; color: inherit; cursor: pointer; }
 .instrument-library-filter-menu button:disabled { opacity: .45; cursor: default; }
@@ -172,6 +174,19 @@ body.dark-mode .instrument-library-window .instrument-table-scroll {
 .uncertainty-module.instrument-library-window .instrument-equipment-table .range-row-controls > .uncertainty-symbol-button { width: var(--library-control); }
 .uncertainty-module.instrument-library-window .instrument-equipment-table .inline-desc-fields { grid-template-columns: repeat(2, 95px); }
 
+/* The simplified view: a name with its ranges in a list, and the same button to
+   open the specifications as in the instrument tables. */
+.uncertainty-module.instrument-library-window .instrument-simplified-row > td { padding-block: 5px !important; }
+.uncertainty-module.instrument-library-window .instrument-simplified-row > .cell-description { padding-left: var(--library-cell-inset) !important; }
+.uncertainty-module.instrument-library-window .instrument-equipment-table .instrument-simplified-name { gap: 2px; }
+/* A long range wraps between its parts, so the line grows with it. */
+.uncertainty-module.instrument-library-window .instrument-equipment-table:not(#\#):not(#\#) .instrument-simplified-name :is(.instrument-range-menu, .inline-menu-select-trigger) { height: auto; min-height: 16px; padding-block: 0; font-weight: 400; line-height: var(--library-line); }
+.uncertainty-module.instrument-library-window .instrument-equipment-table:not(#\#):not(#\#) .instrument-simplified-name .inline-menu-select-trigger > span { white-space: normal; }
+.uncertainty-module.instrument-library-window .instrument-simplified-name > span:first-child { font-weight: 600; }
+.uncertainty-module.instrument-library-window .instrument-library-specifications { flex-basis: 22px; width: 22px; height: 22px; }
+.uncertainty-module.instrument-library-window .instrument-library-specifications svg { width: 16px; height: 16px; }
+.uncertainty-module.instrument-library-window .instrument-equipment-table .cell-description.instrument-library-expanded-description { padding-right: 32px !important; }
+
 /* An instrument with more ranges than fit says so beside the last one shown. */
 .uncertainty-module.instrument-library-window td[data-range-toggle="inline"]:has(> .library-range-toggle) { white-space: nowrap; }
 .uncertainty-module.instrument-library-window td[data-range-toggle="inline"]:has(> .library-range-toggle) > .range-row-cell { display: inline-grid; width: auto; vertical-align: middle; }
@@ -193,8 +208,6 @@ body.dark-mode .instrument-library-window .instrument-table-scroll {
 .uncertainty-module.instrument-library-window .instrument-source-row-name { display: flex; align-items: center; gap: 5px; }
 .uncertainty-module.instrument-library-window .instrument-uncertainty-tag { flex: 0 0 auto; color: var(--text-color-muted); }
 
-.instrument-library-window .instrument-library-column-heading { height: 100%; }
-.instrument-library-window .instrument-library-filter-trigger { height: 1lh; }
 /* Row height comes from the text, so its controls fit within one line. */
 .uncertainty-module.instrument-library-window .cell-sync .instrument-row-tools { min-height: 16px; vertical-align: middle; }
 .uncertainty-module.instrument-library-window .cell-sync .inline-sync-badge { width: 18px; height: 16px; min-width: 18px; min-height: 16px; }
@@ -215,7 +228,7 @@ body.dark-mode .instrument-library-window .instrument-table-scroll {
 
 /* Menus opened from the library, at the library's size. */
 .library-menu:not(#\#) { font-size: var(--library-text); line-height: var(--library-line); }
-.library-menu:not(#\#) :is(li, button, input, small, .inline-unit-empty, .instrument-menu-heading, .inline-tolerance-shape-option-copy *):not(svg, svg *) { font-size: inherit; }
+.library-menu:not(#\#) :is(li, button, input, label, small, .inline-unit-empty, .instrument-menu-heading, .inline-tolerance-shape-option-copy *):not(svg, svg *) { font-size: inherit; }
 .library-menu:not(#\#) :is(li:not(.context-menu-divider), .inline-unit-option) { min-height: 24px; padding: 4px 8px; }
 .library-menu:not(#\#) :is(li, .inline-tolerance-shape-option-copy > span) { font-weight: 400; }
 .library-menu:not(#\#) :is(.instrument-menu-heading, .inline-unit-option.is-selected) { font-weight: 600; }

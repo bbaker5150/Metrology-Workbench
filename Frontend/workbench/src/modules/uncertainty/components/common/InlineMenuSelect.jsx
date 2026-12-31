@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronDown } from "@fortawesome/free-solid-svg-icons";
-import { getAnchoredMenuPlacement } from "../../utils/anchoredMenuPosition";
+import { getAnchoredMenuPlacement, getDocumentZoom } from "../../utils/anchoredMenuPosition";
 import { useMenuClassName } from "./menuScale";
 
 // Compact, portaled selector used by inline instrument editors. It intentionally
@@ -21,6 +21,7 @@ const InlineMenuSelect = ({
   headerAction,
   width = "72px",
   menuWidth = 220,
+  menuAlign = "end",
   fitOptions = false,
   className = "",
   autoOpen = false,
@@ -71,17 +72,18 @@ const InlineMenuSelect = ({
         document.body.appendChild(measure);
         for (const option of options) {
           measure.textContent = option.label;
-          optionWidth = Math.max(optionWidth, measure.getBoundingClientRect().width + 48);
+          optionWidth = Math.max(optionWidth, measure.getBoundingClientRect().width / getDocumentZoom() + 48);
         }
         measure.remove();
       }
-      const visualViewport = window.visualViewport;
+      const visualViewport = window.visualViewport, zoom = getDocumentZoom();
       setMenuRect(
         getAnchoredMenuPlacement({
-          anchorRect: rect,
-          viewportWidth: visualViewport?.width || window.innerWidth,
-          viewportHeight: visualViewport?.height || window.innerHeight,
-          preferredWidth: Math.max(rect.width, menuWidth, optionWidth),
+          anchorRect: Object.fromEntries(["left", "right", "top", "bottom"].map(key => [key, rect[key] / zoom])),
+          viewportWidth: (visualViewport?.width || window.innerWidth) / zoom,
+          viewportHeight: (visualViewport?.height || window.innerHeight) / zoom,
+          align: menuAlign,
+          preferredWidth: Math.max(rect.width / zoom, menuWidth, optionWidth),
           preferredMaxHeight: Math.min(
             prefixTable ? 360 : 320,
             Math.max(48, options.length * 34 + 12 + (menuTitle || prefixTable ? 38 : 0)),

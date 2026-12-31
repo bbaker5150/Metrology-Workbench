@@ -22,6 +22,12 @@ describe("getAnchoredMenuPlacement", () => {
     expect(placement.left).toBe(504);
   });
 
+  it("grows to the right from its trigger when asked to start there", () => {
+    const at = (left) => getAnchoredMenuPlacement({ anchorRect: rect(left, 100), viewportWidth: 1200, viewportHeight: 800, align: "start" });
+    expect(at(600).left).toBe(600);
+    expect(at(1000).left).toBe(772);
+  });
+
   it("anchors a menu's bottom beside a low trigger instead of offsetting by max-height", () => {
     const placement = getAnchoredMenuPlacement({
       anchorRect: rect(900, 730),
