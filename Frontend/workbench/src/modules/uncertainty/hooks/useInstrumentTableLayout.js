@@ -102,6 +102,9 @@ export default function useInstrumentTableLayout(containerRef) {
     let contentWidths = null;
     let widestTable = 0;
     let widestColumns = {};
+    let widestRangeGroups = {};
+    let descriptionShare = Infinity;
+    const forgetWidths = () => { widestTable = 0; widestColumns = {}; widestRangeGroups = {}; descriptionShare = Infinity; };
     let authoredWidths = {};
     const qualifierWidths = new WeakMap();
     let actionPointer = null;
@@ -215,7 +218,7 @@ export default function useInstrumentTableLayout(containerRef) {
     const sync = () => {
       // Hidden tables (and non-layout test renderers) have no geometry to
       // synchronize. ResizeObserver will schedule again when they are shown.
-      if (!container.getClientRects().length) { floatingScrollbar.sync(); widestTable = 0; widestColumns = {}; return; }
+      if (!container.getClientRects().length) { floatingScrollbar.sync(); forgetWidths(); return; }
       const cols = [...table.querySelectorAll(":scope > colgroup > col")];
       const absolute = cols.every(col => col.style.width.endsWith("px"));
       // Editor requirements grow only their own columns. The panel fills the
@@ -226,7 +229,7 @@ export default function useInstrumentTableLayout(containerRef) {
       // Cache the intrinsic measurement: scrolling and our own width writes
       // must not clone/reflow the whole library again.
       if (library) {
-        contentWidths ||= measureTableColumnWidths(table, 'instrumentColumn', { exclude: '.inline-tolerance-editor' });
+        contentWidths ||= measureTableColumnWidths(table, 'instrumentColumn', { exclude: '.inline-tolerance-editor', span: 'td[data-range-cell]:not([data-qualifier-cell])' });
         [...table.tHead.rows[0].cells].forEach((header, index) => {
           const key = header.dataset.instrumentColumn;
           const measured = contentWidths[key] || 0;
@@ -299,10 +302,25 @@ export default function useInstrumentTableLayout(containerRef) {
         if (index >= 0 && cell.colSpan > 1) spanning.push({ index, span: cell.colSpan, width: width + padding });
         else if (index >= 0) requirements[index] = Math.max(requirements[index] || 0, width + padding);
       });
+      if (library && contentWidths.spanned) {
+        const index = headers.findIndex(header => header.dataset.instrumentColumn === 'range');
+        const span = 1 + headers.filter(header => header.dataset.instrumentColumn?.startsWith('qualifier')).length;
+        if (index >= 0) spanning.push({ index, span, width: contentWidths.spanned });
+      }
       const zoom = parseFloat(getComputedStyle(table).zoom) || 1;
       const baseline = Math.max(container.clientWidth / zoom, parseFloat(table.style.minWidth) || 1200);
       const fillIndex = cols.findIndex(col => col.dataset.fill === "true");
-      const naturalWidths = expandedInstrumentWidths(cols.map(col => parseFloat(col.style.width) || 1), parseFloat(table.style.minWidth) || 1200, requirements, absolute, fillIndex < 0 ? cols.length - 1 : fillIndex);
+      const weights = cols.map(col => parseFloat(col.style.width) || 1);
+      let smallestTable = parseFloat(table.style.minWidth) || 1200;
+      if (library && !absolute) {
+        // The shares are percentages, so all of them change when the qualifier
+        // columns come and go. Description is always the first column: keeping
+        // its smallest share keeps the others as they were too.
+        const share = weights[0] / weights.reduce((sum, weight) => sum + weight, 0);
+        descriptionShare = Math.min(descriptionShare, smallestTable * share);
+        smallestTable = descriptionShare / share;
+      }
+      const naturalWidths = expandedInstrumentWidths(weights, smallestTable, requirements, absolute, fillIndex < 0 ? cols.length - 1 : fillIndex);
       spanning.forEach(({ index, span, width }) => {
         naturalWidths[index] += Math.max(0, width - naturalWidths.slice(index, index + span).reduce((sum, value) => sum + value, 0));
       });
@@ -320,15 +338,27 @@ export default function useInstrumentTableLayout(containerRef) {
         // takes up what is left. Closing the window, or resizing a column,
         // starts over.
         const authored = absolute ? Object.fromEntries(headers.map((header, index) => [header.dataset.instrumentColumn, cols[index]?.style.width])) : {};
-        if (Object.keys(authored).some(key => authoredWidths[key] && authoredWidths[key] !== authored[key])) { widestTable = 0; widestColumns = {}; }
+        if (Object.keys(authored).some(key => authoredWidths[key] && authoredWidths[key] !== authored[key])) forgetWidths();
         authoredWidths = authored;
         const editing = Boolean(table.querySelector(OPEN_EDITORS));
+        const hold = (index, key, atLeast = 0) => {
+          naturalWidths[index] = Math.max(naturalWidths[index], widestColumns[key] || 0, atLeast);
+          if (!editing) widestColumns[key] = naturalWidths[index];
+        };
         headers.forEach((header, index) => {
           const key = header.dataset.instrumentColumn;
-          if (key === 'notes') return;
-          naturalWidths[index] = Math.max(naturalWidths[index], widestColumns[key] || 0);
-          if (!editing) widestColumns[key] = naturalWidths[index];
+          if (key !== 'notes' && key !== 'range') hold(index, key);
         });
+        // Hiding the last qualified instrument removes the qualifier columns.
+        // Range fills their room meanwhile, and gives it back when they return.
+        const range = indexOf('range');
+        if (range >= 0) {
+          const qualifiers = headers.flatMap((header, index) => header.dataset.instrumentColumn?.startsWith('qualifier') ? [index] : []);
+          const taken = qualifiers.reduce((sum, index) => sum + naturalWidths[index], 0);
+          const wider = Object.entries(widestRangeGroups).map(([count, width]) => Number(count) > qualifiers.length ? width - taken : 0);
+          hold(range, `range:${qualifiers.length}`, Math.max(0, ...wider));
+          if (!editing) widestRangeGroups[qualifiers.length] = naturalWidths[range] + taken;
+        }
         if (!absolute) for (const [key, smallest] of Object.entries(LIBRARY_SMALL_WIDTHS)) {
           const index = indexOf(key), over = total() - room;
           if (over > 0 && index >= 0) naturalWidths[index] = Math.max(Math.min(smallest, naturalWidths[index]), naturalWidths[index] - over);
@@ -337,7 +367,7 @@ export default function useInstrumentTableLayout(containerRef) {
         const notes = indexOf('notes');
         if (notes >= 0) naturalWidths[notes] += Math.max(0, Math.min(widestTable, room) - total());
       }
-      const widths = library ? naturalWidths : expandedInstrumentWidths(cols.map(col => parseFloat(col.style.width) || 1), baseline, requirements, absolute, fillIndex < 0 ? cols.length - 1 : fillIndex);
+      const widths = library ? naturalWidths : expandedInstrumentWidths(weights, baseline, requirements, absolute, fillIndex < 0 ? cols.length - 1 : fillIndex);
       cols.forEach((col, index) => setProperty(col, "--instrument-live-column-width", `${widths[index]}px`));
       const tableWidth = widths.reduce((sum, width) => sum + width, 0);
       setProperty(table, "--instrument-live-table-width", `${tableWidth}px`);

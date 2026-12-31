@@ -37,16 +37,18 @@ const isSessionDraft = instrument => libraryColumnValue(instrument, "status") ==
 function compareLibraryValues(a, b, field, direction) {
   const first = libraryColumnValue(a, field);
   const second = libraryColumnValue(b, field);
-  // Missing values follow the rest in both directions. A new draft has none
-  // yet, and stays at the top where it can be filled in.
-  if (!first || !second) return (first ? 0 : isSessionDraft(a) ? -1 : 1) - (second ? 0 : isSessionDraft(b) ? -1 : 1);
+  // Missing values follow the rest in both directions.
+  if (!first || !second) return Number(!first) - Number(!second);
   const order = field === "status" ? statusOrder.indexOf(first) - statusOrder.indexOf(second) : collator.compare(first, second);
   return direction === "desc" ? -order : order;
 }
 
-// Instruments that share the sorted value read in order among themselves.
+// A draft stays first until it is saved to the library, so it never moves away
+// while it is being filled in. Instruments that share the sorted value read in
+// order among themselves.
 export function compareLibraryRows(a, b, sort) {
-  return compareLibraryValues(a, b, sort.field, sort.direction)
+  return Number(isSessionDraft(b)) - Number(isSessionDraft(a))
+    || compareLibraryValues(a, b, sort.field, sort.direction)
     || descriptionFields.reduce((order, { key }) => order || compareLibraryValues(a, b, key, "asc"), 0);
 }
 

@@ -335,6 +335,28 @@ try {
     await filterMenu.getByRole('button',{name:'Clear filter'}).click();
     await filterMenu.getByRole('button',{name:'Done'}).click();
   }
+  // Hiding every qualified instrument removes the qualifier column. Showing
+  // them again must give each column the width it had.
+  for (const width of [1366,1130]) {
+    await page.setViewportSize({width,height:768});
+    await app.evaluate(()=>window.showMixedQualifiers());
+    await library.locator('tr[data-instrument-id="qualified"]').first().waitFor();
+    await page.waitForTimeout(300);
+    const layout = () => library.evaluate(node=>({left:node.getBoundingClientRect().left,width:node.getBoundingClientRect().width,
+      columns:Object.fromEntries([...node.querySelectorAll('thead th')].map(cell=>[cell.dataset.instrumentColumn,Math.round(cell.getBoundingClientRect().width)]))}));
+    const before = await layout();
+    const search = library.getByRole('textbox',{name:'Search instruments'});
+    await search.fill('Digit');
+    await page.waitForTimeout(300);
+    const during = await layout();
+    assert.equal(during.columns.qualifier,undefined,'The search leaves only instruments without a qualifier');
+    assert.ok(Math.abs(during.columns.range-before.columns.range-before.columns.qualifier)<=1,`Range fills the qualifier's room at ${width}: ${JSON.stringify([before,during])}`);
+    await search.fill('');
+    await page.waitForTimeout(300);
+    assert.deepEqual(await layout(),before,`Clearing a search restores the library's columns at ${width}`);
+    await app.evaluate(()=>window.showMany());
+    await library.locator('tr[data-instrument-id="many-0"]').first().waitFor();
+  }
   assert.deepEqual(errors, []);
   console.log('PASS sandboxed library surfaces, range buttons inside their cells beside qualified instruments, filter menus that stay open on their heading, zoomed outlines/context menus, seamless notes persistence, hover/keyboard add controls and stable chevrons at 190/130px in both themes. Screenshots: ' + output);
 } catch (error) {

@@ -1,6 +1,8 @@
 // Measure a hidden, unconstrained copy so fitting a column includes flex badges,
 // merged cells and open editors without disturbing the visible table geometry.
-export function measureTableColumnWidths(table, dataKey, { exclude = null } = {}) {
+// `span` names cells that may reach over several columns. The widest of those is
+// returned as `spanned`, since no single column's width can show it.
+export function measureTableColumnWidths(table, dataKey, { exclude = null, span = null } = {}) {
   if (!table?.offsetWidth) return {};
   const clone = table.cloneNode(true);
   clone.inert = true;
@@ -22,9 +24,17 @@ export function measureTableColumnWidths(table, dataKey, { exclude = null } = {}
     node.style.setProperty('width', 'max-content', 'important');
     node.style.setProperty('overflow', 'visible', 'important');
   });
+  const spanning = span ? [...clone.querySelectorAll(span)].filter(cell => cell.colSpan > 1) : [];
+  spanning.forEach(cell => [...cell.children].forEach(node => node.style.setProperty('width', 'max-content', 'important')));
   table.parentElement.append(clone);
   try {
     const scale = clone.getBoundingClientRect().width / clone.offsetWidth || 1;
-    return Object.fromEntries([...clone.tHead.rows[0].cells].map(cell => [cell.dataset[dataKey], Math.ceil(cell.getBoundingClientRect().width / scale) + 2]));
+    const widths = Object.fromEntries([...clone.tHead.rows[0].cells].map(cell => [cell.dataset[dataKey], Math.ceil(cell.getBoundingClientRect().width / scale) + 2]));
+    if (spanning.length) {
+      const style = getComputedStyle(spanning[0]);
+      const edges = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0);
+      widths.spanned = Math.ceil(Math.max(...spanning.map(cell => [...cell.children].reduce((sum, node) => sum + node.getBoundingClientRect().width / scale, 0))) + edges) + 2;
+    }
+    return widths;
   } finally { clone.remove(); }
 }

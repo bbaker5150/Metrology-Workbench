@@ -97,6 +97,26 @@ it('reads in the order of its descriptions, with missing values last and a new d
   const order = sort => [...list].sort((a, b) => compareLibraryRows(a, b, sort)).map(item => item.id);
   expect(order(DEFAULT_LIBRARY_SORT)).toEqual(['draft', 'agilent', 'm2', 'm10', 'unnamed']);
   expect(order({ field: 'manufacturer', direction: 'desc' })).toEqual(['draft', 'm2', 'm10', 'agilent', 'unnamed']);
+  expect(order({ field: 'status', direction: 'desc' })[0]).toBe('draft');
+});
+
+it('keeps a new draft in place while its description is filled in', async () => {
+  await open({ onChangeDrafts: vi.fn() });
+  fireEvent.click(screen.getByRole('button', { name: 'Add instrument' }));
+  const draft = rows()[0];
+  expect(instruments.map(item => item.id)).not.toContain(draft);
+  const cell = () => document.querySelector(`tr[data-instrument-id="${draft}"] .cell-description`);
+  if (!cell().querySelector('input')) fireEvent.click(cell().querySelector('.inline-desc-combined'));
+  const inputs = () => [...cell().querySelectorAll('.inline-desc-fields input')];
+  expect(inputs()).toHaveLength(4);
+  for (const [index, value] of ['Zeta', 'Z9', 'Zoom meter', 'ZZ'].entries()) {
+    const input = inputs()[index];
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input, { relatedTarget: inputs()[index + 1] });
+    expect(rows()[0]).toBe(draft);
+  }
+  expect(inputs()[0]).toHaveValue('Zeta');
 });
 
 it('keeps expanded ranges when Escape closes a filter and dismisses only when the reader scrolls outside it', async () => {
