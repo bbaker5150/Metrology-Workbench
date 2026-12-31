@@ -77,6 +77,12 @@ export const budgetToleranceUnitMismatch = (raw, target, unitSystem) => {
   return null;
 };
 
+/** Why a budget choice would stay unresolved, before it is added. Its range and
+ * its error limits can each be in a unit that does not fit the measurement. */
+export const budgetChoiceUnitMismatch = (range, target, unitSystem) =>
+  budgetUnitMismatch(range?.unit || range?.functionUnit, target, unitSystem) ||
+  budgetToleranceUnitMismatch(range, target, unitSystem);
+
 /** Validate the physical frame BEFORE evaluating any UUT limit or uncertainty.
  * Relative terms (%/ppm/ppb/dB) are dimensionless specifications; their parent
  * range unit still has to match the measured quantity. Only authored terms

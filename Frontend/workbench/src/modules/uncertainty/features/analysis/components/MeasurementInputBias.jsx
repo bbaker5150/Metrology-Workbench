@@ -1,3 +1,4 @@
+import { BLANK } from "../../../utils/blankValue";
 import { groupDigits } from "../../../utils/digitGrouping";
 import React from "react";
 import { biasInUnit, resolveMeasurementBias, getPointBiasSources } from "../../../utils/measurementBias";
@@ -44,7 +45,7 @@ export default function MeasurementInputBias({ point, session, variable, mode, r
     const unit = mode === "percent" ? "%" : getUnitDisplayLabel(variable.unit || "");
     const title = mode === "percent" ? "Signed output contribution as a percent of the final UUT tolerance (Excel MUA basis)"
       : "Input-equivalent bias; unavailable when no finite equivalent exists";
-    return <span title={title}>{Number.isFinite(value) ? `${groupDigits(Number(value.toPrecision(8)))}${unit ? ` ${unit}` : ""}` : "—"}</span>;
+    return <span title={title}>{Number.isFinite(value) ? `${groupDigits(Number(value.toPrecision(8)))}${unit ? ` ${unit}` : ""}` : BLANK}</span>;
   } catch (error) {
     return <span className="pending-component-warning" title={error.message}>Not Set</span>;
   }

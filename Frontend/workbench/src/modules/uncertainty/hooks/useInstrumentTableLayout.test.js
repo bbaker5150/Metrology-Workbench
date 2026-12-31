@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandedInstrumentWidths, qualifierColumnKey } from "./useInstrumentTableLayout";
+import { expandedInstrumentWidths, fitInstrumentWidths, qualifierColumnKey } from "./useInstrumentTableLayout";
 import { resizeTableColumn } from "../utils/fillTrailingColumn";
 
 describe("temporary instrument column widths", () => {
@@ -17,6 +17,14 @@ it("fills only the trailing column while preserving authored peers", () => {
   expect(fitted[0] / fitted[1]).toBeCloseTo(60 / 200);
   expect(expandedInstrumentWidths([60, 200, 180], 300, [140], true)).toEqual([140, 200, 180]);
   expect(expandedInstrumentWidths([60, 200, 180], 1200, [140], true)).toEqual([140, 200, 860]);
+});
+
+it("takes a badge's extra width from the other columns while they have room to give", () => {
+  const fitted = fitInstrumentWidths([240, 300, 300, 100], 900, [240, 0, 0, 100]);
+  expect(fitted).toEqual([240, 280, 280, 100]);
+  expect(fitInstrumentWidths([200, 300, 300, 100], 900, [])).toEqual([200, 300, 300, 100]);
+  // Beyond a fifth of their width the columns stay readable and the table scrolls.
+  expect(fitInstrumentWidths([240, 300, 300, 100], 700, [240, 0, 0, 100])).toEqual([240, 300, 300, 100]);
 });
 
 it("can reverse repeated drags without saving an expanded neighbor's editor width", () => {

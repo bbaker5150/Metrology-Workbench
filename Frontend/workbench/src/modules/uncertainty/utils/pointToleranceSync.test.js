@@ -129,3 +129,36 @@ it("requires a point-specific choice for overlapping ranges and keeps that choic
   })) }, restored);
   expect(changed.testPoints[1].uutTolerance.rangeId).toBe("100");
 });
+
+describe("a point on a limit that two UUT ranges share", () => {
+  // 9 mV converts to just above 0.009 V, so only the upper range matched before rounding was allowed for.
+  const shared = uut([{ ...range("low", "V", 1), max: 0.009 }, { ...range("high", "V", 2), min: 0.009, max: 1 }]);
+  const at = (value, unit, tolerance) => ({ ...point("p", unit, tolerance), testPointInfo: { parameter: { value, unit } } });
+  const open = (tolerance, value = 9, unit = "mV") => syncPointTolerances(JSON.parse(JSON.stringify({ uuts: [shared], tmdes: [], testPoints: [at(value, unit, tolerance)] })));
+  const [low, high] = getPointUutRanges(shared);
+
+  it.each([["upper", high], ["lower", low]])("keeps the saved %s range when the session opens", (_name, saved) => {
+    expect(open(saved).testPoints[0].uutTolerance).toEqual(JSON.parse(JSON.stringify(saved)));
+  });
+
+  it("keeps an older saved range that has no range id", () => {
+    const { rangeId: _rangeId, id: _id, _index, ...legacy } = high;
+    expect(open(legacy).testPoints[0].uutTolerance).toEqual(JSON.parse(JSON.stringify(legacy)));
+  });
+
+  it("still keeps it after the UUT is edited, with the edited limits", () => {
+    const session = open(high);
+    const edited = structuredClone(session.uuts);
+    edited[0].instrument.functions[0].ranges[1].tolerances.floor = { high: 3, low: -3, unit: "V" };
+    const tolerance = syncPointTolerances({ ...session, uuts: edited }, session).testPoints[0].uutTolerance;
+    expect(tolerance).toMatchObject({ rangeId: "high", tolerances: { floor: { high: 3 } } });
+    expect(tolerance.rangeSelection).toBeUndefined();
+  });
+
+  it("asks when both ranges match exactly, and for a new or changed point", () => {
+    expect(open(high, 0.009, "V").testPoints[0].uutTolerance).toEqual({ rangeSelection: "required" });
+    const session = open(high);
+    expect(syncPointTolerances({ ...session, testPoints: [...session.testPoints, { ...at(9, "mV", null), id: "new" }] }, session).testPoints[1].uutTolerance)
+      .toEqual({ rangeSelection: "required" });
+  });
+});

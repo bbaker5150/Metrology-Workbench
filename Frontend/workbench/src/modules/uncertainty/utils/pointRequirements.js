@@ -4,9 +4,11 @@ export const POINT_REQUIREMENT_FIELDS = [...RISK_INPUT_FIELDS, ...MITIGATION_INP
 export const DEFAULT_POINT_REQUIREMENTS = { uncertaintyConfidence: 95, measRelCalcAssumed: 85, neededTUR: 4, reqPFA: 2, reliability: 85, calInt: 12 };
 export const requirementColumn = field => `input_${field.name}`;
 export const getPointRequirements = (point, session) => ({ ...DEFAULT_POINT_REQUIREMENTS, ...session?.uncReq, ...point?.riskRequirements });
+const filled = value => value != null && String(value).trim() !== "";
+const sameRequirement = (a, b) => String(a) === String(b) || (filled(a) && filled(b) && Number(a) === Number(b));
 export const getPointRequirementOverrides = (point, session) => POINT_REQUIREMENT_FIELDS.filter(field =>
   Object.hasOwn(point?.riskRequirements || {}, field.name) &&
-  String(point.riskRequirements[field.name]) !== String(session?.uncReq?.[field.name] ?? DEFAULT_POINT_REQUIREMENTS[field.name]));
+  !sameRequirement(point.riskRequirements[field.name], session?.uncReq?.[field.name] ?? DEFAULT_POINT_REQUIREMENTS[field.name]));
 
 // Point overrides affect calculations only. Never pass this projected session
 // into a save handler: doing so would overwrite the defaults for every point.

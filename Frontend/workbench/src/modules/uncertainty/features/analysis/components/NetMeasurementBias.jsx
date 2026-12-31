@@ -1,3 +1,4 @@
+import { BLANK } from "../../../utils/blankValue";
 import { groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import React, { useMemo, useRef, useState } from "react";
@@ -36,7 +37,7 @@ export function NetBiasCell({ point, session, onChange, mode = "bias" }) {
     : mode === "adjusted" ? (parameter.value == null || parameter.value === "" ? NaN : Number(parameter.value) + resolved.calBias)
     : resolved.calBias;
   const unit = mode === "percent" ? "%" : getUnitDisplayLabel(parameter.unit || "");
-  const summary = resolved.error ? "Not Set" : resolved.uutOrigin === "unavailable" || !Number.isFinite(shown) ? "—"
+  const summary = resolved.error ? "Not Set" : resolved.uutOrigin === "unavailable" || !Number.isFinite(shown) ? BLANK
     : `${groupDigits(Number(shown.toPrecision(8)))}${unit ? ` ${unit}` : ""}`;
   return <div ref={root} className={manual ? "net-bias-override" : "net-bias-inherited"}
     onBlur={event => {
