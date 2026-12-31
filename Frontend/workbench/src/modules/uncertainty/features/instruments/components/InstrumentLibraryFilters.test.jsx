@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import axios from 'axios';
 import InstrumentLibraryModal from './InstrumentLibraryModal';
+import { DEFAULT_LIBRARY_SORT, compareLibraryRows } from './InstrumentLibraryColumnFilter';
 
 vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('plotly.js-dist', () => ({ default: {} }));
@@ -38,7 +39,7 @@ it('filters shared and validated together and combines Status with distinct Desc
   expect(rows()).toEqual(['three', 'four']);
   expect(screen.getByRole('button', { name: 'Filter and sort Status' })).toHaveClass('is-filtered');
   const clearStatus = filter('Status'); fireEvent.click(clearStatus.getByRole('button', { name: 'Clear filter' })); done(clearStatus);
-  expect(rows()).toEqual(['three', 'two', 'one', 'four']);
+  expect(rows()).toEqual(['two', 'one', 'three', 'four']);
 });
 
 it('filters Name and blank Tag values, searches checkbox choices and preserves hidden selections', async () => {
@@ -66,37 +67,74 @@ it('sorts by each relevant description field and status without saving instrumen
   const save = vi.fn(); await open({ onSaveToLibrary: save });
   const menu = filter('Description');
   fireEvent.click(menu.getByRole('button', { name: 'Sort Manufacturer descending' }));
-  expect(rows()).toEqual(['three', 'four', 'one', 'two']);
+  expect(rows()).toEqual(['three', 'four', 'two', 'one']);
   fireEvent.click(menu.getByRole('button', { name: 'Model', exact: true }));
   fireEvent.click(menu.getByRole('button', { name: 'Sort Model ascending' }));
   expect(rows()).toEqual(['two', 'three', 'one', 'four']);
   fireEvent.click(menu.getByRole('button', { name: 'Tag', exact: true }));
   fireEvent.click(menu.getByRole('button', { name: 'Sort Tag ascending' }));
-  expect(rows()).toEqual(['two', 'four', 'one', 'three']);
+  expect(rows()).toEqual(['four', 'one', 'three', 'two']);
+  fireEvent.click(menu.getByRole('button', { name: 'Sort Tag descending' }));
+  expect(rows()).toEqual(['one', 'three', 'four', 'two']);
   fireEvent.click(menu.getByRole('button', { name: 'Name', exact: true }));
   fireEvent.click(menu.getByRole('button', { name: 'Sort Name descending' }));
   expect(rows()).toEqual(['four', 'one', 'two', 'three']); done(menu);
   const status = filter('Status'); fireEvent.click(status.getByRole('button', { name: 'Sort Status ascending' }));
   expect(rows()).toEqual(['one', 'two', 'three', 'four']);
+  expect(screen.getByRole('button', { name: 'Filter and sort Status' })).toHaveAttribute('title', 'Filter and sort Status (sorted by status, ascending)');
+  expect(document.querySelectorAll('.instrument-library-sort-mark')).toHaveLength(1);
   fireEvent.click(status.getByRole('button', { name: 'Sort Status descending' }));
   expect(rows()).toEqual(['three', 'four', 'two', 'one']);
   expect(document.querySelectorAll('tr.selected-row, tr.instrument-selected')).toHaveLength(0);
   expect(save).not.toHaveBeenCalled();
 });
 
-it('keeps expanded ranges when Escape closes a filter and dismisses only on outside scroll', async () => {
+it('reads in the order of its descriptions, with missing values last and a new draft first', () => {
+  const list = [
+    { id: 'unnamed', description: 'Weight' }, { id: 'draft', scope: 'session' },
+    { id: 'm10', manufacturer: 'Fluke', model: '100' }, { id: 'm2', manufacturer: 'fluke', model: '87' }, { id: 'agilent', manufacturer: 'Agilent' },
+  ];
+  const order = sort => [...list].sort((a, b) => compareLibraryRows(a, b, sort)).map(item => item.id);
+  expect(order(DEFAULT_LIBRARY_SORT)).toEqual(['draft', 'agilent', 'm2', 'm10', 'unnamed']);
+  expect(order({ field: 'manufacturer', direction: 'desc' })).toEqual(['draft', 'm2', 'm10', 'agilent', 'unnamed']);
+  expect(order({ field: 'status', direction: 'desc' })[0]).toBe('draft');
+});
+
+it('keeps a new draft in place while its description is filled in', async () => {
+  await open({ onChangeDrafts: vi.fn() });
+  fireEvent.click(screen.getByRole('button', { name: 'Add instrument' }));
+  const draft = rows()[0];
+  expect(instruments.map(item => item.id)).not.toContain(draft);
+  const cell = () => document.querySelector(`tr[data-instrument-id="${draft}"] .cell-description`);
+  if (!cell().querySelector('input')) fireEvent.click(cell().querySelector('.inline-desc-combined'));
+  const inputs = () => [...cell().querySelectorAll('.inline-desc-fields input')];
+  expect(inputs()).toHaveLength(4);
+  for (const [index, value] of ['Zeta', 'Z9', 'Zoom meter', 'ZZ'].entries()) {
+    const input = inputs()[index];
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input, { relatedTarget: inputs()[index + 1] });
+    expect(rows()[0]).toBe(draft);
+  }
+  expect(inputs()[0]).toHaveValue('Zeta');
+});
+
+it('keeps expanded ranges when Escape closes a filter and dismisses only when the reader scrolls outside it', async () => {
   const ranges = [1, 2, 3, 4].map(id => ({ id, min: 0, max: id, unit: 'V', tolerances: {} }));
   await open({ instruments: [{ ...instruments[0], functions: [{ id: 'f', name: 'Voltage', unit: 'V', ranges }] }] });
   fireEvent.click(screen.getByRole('button', { name: /^Show all ranges for/ }));
   let menu = filter('Description');
-  fireEvent.scroll(menu.getByRole('group', { name: 'Manufacturer values' }));
+  fireEvent.wheel(menu.getByRole('group', { name: 'Manufacturer values' }));
   expect(screen.getByRole('dialog', { name: 'Description filter and sort' })).toBeInTheDocument();
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.queryByRole('dialog', { name: 'Description filter and sort' })).toBeNull();
   expect(screen.getByRole('button', { name: /^Show fewer ranges for/ })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('button', { name: 'Filter and sort Description' })).toHaveFocus();
   menu = filter('Description');
+  // Filtering shortens the list, which scrolls it without the reader.
   fireEvent.scroll(document.querySelector('.instrument-table-scroll'));
+  expect(screen.getByRole('dialog', { name: 'Description filter and sort' })).toBeInTheDocument();
+  fireEvent.wheel(document.querySelector('.instrument-table-scroll'));
   expect(screen.queryByRole('dialog', { name: 'Description filter and sort' })).toBeNull();
 });
 

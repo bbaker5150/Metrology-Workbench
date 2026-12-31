@@ -19,6 +19,7 @@ const instruments=['Alpha','Bravo','Charlie'].map((name,index)=>({id:name.toLowe
 const volts=(id,min,max,qualifier)=>({id,min,max,unit:'V',resolution:0.0001,tolerances:{reading:{value:0.003,unit:'%'}},...(qualifier&&{qualifier})});
 const mixed=[{id:'plain',scope:'local',description:'Digit Multimeter',manufacturer:'Fixture',model:'P1',functions:[{id:'voltage',name:'Voltage',unit:'V',ranges:[volts('p0',0,0.1),volts('p1',0.100000001,1),volts('p2',1.000000001,10),volts('p3',10.00000001,100),volts('p4',100.0000001,1000)]}]},
  {id:'qualified',scope:'local',description:'Measurement Standard',manufacturer:'Fixture',model:'Q1',functions:[{id:'voltage',name:'Voltage',unit:'V',ranges:[volts('q0',0,5,{name:'Frequency',min:10,max:20,unit:'Hz'})]}]}];
+const many=Array.from({length:30},(_,index)=>({id:'many-'+index,scope:'local',description:'Long Descriptive Name '+index,manufacturer:'Maker '+index%10,model:'M'+index,functions:[{id:'voltage',name:'Voltage',unit:'V',ranges:[0,1,2,3,4].map(range=>volts('m'+index+'-'+range,range,range+1,index===4&&{name:'Frequency',min:10,max:20,unit:'Hz'}))}]}));
 const records=Object.fromEntries(instruments.map(instrument=>[instrument.id,instrument]));
 window.noteRequests=[];window.savedInstruments=records;
 axios.post=async(url,operation)=>{
@@ -29,7 +30,7 @@ axios.post=async(url,operation)=>{
  const data=['validated','shared'].includes(previous.scope)?{...previous,id:'pending-'+id,scope:'pending',sourceId:id,notes,reviewVersion:'1',[INSTRUMENT_NOTES_REVIEW]:buildInstrumentNotesReview(previous)}:{...previous,notes};
  records[data.id]=data;return {data};
 };
-function Harness(){const [zoom,setZoom]=React.useState(1);const [fixture,setFixture]=React.useState(instruments);window.setLibraryZoom=setZoom;window.showMixedQualifiers=()=>setFixture(mixed);return <Library key={fixture===mixed?'mixed':'plain'} isOpen zoom={zoom} instruments={fixture} onClose={()=>{}} onSaveToLibrary={async value=>value} onDelete={async()=>{}}/>;}
+function Harness(){const [zoom,setZoom]=React.useState(1);const [fixture,setFixture]=React.useState(instruments);window.setLibraryZoom=setZoom;window.showMixedQualifiers=()=>setFixture(mixed);window.showMany=()=>setFixture(many);return <Library key={fixture===mixed?'mixed':fixture===many?'many':'plain'} isOpen zoom={zoom} instruments={fixture} onClose={()=>{}} onSaveToLibrary={async value=>value} onDelete={async()=>{}}/>;}
 document.body.classList.add('uncertainty-active');
 createRoot(document.getElementById('root')).render(<ThemeProvider><Harness/></ThemeProvider>);
 `;
@@ -52,7 +53,7 @@ try {
     }],
   });
   await server.listen();
-  browser = await chromium.launch();
+  browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined });
   page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
   page.setDefaultTimeout(20000);
   const errors = [];
@@ -293,8 +294,71 @@ try {
     await checkRangeControls(`${theme} qualified range`,'qualified',range,0,2);
     await checkRangeControls(`${theme} qualifier`,'qualified','[data-qualifier-cell]',0,3);
   }
+  // Picking one manufacturer empties the list on the way. The menu must stay
+  // open and attached to its heading, wherever the list was scrolled to.
+  await app.evaluate(()=>window.showMany());
+  await library.locator('tr[data-instrument-id="many-0"]').first().waitFor();
+  const filterMenu = app.locator('.instrument-library-filter-menu');
+  for (const [theme,width,height] of [['light',1366,768],['dark',1600,1000]]) {
+    await page.setViewportSize({width,height});
+    await app.evaluate(dark=>{document.body.classList.toggle('dark-mode',dark);document.body.classList.toggle('light-mode',!dark);},theme==='dark');
+    await page.mouse.move(5,5);
+    await page.waitForTimeout(300);
+    const more = await library.locator('.library-range-toggle').first().evaluate(node=>{
+      const probe=document.createElement('span');probe.style.color='var(--text-color-muted)';node.append(probe);
+      const colors={actual:getComputedStyle(node).color,expected:getComputedStyle(probe).color};probe.remove();return colors;
+    });
+    assert.equal(more.actual,more.expected,`${theme}: the range list button takes the color of the table's other controls`);
+    for (const column of ['Description','Status']) {
+      const reach = await library.getByRole('button',{name:`Filter and sort ${column}`}).evaluate(node=>{
+        const box=node.getBoundingClientRect(), x=box.left+box.width/2; let height=0;
+        for(let y=box.top-12;y<box.bottom+12;y+=1) if(node.contains(document.elementFromPoint(x,y))) height+=1;
+        return {width:box.width,height};
+      });
+      assert.ok(reach.width>=18&&reach.height>=18,`${theme}: ${column} filter is easy to hit: ${JSON.stringify(reach)}`);
+    }
+    await library.locator('.instrument-table-scroll').evaluate(node=>{node.scrollTop=node.scrollHeight;});
+    await page.waitForTimeout(150);
+    const trigger = library.getByRole('button',{name:'Filter and sort Description'});
+    await trigger.click();
+    await filterMenu.waitFor();
+    const edge = async () => { const box=await trigger.boundingBox(); return box.x+box.width; };
+    const before = await edge();
+    await filterMenu.getByRole('checkbox',{name:'Select all Manufacturer values'}).click();
+    await page.waitForTimeout(250);
+    assert.equal(await library.locator('tr[data-instrument-id]').count(),0,'Clearing every value empties the list');
+    await filterMenu.getByRole('checkbox',{name:'Maker 7',exact:true}).click();
+    await page.waitForTimeout(250);
+    assert.deepEqual(await library.locator('tr[data-instrument-id]').evaluateAll(rows=>[...new Set(rows.map(row=>row.dataset.instrumentId))]),['many-7','many-17','many-27'],'One manufacturer is listed in order');
+    assert.ok(Math.abs(await edge()-before)<1,`${theme}: filtering leaves the heading under its menu (${before} to ${await edge()})`);
+    await page.screenshot({path:path.join(output,`filtered-${theme}.png`)});
+    await filterMenu.getByRole('button',{name:'Clear filter'}).click();
+    await filterMenu.getByRole('button',{name:'Done'}).click();
+  }
+  // Hiding every qualified instrument removes the qualifier column. Showing
+  // them again must give each column the width it had.
+  for (const width of [1366,1130]) {
+    await page.setViewportSize({width,height:768});
+    await app.evaluate(()=>window.showMixedQualifiers());
+    await library.locator('tr[data-instrument-id="qualified"]').first().waitFor();
+    await page.waitForTimeout(300);
+    const layout = () => library.evaluate(node=>({left:node.getBoundingClientRect().left,width:node.getBoundingClientRect().width,
+      columns:Object.fromEntries([...node.querySelectorAll('thead th')].map(cell=>[cell.dataset.instrumentColumn,Math.round(cell.getBoundingClientRect().width)]))}));
+    const before = await layout();
+    const search = library.getByRole('textbox',{name:'Search instruments'});
+    await search.fill('Digit');
+    await page.waitForTimeout(300);
+    const during = await layout();
+    assert.equal(during.columns.qualifier,undefined,'The search leaves only instruments without a qualifier');
+    assert.ok(Math.abs(during.columns.range-before.columns.range-before.columns.qualifier)<=1,`Range fills the qualifier's room at ${width}: ${JSON.stringify([before,during])}`);
+    await search.fill('');
+    await page.waitForTimeout(300);
+    assert.deepEqual(await layout(),before,`Clearing a search restores the library's columns at ${width}`);
+    await app.evaluate(()=>window.showMany());
+    await library.locator('tr[data-instrument-id="many-0"]').first().waitFor();
+  }
   assert.deepEqual(errors, []);
-  console.log('PASS sandboxed library surfaces, range buttons inside their cells beside qualified instruments, zoomed outlines/context menus, seamless notes persistence, hover/keyboard add controls and stable chevrons at 190/130px in both themes. Screenshots: ' + output);
+  console.log('PASS sandboxed library surfaces, range buttons inside their cells beside qualified instruments, filter menus that stay open on their heading, zoomed outlines/context menus, seamless notes persistence, hover/keyboard add controls and stable chevrons at 190/130px in both themes. Screenshots: ' + output);
 } catch (error) {
   console.error(error);
   await page?.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {});
