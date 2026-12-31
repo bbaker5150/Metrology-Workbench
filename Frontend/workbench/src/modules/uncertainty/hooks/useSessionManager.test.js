@@ -1289,3 +1289,69 @@ it("undos a library Type B edit and its linked session change together", async (
   expect(linked()).toEqual([{id:'after'}]);
   expect(result.current.instruments[0].typeBComponents).toEqual([{id:'after'}]);
 });
+
+describe("sessions that could not be loaded", () => {
+  const first = { id: 1, name: "Original", testPoints: [] };
+  const late = { id: 2, name: "Bench 4", testPoints: [] };
+  const serve = answers => axios.get.mockImplementation(async url => {
+    if (!url.endsWith("/sessions/")) return { data: [] };
+    const answer = answers.length > 1 ? answers.shift() : answers[0];
+    if (answer instanceof Error) throw answer;
+    return answer;
+  });
+  const open = async answers => {
+    serve(answers);
+    const { result } = renderHook(() => useSessionManager());
+    await waitFor(() => expect(result.current.sessionsLoaded).toBe(true));
+    return result;
+  };
+  const retry = result => act(async () => { await result.current.retrySessionLoad(); });
+
+  it("names them, then adds only them and keeps the current selection", async () => {
+    const result = await open([{ data: [first], missingSessions: [{ id: 2, name: "Bench 4" }], retryInSeconds: 40 }, { data: [late] }]);
+    expect(result.current.sessionLoadIssue).toEqual({ missing: [{ id: 2, name: "Bench 4" }], retryInSeconds: 40 });
+    act(() => result.current.updateSession({ ...result.current.currentSessionData, name: "Edited since" }));
+    await retry(result);
+    expect(axios.get).toHaveBeenLastCalledWith(expect.stringContaining("/sessions/"), { params: { ids: [2] } });
+    expect(result.current.sessions.map(session => session.name)).toEqual(["Edited since", "Bench 4"]);
+    expect(result.current.selectedSessionId).toBe(1);
+    expect(result.current.sessionLoadIssue).toBeNull();
+  });
+
+  it("are not deleted by undoing a change made before they arrived", async () => {
+    const result = await open([{ data: [first], missingSessions: [{ id: 2, name: "Bench 4" }] }, { data: [late] }]);
+    act(() => { result.current.addSession(); });
+    await retry(result);
+    act(() => { result.current.undoLastSessionChange(); });
+    expect(result.current.sessions.map(session => session.id)).toEqual([1, 2]);
+    act(() => { result.current.redoLastSessionChange(); });
+    expect(result.current.sessions.map(session => session.id)).toContain(2);
+    await act(async () => {});
+    expect(axios.delete.mock.calls.filter(([url]) => url.endsWith("/sessions/2/"))).toEqual([]);
+  });
+
+  it("keep the warning when the whole list fails, until a retry works", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await open([new Error("offline"), new Error("offline"), { data: [first, late] }]);
+    expect(result.current.sessionLoadIssue).toMatchObject({ missing: null });
+    await retry(result);
+    expect(result.current.sessionLoadIssue).toMatchObject({ missing: null });
+    expect(result.current.sessionLoadIssue.isRetrying).toBeUndefined();
+    await retry(result);
+    expect(result.current.sessions).toHaveLength(2);
+    expect(result.current.selectedSessionId).toBe(1);
+    expect(result.current.sessionLoadIssue).toBeNull();
+    console.error.mockRestore();
+  });
+
+  it("do not hide a session created while the list was loading", async () => {
+    let answer;
+    axios.get.mockImplementation(url => url.endsWith("/sessions/") ? new Promise(resolve => { answer = resolve; }) : Promise.resolve({ data: [] }));
+    const { result } = renderHook(() => useSessionManager());
+    let created;
+    act(() => { created = result.current.addSession(); });
+    await act(async () => { answer({ data: [first] }); });
+    expect(result.current.sessions.map(session => session.id)).toEqual([created.id, 1]);
+    expect(result.current.selectedSessionId).toBe(created.id);
+  });
+});

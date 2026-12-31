@@ -301,6 +301,19 @@ describe("UncertaintyApp", () => {
     }
   });
 
+  test("a failed load says so instead of starting the walkthrough for a new user", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const originalGet = apiMock.get.getMockImplementation();
+    apiMock.get.mockImplementation(() => Promise.reject(new Error("offline")));
+    render(<ThemeProvider><NotificationProvider><MemoryRouter><UncertaintyApp /></MemoryRouter></NotificationProvider></ThemeProvider>);
+    expect(await screen.findByText("Your saved sessions could not be loaded.", { exact: false })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.getByText("No sessions loaded")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Uncertalytics walkthrough" })).not.toBeInTheDocument();
+    apiMock.get.mockImplementation(originalGet);
+    console.error.mockRestore();
+  });
+
   test("starts the guided walkthrough without rendering an empty session dropdown", async () => {
     render(
       <ThemeProvider>

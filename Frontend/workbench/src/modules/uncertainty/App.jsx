@@ -13,6 +13,7 @@ import InstrumentLibraryModal from "./features/instruments/components/Instrument
 import { buildSidebarCellGroups } from "./utils/sidebarCellGroups";
 import { updatePointRowHover } from "./utils/pointRowHover";
 import afterRowCommit from "./utils/afterRowCommit";
+import SessionLoadWarning from "./components/common/SessionLoadWarning";
 import memoizedPointRow from "./components/common/memoizedPointRow";
 import { newMeasurementAreaColor } from "./utils/measurementAreaGrouping";
 import { measurementAreaAccent } from "./utils/measurementAreaColors";
@@ -2315,6 +2316,9 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
   const {
     sessions,
     sessionsLoaded,
+    sessionLoadIssue,
+    retrySessionLoad,
+    dismissSessionLoadIssue,
     instruments,
     customEquations,
     loadCustomEquations,
@@ -2399,6 +2403,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
   useEffect(() => {
     if (
       !sessionsLoaded ||
+      sessionLoadIssue ||
       sessions.length > 0 ||
       walkthroughAutoStartedRef.current
     ) return;
@@ -2409,7 +2414,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     // guidance.
     walkthroughAutoStartedRef.current = true;
     setIsWalkthroughOpen(true);
-  }, [sessions.length, sessionsLoaded]);
+  }, [sessions.length, sessionsLoaded, sessionLoadIssue]);
 
   const [sessionImageCache, setSessionImageCache] = useState(new Map());
   const [riskResults, setRiskResults] = useState(null);
@@ -6135,7 +6140,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                     </select>
                   ) : (
                     <div className="session-empty-label" role="status">
-                      No sessions yet
+                      {!sessionsLoaded ? "Loading sessions…" : sessionLoadIssue ? "No sessions loaded" : "No sessions yet"}
                     </div>
                   )}
                 </div>
@@ -6155,6 +6160,8 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                   )}
                 </div>
               </div>
+
+              <SessionLoadWarning issue={sessionLoadIssue} onRetry={retrySessionLoad} onDismiss={dismissSessionLoadIssue} />
 
               {/* === SIDEBAR LIST === */}
               <div className="measurement-point-list" onPointerDownCapture={() => claimWorkspaceSelection("points")}

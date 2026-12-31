@@ -227,6 +227,10 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
   // --- State ---
   const [sessions, setSessions] = useState([]);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  // Null once the list is complete. `missing` is null when even the names of
+  // the saved sessions are unknown.
+  const [sessionLoadIssue, setSessionLoadIssue] = useState(null);
+  const [sessionArrivals, setSessionArrivals] = useState(0);
   const [instruments, setInstruments] = useState([]);
   const [libraryDraftRows, setLibraryDraftRows] = useState([]);
   const libraryDraftRowsRef = useRef([]);
@@ -387,28 +391,54 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
   }, [pushUndoEntry]);
 
   // --- 1. Load Data (Sessions) ---
-  const loadData = useCallback(async () => {
+  // Sessions already here win: they may hold newer edits than the answer.
+  const addLoadedSessions = useCallback(loaded => {
+    const present = new Set(sessionsRef.current.map(session => String(session.id)));
+    const ids = new Set(loaded.map(session => String(session.id)).filter(id => !present.has(id)));
+    if (!ids.size) return;
+    const isNew = session => ids.has(String(session.id));
+    const next = replaceSessions(previous => [...previous, ...loaded.filter(isNew)]);
+    // Undo deletes sessions that its snapshot does not have. A snapshot taken
+    // before these arrived must not make undo delete them from storage.
+    const arrived = next.filter(isNew);
+    for (const history of [undoHistoryRef, redoHistoryRef]) {
+      history.current = history.current.map(entry => entry.kind === "workspace"
+        ? { ...entry, sessions: [...entry.sessions, ...arrived] } : entry);
+    }
+    setSessionArrivals(count => count + 1);
+    if (present.has(String(selectedSessionIdRef.current))) return;
+    const { navigation } = readRecovery();
+    const session = next.find(s => s.id === navigation?.sessionId) || next[0];
+    setSelectedSessionId(session.id);
+    setSelectedTestPointId(session.testPoints?.some(p => p.id === navigation?.pointId) ? navigation.pointId : null);
+  }, [replaceSessions]);
+
+  // `missing`: the sessions an earlier load could not read, to ask for again.
+  const loadData = useCallback(async missing => {
+    const ids = missing?.map(session => session.id);
+    const isMissing = ({ id }) => !sessionsRef.current.some(session => String(session.id) === String(id));
     try {
-      const res = await axios.get(`${UNCERTAINTY_API}/sessions/`);
+      const res = await axios.get(`${UNCERTAINTY_API}/sessions/`, ...(ids ? [{ params: { ids } }] : []));
       const loaded = recoverSessions(Array.isArray(res.data) ? res.data : []);
-      undoHistoryRef.current.length = 0;
-      redoHistoryRef.current.length = 0;
-      replaceSessions(loaded);
-      if (loaded.length > 0) {
-        setSelectedSessionId((prev) =>
-          prev && loaded.find((s) => s.id === prev) ? prev : loaded[0].id
-        );
-        const navigation = readRecovery().navigation;
-        const session = loaded.find(s => s.id === navigation?.sessionId) || loaded[0];
-        setSelectedTestPointId(session.testPoints?.some(p => p.id === navigation?.pointId) ? navigation.pointId : null);
-      }
+      addLoadedSessions(ids ? loaded.filter(session => ids.some(id => String(id) === String(session.id))) : loaded);
+      const stillMissing = (res.missingSessions || []).filter(isMissing);
+      setSessionLoadIssue(stillMissing.length ? { missing: stillMissing, retryInSeconds: res.retryInSeconds } : null);
     } catch (err) {
       console.error("Failed to load sessions from backend", err);
-      replaceSessions(recoverSessions([]));
+      addLoadedSessions(recoverSessions([]));
+      setSessionLoadIssue({ missing: missing || null, retryInSeconds: err.retryInSeconds });
     } finally {
       setSessionsLoaded(true);
     }
-  }, [replaceSessions]);
+  }, [addLoadedSessions]);
+
+  const retrySessionLoad = useCallback(async () => {
+    if (!sessionLoadIssue || sessionLoadIssue.isRetrying) return;
+    setSessionLoadIssue({ ...sessionLoadIssue, isRetrying: true });
+    await loadData(sessionLoadIssue.missing);
+  }, [loadData, sessionLoadIssue]);
+  // Hidden, not forgotten: an incomplete list must not pass for an empty one.
+  const dismissSessionLoadIssue = useCallback(() => setSessionLoadIssue(issue => issue && { ...issue, isDismissed: true }), []);
 
   useEffect(() => {
     loadData();
@@ -842,7 +872,7 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
       if (persistLinkedStatus) persistSessionDebounced(next);
       return next;
     }));
-  }, [sessionsLoaded, instrumentsLoaded, instruments, replaceSessions, persistSessionDebounced]);
+  }, [sessionsLoaded, sessionArrivals, instrumentsLoaded, instruments, replaceSessions, persistSessionDebounced]);
 
   const refreshInstrumentLibrary = useCallback(async () => {
     const request = ++instrumentListRequest.current;
@@ -1647,6 +1677,9 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
   return {
     sessions,
     sessionsLoaded,
+    sessionLoadIssue,
+    retrySessionLoad,
+    dismissSessionLoadIssue,
     instruments,
     instrumentLibraryError,
     customEquations,
