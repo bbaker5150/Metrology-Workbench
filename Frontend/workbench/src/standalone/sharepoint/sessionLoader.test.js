@@ -117,6 +117,29 @@ describe("loading sessions through passing SharePoint faults", () => {
     expect([...ids(result), ...ids(again)].sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   });
 
+  it.each([[408], [500], [502], [503], [504]])("limits the wait whatever failure asks for it: %i", async status => {
+    count = 20;
+    faults = [[file(4), [[status, { "Retry-After": "3600" }]]]];
+    let started = Date.now();
+    const result = await load();
+    expect(Date.now() - started).toBeLessThan(MAX_WAIT_MS);
+    expect(result.data.length + result.missingSessions.length).toBe(20);
+    expect(result.retryInSeconds).toBeGreaterThan(3500);
+
+    vi.advanceTimersByTime(3_600_000);
+    faults = [[LIST, [[status, { "Retry-After": "120" }]]]];
+    started = Date.now();
+    const { error } = await load();
+    expect(Date.now() - started).toBeLessThan(MAX_WAIT_MS);
+    expect(error.retryInSeconds).toBeGreaterThan(100);
+  });
+
+  it("does not repeat a refusal because it carries a wait", async () => {
+    faults = [[file(2), [[403, { "Retry-After": "1" }], "ok"]]];
+    expect((await load()).missingSessions).toHaveLength(1);
+    expect(sent(file(2))).toHaveLength(1);
+  });
+
   it("does not need the folder when there are no sessions", async () => {
     count = 0;
     faults = [[FOLDER, [[500], [500]]]];

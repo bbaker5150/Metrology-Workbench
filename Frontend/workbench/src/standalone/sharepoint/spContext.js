@@ -226,8 +226,11 @@ function parseRetryAfter(value) {
   return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
 }
 
-/** SharePoint, or Firepit's own request queue, asked callers to slow down. */
-export const isBusy = error => error?.status === 429 || error?.status === 503;
+/**
+ * SharePoint, or Firepit's own request queue, asked callers to slow down. Any
+ * failure can carry a `Retry-After`, and it can be hours long.
+ */
+export const isBusy = error => error?.status === 429 || error?.status === 503 || error?.retryAfterMs !== undefined;
 
 /**
  * How long to wait before repeating a failed READ, or null when repeating it
@@ -238,8 +241,7 @@ export function retryDelay(error) {
   // The connection dropped while the answer was being read.
   if (error instanceof TypeError) return 1000;
   if (!(error instanceof SharePointError)) return null;
-  if (isBusy(error)) return error.retryAfterMs ?? 2000;
-  if ([408, 500, 502, 504].includes(error.status)) return error.retryAfterMs ?? 1000;
+  if ([408, 429, 500, 502, 503, 504].includes(error.status)) return error.retryAfterMs ?? (isBusy(error) ? 2000 : 1000);
   // No status means that fetch itself failed: a TypeError when hosted directly,
   // or this code from Firepit, whose refusals have codes of their own.
   const dropped = error.code ? error.code === 'FIREPIT_REQUEST_ERROR' : error.cause instanceof TypeError;
