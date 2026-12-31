@@ -82,7 +82,7 @@ const EMPTY = { rects: [], editors: [], done: [], entered: [], hint: null, posit
  * The Uncertalytics tutorial. `app` is the workspace as it is right now:
  * { sessions, session, view, viewReady, selectedPointIds } plus the actions
  * { createSession, updateSession, selectSession, editView, setWorkspace,
- *   expandArea, selectPoint, undo }.
+ *   expandArea, selectPoint, deselectPoints, undo }.
  */
 const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const [screen, setScreen] = useState("welcome");
@@ -365,6 +365,8 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
         }
       }
       complete(step.id);
+      // What it changed may have moved out of view.
+      if (!step.panel) scrolledTo.current = null;
     } finally { setBusy(false); }
   };
   const startDrag = (event) => {

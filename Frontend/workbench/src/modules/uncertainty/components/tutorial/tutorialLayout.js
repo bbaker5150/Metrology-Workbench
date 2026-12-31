@@ -3,6 +3,13 @@ const GAP = 14, EDGE = 12;
 // The part of the app a highlight belongs to, which is worth keeping readable.
 const SURROUNDINGS = ".panel-card, .budget-stack-section, .results-sidebar";
 
+// Headers that stay put while their pane scrolls, covering what passes below:
+// the pane's own and that of a table. They cover only what comes after them.
+const headersOver = (pane, element) => !/(auto|scroll)/.test(getComputedStyle(pane).overflowY) ? []
+  : [pane.querySelector(".analysis-tabs, .sidebar-column-headers"), element.closest("table")?.tHead]
+    .filter(header => pane.contains(header) && header?.compareDocumentPosition(element) === Node.DOCUMENT_POSITION_FOLLOWING)
+    .map(header => header.getBoundingClientRect());
+
 const clipToScrollers = (element) => {
   const rect = element.getBoundingClientRect();
   const clipped = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
@@ -10,7 +17,8 @@ const clipToScrollers = (element) => {
     if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(node).overflow)) {
       const box = node.getBoundingClientRect();
       clipped.left = Math.max(clipped.left, box.left); clipped.right = Math.min(clipped.right, box.right);
-      clipped.top = Math.max(clipped.top, box.top); clipped.bottom = Math.min(clipped.bottom, box.bottom);
+      // The outline itself is drawn 5 px outside.
+      clipped.top = Math.max(clipped.top, box.top, ...headersOver(node, element).map(header => header.bottom + 5)); clipped.bottom = Math.min(clipped.bottom, box.bottom);
     }
     if (getComputedStyle(node).position === "fixed") break;
   }
@@ -118,7 +126,8 @@ const scrollPlan = (element, align, others = []) => {
     const move = (overflow, distance, position, range) => !isPage && !/(auto|scroll)/.test(overflow) ? 0
       : Math.max(-position, Math.min(distance / scale, range - position));
     const x = move(style.overflowX, shift(left, right, box.left, box.right), node.scrollLeft, node.scrollWidth - node.clientWidth);
-    const y = move(style.overflowY, shift(top, bottom, box.top, box.bottom, align), node.scrollTop, node.scrollHeight - node.clientHeight);
+    const from = headersOver(node, element).reduce((start, header) => start + header.height, box.top);
+    const y = move(style.overflowY, shift(top, bottom, from, box.bottom, align), node.scrollTop, node.scrollHeight - node.clientHeight);
     if (Math.abs(x) > 1 || Math.abs(y) > 1) plan.push({ node, x, y });
     left -= x * scale; right -= x * scale; top -= y * scale; bottom -= y * scale;
     if (style.position === "fixed") break;

@@ -327,8 +327,17 @@ const CHAPTERS = [
       needs: ({ session }) => setPoints(session).length < 3 && "One of the three new test points is missing.",
       body: ["Multiple test points can be selected at the same time. Hold [[Ctrl]] while clicking on test points to select each one.",
         "Alternatively, select a single test point, then [[Shift]]+click another to select that point and each point in between."],
+      // The last point typed in 5.3 is still selected, and Ctrl+click would deselect it.
+      enter: ({ api, stepDone }) => { if (!stepDone) api.deselectPoints(); },
+      hint: ({ session, selectedPointIds }) => {
+        const points = setPoints(session), left = points.filter(point => !selectedPointIds.includes(point.id));
+        if (points.length < 3 || left.length === 3 || check.setAssigned(session, 7)) return null;
+        if (left.length) return `Still to select: ${left.map(point => `**${5 + points.indexOf(point)} m**`).join(" and ")}. Hold [[Ctrl]] and click.`;
+        return selectedPointIds.includes(examplePoint(session).id) && "The first 5 m test point is selected too. Hold [[Ctrl]] and click its row to leave it out.";
+      },
       goals: [{ label: "Select the three new test points: the highlighted **5 m**, **6 m**, and **7 m**",
-          done: ({ session, selectedPointIds }) => setPoints(session).filter(point => selectedPointIds.includes(point.id)).length === 3 || check.setAssigned(session, 7) },
+          done: ({ session, selectedPointIds }) => check.setAssigned(session, 7) || (!selectedPointIds.includes(examplePoint(session)?.id)
+            && setPoints(session).filter(point => selectedPointIds.includes(point.id)).length === 3) },
         { label: "Click the name in their UUT field and select **Payne Scientific CS-567 Cotton String Set**", done: ({ session }) => [5, 6, 7].every(meters => check.setAssigned(session, meters)) }],
       apply: apply.assignSet },
     { id: "instrument-tags", title: "Instrument Tags", workspace: "overview", views: [...POINT_VIEWS, ...TABLE_VIEWS],

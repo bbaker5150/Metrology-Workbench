@@ -90,6 +90,27 @@ test("typing 6 over the copied 5 m point does not pass for adding one", () => {
   expect(select.goals[0].done({ session: repaired, selectedPointIds: [original.id, ...chosen.slice(1)] })).toBe(false);
 });
 
+test("selecting the three new test points starts from nothing selected", () => {
+  const step = TUTORIAL_STEPS[stepIndexOf("select-points")], session = built("select-points");
+  const api = { deselectPoints: vi.fn() };
+  step.enter({ api, stepDone: true });
+  expect(api.deselectPoints).not.toHaveBeenCalled();
+  step.enter({ api, stepDone: false });
+  expect(api.deselectPoints).toHaveBeenCalledOnce();
+
+  const chosen = setPoints(session).map(point => point.id), original = examplePoint(session).id;
+  const hint = selectedPointIds => step.hint({ session, selectedPointIds });
+  const isDone = selectedPointIds => step.goals[0].done({ session, selectedPointIds });
+  expect(hint([])).toBeFalsy();
+  expect(hint(chosen.slice(0, 2))).toContain("**7 m**");
+  expect(hint(chosen.slice(1, 2))).toContain("**5 m** and **7 m**");
+  // The original keeps its own instrument, so it must not be reassigned too.
+  expect(isDone([original, ...chosen])).toBe(false);
+  expect(hint([original, ...chosen])).toMatch(/leave it out/);
+  expect(isDone(chosen)).toBe(true);
+  expect(hint(chosen)).toBeFalsy();
+});
+
 test("undo always has a deleted test point to bring back", () => {
   const step = TUTORIAL_STEPS[stepIndexOf("undo-redo")], memo = {}, session = built();
   const api = { updateSession: vi.fn() };

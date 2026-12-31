@@ -93,18 +93,39 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
     && await card.locator('.tutorial-notice').count() === 0);
 
   await jump('5.3 New Test Point Shortcut', 'point-shortcut');
-  const points = frame.locator('.point-grid-item');
-  await until(async () => await points.count() === 2);
-  await points.first().locator('[data-sidebar-column="value"]').click();
-  for (const meters of ['6', '7']) {
-    await page.keyboard.press('Control+Enter');
-    await page.waitForTimeout(300);
-    await page.keyboard.type(meters);
-  }
-  await page.keyboard.press('Enter');
+  const points = frame.locator('.point-grid-item'), valueOf = point => point.locator('[data-sidebar-column="value"]');
+  const typeSixAndSeven = async point => {
+    await until(async () => await points.count() === 2);
+    await valueOf(point).click();
+    for (const meters of ['6', '7']) {
+      await page.keyboard.press('Control+Enter');
+      await page.waitForTimeout(300);
+      await page.keyboard.type(meters);
+    }
+    await page.keyboard.press('Enter');
+  };
+  await typeSixAndSeven(points.first());
   check('typing over the copied test point does not finish step 5.3', await until(() => button('Put it back').isVisible()) && await button('Continue').isDisabled());
   await button('Put it back').click();
   check('the missing test point can be put back', await until(() => button('Continue').isEnabled()) && await points.count() === 4);
+
+  await button('Close walkthrough').click();
+  await frame.getByRole('button', { name: 'Open walkthrough', exact: true }).click();
+  await button('Start Over').click();
+  await jump('5.3 New Test Point Shortcut', 'point-shortcut');
+  await typeSixAndSeven(points.last());
+  await until(() => button('Continue').isEnabled());
+  await button('Continue').click();
+  const goal = card.locator('.tutorial-goals li').first(), isTicked = () => goal.evaluate(node => node.classList.contains('is-done'));
+  check('step 5.4 starts with no test point selected', await stepIs('select-points')
+    && await until(async () => await frame.locator('.point-grid-item:is(.active, .active-point)').count() === 0) && !await isTicked());
+  const ctrlClick = point => valueOf(point).click({ modifiers: ['Control'], position: { x: 3, y: 3 } });
+  await ctrlClick(points.nth(1));
+  await ctrlClick(points.nth(2));
+  await page.waitForTimeout(1200);
+  check('step 5.4 says which test point is still to select', !await isTicked() && /7 m/.test(await card.locator('.tutorial-hint').innerText()));
+  await ctrlClick(points.nth(3));
+  check('Ctrl+clicking the three test points selects all three', await until(isTicked));
 
   await jump('3.3 Error Sources', 'error-sources');
   const menu = frame.locator('[data-tour="budget-component-menu"]');
@@ -129,6 +150,21 @@ export async function checkTutorial({ frame, page, saved, until, check }) {
   await page.setViewportSize({ width: 1000, height: 600 });
   await jump('2.9 Biases', 'biases');
   check('the longest tutorial step fits a short window', await fits());
+  await jump('4.3 Reorder Instruments', 'reorder-instruments');
+  await page.waitForTimeout(1600);
+  // Leave the lower half showing below the table's header, which stays in place.
+  const controls = frame.locator('[data-tour="uut-table"] .instrument-order-controls').first();
+  const below = await controls.evaluate(async node => {
+    const pane = node.closest('.results-content'), header = node.closest('table').tHead;
+    for (let tries = 0; tries < 3; tries += 1) {
+      const box = node.getBoundingClientRect();
+      pane.scrollTop += box.top + box.height / 2 - header.getBoundingClientRect().bottom;
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    const box = document.querySelector('.tutorial-highlight')?.getBoundingClientRect();
+    return box ? Math.round(box.top - header.getBoundingClientRect().bottom) : null;
+  });
+  check('a highlight stops at the header its row scrolls under', below !== null && Math.abs(below) < 2, below);
   if (process.env.FEEDBACK_SCREENSHOT_DIRECTORY) await page.screenshot({ path: `${process.env.FEEDBACK_SCREENSHOT_DIRECTORY}/tutorial-short.png` });
   await button('Close walkthrough').click();
   await page.setViewportSize({ width: 1600, height: 1050 });

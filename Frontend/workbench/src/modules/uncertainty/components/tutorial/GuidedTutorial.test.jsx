@@ -13,7 +13,7 @@ const unnamedImport = { ...imported, id: 4, name: "New Session" };
 const makeApp = sessions => ({
   sessions, session: sessions.at(-1) || null, viewReady: true, selectedPointIds: [],
   view: { isSessionInfoOpen: true, isRequirementsOpen: true, sidebarWidth: 550, workspacePane: "split" },
-  updateSession: vi.fn(), selectSession: vi.fn(), editView: vi.fn(), setWorkspace: vi.fn(), expandArea: vi.fn(),
+  updateSession: vi.fn(), selectSession: vi.fn(), editView: vi.fn(), setWorkspace: vi.fn(), expandArea: vi.fn(), deselectPoints: vi.fn(),
   selectPoint: vi.fn(), undo: vi.fn(), createSession: vi.fn(() => ({ ...blank, id: 99 })),
 });
 const openStepOne = sessions => {
