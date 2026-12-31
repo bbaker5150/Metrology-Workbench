@@ -671,6 +671,7 @@ export const errorDistributions = [
   { value: "1.000", label: "Normal (Std. Unc.)", shortLabel: "k = 1.000" },
 ];
 
+// ── frmUncertaintyBudget › DistributionDivisor ─────────────────────────────
 // The UI and persisted instrument schema intentionally retain the historical
 // short divisor strings (for example, "1.732"). Risk 8.0's workbook does not
 // calculate with those rounded strings: its VBA uses Sqr(3), Sqr(12), Sqr(6),
@@ -698,6 +699,7 @@ export const distributionDivisorValue = (rawValue) => {
   );
   return shape?.value ?? numeric;
 };
+// ── end ──
 
 // Resolve persisted numeric spellings to the same named choices used by the
 // normal instrument editor. Some manufacturers round normal 99% coverage to
@@ -829,9 +831,10 @@ export function studentTQuantile(p, df) {
   return p >= 0.5 ? t : -t;
 }
 
+// ── frmUncertaintyBudget › CoverageFactor; frmCalEquationUncertainty › CoverageFactor ──
 /**
  * Excel equivalent: frmUncertaintyBudget.CoverageFactor and
- * frmCalEquationUncertainty.CoverageFactor in the final V8.00 workbook.
+ * frmCalEquationUncertainty.CoverageFactor in the V8.02 workbook.
  * Both call WorksheetFunction.TInv(1 - confidence, effectiveDOF). Excel TINV
  * truncates noninteger degrees of freedom before evaluating the two-tailed
  * quantile. Keep the reported Welch–Satterthwaite DOF unrounded; truncate ONLY
@@ -850,6 +853,7 @@ export function getKValueFromTDistribution(dof, probability = 0.975) {
   const k = studentTQuantile(probability, excelDOF);
   return Number.isFinite(k) && k > 0 ? k : normalQuantile(probability);
 }
+// ── end ──
 
 // ==========================================
 // 2b. Input Correlation (GUM cross-terms)
@@ -873,6 +877,7 @@ export const getCorrelation = (correlations, idA, idB) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+// ── frmCalEquationUncertainty › CalculateFirstOrderVarianceAndSensitivity (combining the inputs) ──
 /**
  * Combine SIGNED contributions (cᵢ = sensitivity × uᵢ, in consistent units)
  * into a combined standard uncertainty, honoring an optional correlation map.
@@ -922,6 +927,7 @@ export const combineWithCorrelation = (contributions, correlations = {}) => {
   if (sum < 0) throw new Error("Taylor variance is negative. The correlation matrix is not physically valid for this calculation.");
   return Math.sqrt(sum);
 };
+// ── end ──
 
 // ==========================================
 // 2c. Accurate inverse standard-normal CDF
@@ -984,7 +990,8 @@ export function normalQuantile(p) {
   return x;
 }
 
-// Excel equivalent: frmUUTTolerance.cmdSave_Click applies
+// ── frmUUTTolerance › cmdOK_Click (rounding the limits) ────────────────────
+// Excel equivalent: frmUUTTolerance.cmdOK_Click applies
 // RoundLimitUpToResolution to LL and RoundLimitDownToResolution to UL. Keep
 // the actual rounded geometry even if the interval collapses or reverses:
 // modRiskBackend.UpdateToleranceOutputs then rejects it. Falling back to the
@@ -999,6 +1006,7 @@ export function snapLimitsToResolution(low, high, resolutionNative) {
     high: roundLimitDownToResolution(high, resolutionNative),
   };
 }
+// ── end ──
 
 // ==========================================
 // 3. Uncertainty Logic & Formatters
@@ -1461,6 +1469,9 @@ export const getAbsoluteLimits = (toleranceObject, referencePoint, { snap = true
     { unitContext },
   );
 
+  // A single-sided tolerance without its limit has no limits. Showing the
+  // nominal would let risk treat the test point itself as the limit.
+  if (breakdown.length === 0 && singleSided) return { high: "N/A", low: "N/A" };
   if (breakdown.length === 0) {
     const nominal = `${parseFloat(referencePoint.value).toPrecision(
       7,
@@ -2485,7 +2496,8 @@ export const calculateDerivedUncertainty = (
 
       const ui_base = inputData.ui_base;
 
-      // Final V8.00 Excel equivalent:
+      // ── frmCalEquationUncertainty › TaylorDerivativeStepSize / CalculateFirstOrderVarianceAndSensitivity (sensitivities) ──
+      // V8.02 Excel equivalent:
       // frmCalEquationUncertainty.CalculateFirstOrderVarianceAndSensitivity:
       //   h = TaylorDerivativeStepSize(mean, standardUncertainty)
       //   c = (f(mean + h) - f(mean - h)) / (2*h)
@@ -2536,6 +2548,7 @@ export const calculateDerivedUncertainty = (
       // Contribution to uncertainty in Base Units
       const contribution_base = sensitivityCoeffBase * ui_base;
       const termSquared_base = contribution_base ** 2;
+      // ── end ──
 
       sumOfSquaresBase += termSquared_base;
 
@@ -3415,7 +3428,8 @@ function PFAIter(sRiskType, dMeasRel, dAvg, dTolLow, dTolUp, dMeasUnc) {
 // EXPORTED FUNCTIONS
 // ---------------------------------------------------------
 
-// Historical public names retained for saved callers. Final V8.00 names these
+// ── modRiskBackend › RB_RoundUpToResolution / RB_RoundDownToResolution ─────
+// Historical public names retained for saved callers. V8.02 names these
 // operations RoundLimitUpToResolution / RoundLimitDownToResolution (UUT form)
 // and RB_RoundUpToResolution / RB_RoundDownToResolution (risk backend).
 // A lower acceptance limit rounds toward +infinity, even when it is negative;
@@ -3431,7 +3445,9 @@ export function resUp(dVal, dRes) {
   if (!Number.isFinite(dVal) || !Number.isFinite(dRes) || dRes <= 0) return dVal;
   return roundLimitDownToResolution(dVal, dRes);
 }
+// ── end ──
 
+// ── modTestPointUI › UpdateTARTURForMainRow ────────────────────────────────
 export function calcTAR(rngNominal, rngAvg, rngTolLow, rngTolUp, rngSTDLow, rngSTDUp) {
   let dSTDLow, dSTDUp;
   if (isNaN(parseFloat(rngSTDLow)) || isNaN(parseFloat(rngSTDUp))) {
@@ -3474,6 +3490,7 @@ export function calcTUR(rngNominal, rngAvg, rngTolLow, rngTolUp, rngMeasUnc) {
     return "";
   }
 }
+// ── end ──
 
 export function PFAMgr(rngNominal, rngAvg, rngTolLow, rngTolUp, rngMeasUnc, rngMeasRel, rngTUR, rngReqTUR) {
   let [sRiskType, dNominal, dAvg, dTolLow, dTolUp, dMeasUnc, dMeasRel] = getRiskInfo(

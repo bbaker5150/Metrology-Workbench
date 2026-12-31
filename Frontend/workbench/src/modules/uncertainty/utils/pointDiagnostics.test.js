@@ -40,7 +40,7 @@ it("shows nonlinear propagation as a standard point warning only for the linear 
 it("explains an impossible assumed reliability even when mitigation columns are hidden", () => {
   const entries = getPointDiagnosticEntries(point, session, {
     riskMetrics: { riskAvailability: 'unavailable' },
-    riskStatus: { core: 'Assumed REOP exceeds MAX REOP', maxReop: 99 },
+    riskStatus: { core: 'Assumed REOP (99.50%) exceeds maximum achievable REOP (99.00%) at TUR Needed = 4.. MAX REOP at actual test-point TUR = 99.00%.', maxReop: 99 },
   });
   expect(entries).toContainEqual(expect.objectContaining({
     category: 'warning', message: expect.stringContaining('reference TUR can support'),

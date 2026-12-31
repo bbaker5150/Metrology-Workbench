@@ -6,6 +6,7 @@ import { resolveMeasurementBias } from '../measurementBias';
 import { copyPointBudget, pastePointBudget } from '../../App';
 import { runRisk8FromApp } from './riskAdapter8';
 import { computeOneRow } from './computeOneRow8';
+import { expectedInRelease802 } from './release802Expectations.fixtures';
 import { computeUnknownMeasurementBoundary8 } from './unknownMeasurementRisk8';
 
 // The numeric oracle is Excel's private ComputeOneRow, captured read-only with
@@ -57,7 +58,7 @@ function makeWorkflow(id) {
   return { point, session };
 }
 
-describe('native bias workflow to actual Beta.7 workbook outputs', () => {
+describe('native bias workflow to Excel captures under V8.02 rules', () => {
   it.each(vectors.cases.filter(v => !v.id.startsWith('unknown/')))('$id', vector => {
     const workflow = workflows.find(w => vector.id.startsWith(`${w.id}/`));
     const { point, session } = makeWorkflow(workflow.id);
@@ -74,7 +75,7 @@ describe('native bias workflow to actual Beta.7 workbook outputs', () => {
       decayModel: i.decayModel, weibullBeta: i.weibullBeta, resolution: i.resolution });
     expect(result.meta.mu).toBeCloseTo(workflow.mu, 12);
     expect(result.meta.xcal).toBeCloseTo(workflow.xcal, 12);
-    compareOutputs(result.out, vector);
+    compareOutputs(result.out, { ...vector, expected: expectedInRelease802(vector) });
   });
 
   it.each(vectors.cases.filter(v => v.id.endsWith('/original')))('documents the unknown boundary extension: $id', original => {

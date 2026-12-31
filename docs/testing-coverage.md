@@ -23,7 +23,7 @@ npx vitest run src/modules/uncertainty/utils/risk8
 
 For mathematical changes, use independent expected values, published reference
 values, workbook captures and physical invariants. Do not generate expected
-results from the calculator under test. The [final V8.00 audit](../Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md)
+results from the calculator under test. The [V8.02 audit](../Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md)
 distinguishes saved final-workbook outputs, historical Excel captures and
 source-based checks, and records the focused command used for that audit.
 

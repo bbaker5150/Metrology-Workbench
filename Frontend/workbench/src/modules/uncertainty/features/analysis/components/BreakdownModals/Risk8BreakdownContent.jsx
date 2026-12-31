@@ -1,5 +1,6 @@
 import React from "react";
 import { explainRiskConstraint } from "../../../../utils/mitigationDiagnostics";
+import { INTERVAL_ONLY_FALLBACK_STATUS } from "../../../../utils/risk8/computeOneRow8";
 import { normalInvCDF } from "../../../../utils/risk8/riskEngine8";
 import Latex from "../../../../components/common/Latex";
 import { formatSignificant } from "../../../../utils/digitGrouping";
@@ -66,6 +67,13 @@ const isTwoSidedRisk8 = (results) =>
   results?.riskMethod === "risk8-two-sided-symmetric" ||
   results?.riskMethod === "risk8-two-sided-asymmetric";
 
+// V8.02 answers GB + Interval with the Interval-only result unless guardbanding
+// earns a longer interval. The acceptance limits then stay where they were.
+const usesIntervalOnlyFallback = (results) =>
+  results.risk8?.out?.statusMit === INTERVAL_ONLY_FALLBACK_STATUS;
+
+const mitigatesWithGuardband = (modalType) => modalType.startsWith("gb") && modalType !== "gbinputs";
+
 const FeasibilityExplanation = ({ modalType, results, children }) => {
   const out = results.risk8?.out || {};
   const single = !isTwoSidedRisk8(results);
@@ -81,6 +89,14 @@ const FeasibilityExplanation = ({ modalType, results, children }) => {
   }
   return <>
     {coreIssue && <MathStep title="Reliability feasibility" description={coreIssue} />}
+    {mitigatesWithGuardband(modalType) && usesIntervalOnlyFallback(results) && <MathStep
+      title="Interval-only solution used"
+      description="Guardbanding does not give a longer calibration interval than adjusting the interval alone. The GB + Interval result is therefore the Interval-only solution, and the acceptance limits stay at the starting guardband. These limits are not rounded again."
+      equations={[
+        "I_{GB}\\le I_{int}\\;\\Rightarrow\\;g=g_0,\\quad R_{GB}^{*}=R_{int}^{*},\\quad I_{GB}=I_{int}",
+        `g_0=\\mathbf{${latexNumber(out.gbMult)}},\\quad R_{int}^{*}=\\mathbf{${latexNumber(out.intReop)}},\\quad I_{int}=\\mathbf{${latexNumber(out.intInterval)}}\\;\\text{months}`,
+      ]}
+    />}
     {mitigation && <MathStep
       title="PFA target comparison"
       description="PFA is compared at two decimal places in percent, using half-up rounding. Full precision is retained for all probability calculations. Observed reliability may be at most 0.00005 percentage points below its target."
@@ -94,7 +110,7 @@ const FeasibilityExplanation = ({ modalType, results, children }) => {
 };
 
 // Both tolerance families use the same interval derivation. The diagnostics
-// carry final V8.00's transformed q values for single-sided E/W models, and retain
+// carry the workbook's transformed q values for single-sided E/W models, and retain
 // the original acceptance limits when evaluating the final aging state.
 const IntervalCalculation = ({ modalType, results }) => {
   const { input = {}, out = {}, diagnostics = {} } = results.risk8 || {};
@@ -142,6 +158,8 @@ const TwoSidedCalculationChain = ({ modalType, results }) => {
   const diagnostics = risk8.diagnostics || {};
   const core = diagnostics.core;
   const recommended = diagnostics.recommended;
+  const fallback = usesIntervalOnlyFallback(results);
+  const recommendedLabel = fallback ? "Interval-only solution" : "Recommended guardband";
   const frame = risk8.meta?.frame || {};
   const lower = results.LLow;
   const upper = results.LUp;
@@ -199,15 +217,18 @@ const TwoSidedCalculationChain = ({ modalType, results }) => {
     );
   }
   if (modalType === "gblow" || modalType === "gbhigh") {
+    const nominal = results.nominalValue ?? frame.center;
+    const rounded = fallback ? ["", ""] : ["\\operatorname{roundUp}_{res}", "\\operatorname{roundDown}_{res}"];
+    const g = fallback ? "g_0" : "g_{continuous}";
     return (
       <MathStep
         title="Two-sided physical guardband limits"
-        description="Two-sided guardbands contract about the tolerance midpoint. The physical lower limit rounds up and the upper limit rounds down; reliability and risk are then recalculated for the rounded acceptance region."
+        description={`Each limit moves toward the nominal by the same fraction of its own distance.${fallback ? "" : " The lower limit then rounds up and the upper limit rounds down to the measuring resolution, and reliability and risk are recalculated for the rounded limits."}`}
         equations={[
-          `M=(L+U)/2,\\quad h=(U-L)/2`,
-          `GB_L=\\operatorname{roundUp}_{res}(M-g_{continuous}h)=\\mathbf{${latexNumber(results.gbLow)}}`,
-          `GB_H=\\operatorname{roundDown}_{res}(M+g_{continuous}h)=\\mathbf{${latexNumber(results.gbHigh)}}`,
-          `g_{final}=(GB_H-GB_L)/(U-L)`,
+          `N=${latexNumber(nominal)},\\quad L=${latexNumber(lower)},\\quad U=${latexNumber(upper)}`,
+          `GB_L=${rounded[0]}\\left(N-${g}(N-L)\\right)=\\mathbf{${latexNumber(results.gbLow)}}`,
+          `GB_H=${rounded[1]}\\left(N+${g}(U-N)\\right)=\\mathbf{${latexNumber(results.gbHigh)}}`,
+          ...(fallback ? [] : [`g_{final}=(GB_H-GB_L)/(U-L)`]),
           `g=\\mathbf{${latexNumber(out.gbMult)}}=\\mathbf{${latexPercent(out.gbMult)}}`,
         ]}
       />
@@ -216,7 +237,7 @@ const TwoSidedCalculationChain = ({ modalType, results }) => {
   if (["gbmult", "gbpfa", "gbpfr"].includes(modalType)) {
     return (
       <>
-        <MathStep
+        {!fallback && <MathStep
           title="mitigation solve"
           description="First search the continuous acceptance width at the required observed reliability, comparing PFA at displayed precision. Then round the physical limits inward and re-solve reliability and risk. The reported multiplier is the final rounded width ratio."
           equations={[
@@ -225,8 +246,8 @@ const TwoSidedCalculationChain = ({ modalType, results }) => {
             `PFA_{GB}=\\mathbf{${latexNumber(out.mitPfa)}}\\;(${latexPercent(out.mitPfa)})`,
             `PFR_{GB}=\\mathbf{${latexNumber(out.mitPfr)}}\\;(${latexPercent(out.mitPfr)})`,
           ]}
-        />
-        {probabilitySteps(recommended, "Recommended guardband")}
+        />}
+        {probabilitySteps(recommended, recommendedLabel)}
       </>
     );
   }
@@ -273,15 +294,15 @@ const TwoSidedCalculationChain = ({ modalType, results }) => {
   if (modalType === "gbmeasrel") {
     return (
       <>
-        <MathStep
+        {!fallback && <MathStep
           title="Target reliability with guardbanding"
           description="After the continuous search and inward resolution rounding, solve the reference reliability that produces the required observed reliability at the final acceptance limits. Check the achieved PFA at displayed precision."
           equations={[
             `R_{obs}(GB_{final},R_{GB}^{*})=${latexNumber(Number(input.reopTarget))},\\quad Q(PFA(GB_{final},R_{GB}^{*}))\\le Q(${latexNumber(Number(input.pfaTarget))})`,
             `R_{GB}^{*}=\\mathbf{${latexNumber(out.mitReop)}}=\\mathbf{${latexPercent(out.mitReop)}}`,
           ]}
-        />
-        {probabilitySteps(recommended, "Recommended guardband")}
+        />}
+        {probabilitySteps(recommended, recommendedLabel)}
       </>
     );
   }
@@ -334,6 +355,8 @@ const CalculationChain = ({ modalType, results }) => {
   const diagnostics = risk8.diagnostics || {};
   const core = diagnostics.core;
   const recommended = diagnostics.recommended;
+  const fallback = usesIntervalOnlyFallback(results);
+  const recommendedLabel = fallback ? "Interval-only solution" : "Recommended guardband";
   const frame = risk8.meta?.frame || {};
   const lower = activeSide(results) === "Lower";
   const limit = activeLimit(results);
@@ -477,8 +500,12 @@ const CalculationChain = ({ modalType, results }) => {
       return (
         <MathStep
           title="Physical guardband conversion"
-          description={`For a ${lower ? "lower" : "upper"} limit, convert the continuous candidate about nominal and round inward to resolution. Re-solve reliability and risk at that final boundary; the reported multiplier describes the final boundary.`}
-          equations={[
+          description={fallback
+            ? `The ${lower ? "lower" : "upper"} limit moves toward the nominal by the starting guardband.`
+            : `For a ${lower ? "lower" : "upper"} limit, convert the continuous candidate about nominal and round inward to resolution. Re-solve reliability and risk at that final boundary; the reported multiplier describes the final boundary.`}
+          equations={fallback ? [
+            `${lower ? "GB=N-g_0(N-L)" : "GB=N+g_0(U-N)"}=\\mathbf{${latexNumber(physicalGB)}}`,
+          ] : [
             lower ? "GB_{raw}=N-g_{continuous}(N-L)" : "GB_{raw}=N+g_{continuous}(U-N)",
             `GB_{final}=\\operatorname{${lower ? "roundUp" : "roundDown"}}_{res}(GB_{raw})=\\mathbf{${latexNumber(physicalGB)}}`,
             `g_{final}=\\frac{|GB_{final}-N|}{|L_{active}-N|}=\\mathbf{${latexNumber(g)}}`,
@@ -488,7 +515,7 @@ const CalculationChain = ({ modalType, results }) => {
     case "gbmult":
       return (
         <>
-          <MathStep
+          {!fallback && <MathStep
             title="Guardband and reliability solver"
             description="The largest feasible acceptance region is found at the required observed reliability. Limits are rounded inward to measuring resolution, then reliability and risk are recalculated for those exact limits."
             equations={[
@@ -496,28 +523,28 @@ const CalculationChain = ({ modalType, results }) => {
               `g_{final}=\\mathbf{${latexNumber(g)}}=\\mathbf{${latexPercent(g)}}`,
               `R_{recommended}=\\mathbf{${latexNumber(out.mitReop)}}`,
             ]}
-          />
-          {coreProbabilitySteps(recommended, "Recommended guardband", "pfa")}
+          />}
+          {coreProbabilitySteps(recommended, recommendedLabel, "pfa")}
         </>
       );
     case "gbpfa":
-      return coreProbabilitySteps(recommended, "Recommended guardband", "pfa");
+      return coreProbabilitySteps(recommended, recommendedLabel, "pfa");
     case "gbpfr":
-      return coreProbabilitySteps(recommended, "Recommended guardband", "pfr");
+      return coreProbabilitySteps(recommended, recommendedLabel, "pfr");
     case "gbcalint":
       return intervalStep("gbcalint");
     case "gbmeasrel":
       return (
         <>
-          <MathStep
+          {!fallback && <MathStep
             title="Target reliability with guardbanding"
             description="After the continuous search and inward resolution rounding, solve the reference reliability at the final acceptance boundary and check the achieved PFA at displayed precision."
             equations={[
               `R_{obs}(GB_{final},R_{GB}^{*})=${latexNumber(Number(input.reopTarget))},\\quad Q(PFA(GB_{final},R_{GB}^{*}))\\le Q(${latexNumber(Number(input.pfaTarget))})`,
               `R_{GB}^{*}=\\mathbf{${latexNumber(out.mitReop)}}=\\mathbf{${latexPercent(out.mitReop)}}`,
             ]}
-          />
-          {coreProbabilitySteps(recommended, "Recommended guardband", "pfa")}
+          />}
+          {coreProbabilitySteps(recommended, recommendedLabel, "pfa")}
         </>
       );
     case "nogbpfa":
@@ -688,7 +715,7 @@ const metricDetails = (modalType, results) => {
           ["Required PFA", fractionPercent(inputs.reqPFA)],
           ["Required reliability", fractionPercent(inputs.measRelTarget)],
           ["Recommended reference reliability", fractionPercent(out.mitReop)],
-          ["Observed reliability at rounded limits", fractionPercent(out.mitObs)],
+          ["Observed reliability at these limits", fractionPercent(out.mitObs)],
         ],
       };
     }
@@ -717,7 +744,7 @@ const metricDetails = (modalType, results) => {
           ["Original interval", finite(inputs.calibrationInt) ? `${number(inputs.calibrationInt)} months` : "N/A"],
           ["Recommended interval", finite(results.gbCalInt) ? `${number(results.gbCalInt)} months` : "N/A"],
           ["Recommended reference reliability", fractionPercent(out.mitReop)],
-          ["Observed reliability at rounded limits", fractionPercent(out.mitObs)],
+          ["Observed reliability at these limits", fractionPercent(out.mitObs)],
         ],
       };
     case "gbmeasrel":
@@ -849,7 +876,9 @@ const Risk8BreakdownContent = ({ modalType, results }) => {
         <strong>
           Method: {asymmetric ? "two-sided asymmetric" : symmetric ? "two-sided symmetric" : "single-sided"} measurement known.
         </strong>
-        <p>{details.explanation}</p>
+        <p>{mitigatesWithGuardband(modalType) && usesIntervalOnlyFallback(results)
+          ? "Guardbanding would not lengthen the calibration interval, so this result is the Interval-only solution at the starting guardband."
+          : details.explanation}</p>
       </div>
 
       <Section title={details.title}>

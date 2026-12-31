@@ -2,7 +2,7 @@
 
 Performance changes must preserve calculation inputs, results, saved-session
 semantics, and the synchronous crash-recovery journal. Mathematical authority
-and numerical evidence are documented in the [V8.00 audit](../Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md).
+and numerical evidence are documented in the [V8.02 audit](../Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md).
 This guide describes the reuse and invalidation contracts that keep large
 sessions responsive; it does not claim a measured speed for every workload.
 
@@ -25,7 +25,7 @@ restoring valid inputs must allow the point to calculate again.
 recently used plan. Parsing, compilation, and optional symbolic derivatives may
 be reused because they depend on the expression. Measurement values, units,
 uncertainties, and propagated results must be evaluated from the current scope.
-The V8.00 uncertainty calculation uses numerical sensitivities; cached symbolic
+The V8.02 uncertainty calculation uses numerical sensitivities; cached symbolic
 derivatives remain useful for audit explanations, second-order diagnostics, and
 the separately defined source-bias calculation.
 

@@ -1,7 +1,7 @@
 /**
  * computeOneRow8.js — pure port of modRiskBackend › ComputeOneRow
  * =============================================================================
- * SOURCE OF TRUTH: final v8.00 `modRiskBackend` › ComputeOneRow and its row-output helpers
+ * SOURCE OF TRUTH: V8.02 `modRiskBackend` › ComputeOneRow and its row-output helpers
  * (HandleUnknownMeasuredValue, CoreStatusText, StatusWithIssue, the interval
  * read helpers). The worksheet macro reads a fixed-column scratch row and writes
  * results back into cells; this port takes a plain inputs object and returns a
@@ -22,15 +22,18 @@
  *
  * Blank/cleared cells are represented by "" (empty string); flag strings like
  * "check inputs" / "input error" pass through as strings; numeric outputs are
- * numbers. Final v8.00 integrates inward resolution rounding into mitigation and
+ * numbers. The workbook integrates inward resolution rounding into mitigation and
  * re-solves reliability/probabilities before publishing any recommendation.
  * This behavior was already ported from Beta.7; it must not regress to Beta.4's
  * display-only rounding. See resolutionMitigation8.js and FINAL_V8_AUDIT.md for
- * the final source fingerprint, procedure crosswalk, and saved Excel cases.
+ * the source fingerprint, procedure crosswalk, and evidence.
+ *
+ * To compare this file with a workbook line by line, or to check a newer
+ * workbook, run `npm run parity:vba -- <workbook.xlsm>` (scripts/vba-parity).
  */
 
 import {
-  EPS, guardbandFromRatio,
+  EPS,
   MODE_TWO_SIDED,
   MODE_SS_LOWER,
   MODE_SS_UPPER,
@@ -40,6 +43,10 @@ import {
   recommendMitigationSS,
   recommendREOPOnlyDS,
   recommendREOPOnlySS,
+  clamp01,
+  maxAchievableSinglePass,
+  probBetween,
+  sigmaCalFromTUR,
   actualReferenceREOPForInterval,
   validateDecayModel,
   intervalFromFinalRisk,
@@ -60,6 +67,7 @@ import {
   safeInitialGB,
   safeOptionalDouble,
   writePhysicalGBForUnknownMeasuredValue,
+  writePhysicalGBFromMultiplier,
 } from "./toleranceTypes8";
 
 import { applyResolutionToMitigation } from "./resolutionMitigation8";
@@ -67,6 +75,27 @@ import { applyResolutionToMitigation } from "./resolutionMitigation8";
 // Sentinel used to model the VBA `GoTo badInput` (mirrors riskEngine8's _FAIL).
 const _BAD_INPUT = Symbol("ComputeOneRow.badInput");
 
+/** Status written when the GB + Interval answer is replaced by Interval-only. */
+export const INTERVAL_ONLY_FALLBACK_STATUS = "interval-only fallback; original GB retained";
+
+// VBA CDbl raises "Type mismatch" on text, which ComputeOneRow sends to badInput.
+// JS Number() would return NaN and carry on.
+function cDbl(v) {
+  if (!isNumericCell(v)) throw _BAD_INPUT;
+  return Number(v);
+}
+
+// VBA Format$ works on the value as Excel shows it (15 significant digits) and
+// rounds halves away from zero. These cover the two patterns used by the
+// "Assumed REOP exceeds" message; that message is text only.
+const roundHalfUp = (x, digits) =>
+  Math.round(Number((x * 10 ** digits).toPrecision(15))) / 10 ** digits;
+/** Format$(x, "0.00%") */
+const formatPercent2 = (x) => `${roundHalfUp(x * 100, 2).toFixed(2)}%`;
+/** Format$(x, "0.###"): VBA keeps the decimal point on whole numbers, "4." */
+const formatUpTo3 = (x) => roundHalfUp(x, 3).toFixed(3).replace(/0+$/, "");
+
+// ── modRiskBackend › ClearCoreOutputs / ClearGBMitigationOutputs / ClearIntervalOutputs / ClearStatusOutputs / ClearRowOutputs / ClearMitigationOutputs / ClearToleranceOutputs ──
 /** All output cells cleared — the blank/empty row state. */
 export function blankOutput() {
   return {
@@ -120,7 +149,7 @@ function statusWithIssue(baseStatus, issueText) {
 }
 
 // ── modRiskBackend › ReadOriginalInterval (validation half) ──────────────────
-// Final v8.00 ReadOriginalInterval: blank -> "interval missing";
+// V8.02 ReadOriginalInterval: blank -> "interval missing";
 // non-numeric -> "interval input error"; <= 0 -> "interval input error".
 function readOriginalInterval(v) {
   if (isBlankCell(v)) return { ok: false, value: 0, issue: "interval missing" };
@@ -131,7 +160,7 @@ function readOriginalInterval(v) {
 }
 
 // ── modRiskBackend › ReadWeibullBeta (validation half) ───────────────────────
-// Final v8.00 ReadWeibullBeta: blank -> "beta missing";
+// V8.02 ReadWeibullBeta: blank -> "beta missing";
 // non-numeric -> "beta input error"; <= 0 -> "beta input error".
 function readWeibullBeta(v) {
   if (isBlankCell(v)) return { ok: false, value: 0, issue: "beta missing" };
@@ -142,7 +171,7 @@ function readWeibullBeta(v) {
 }
 
 // ── modRiskBackend › RowInputsBlank ──────────────────────────────────────────
-// Final v8.00 RowInputsBlank: true when every physical input
+// V8.02 RowInputsBlank: true when every physical input
 // column is blank (M/N and the calculated outputs are excluded).
 function rowInputsBlank(input) {
   const cols = [
@@ -154,7 +183,7 @@ function rowInputsBlank(input) {
 }
 
 // ── modRiskBackend › HandleUnknownMeasuredValue ──────────────────────────────
-// Final v8.00 HandleUnknownMeasuredValue: Types 5/6 are a PFA-only
+// V8.02 HandleUnknownMeasuredValue: Types 5/6 are a PFA-only
 // worst-case boundary method: no core risk is computed, AL (gbMult) is left
 // blank, and AM/AN hold the physical guard-band acceptance limit. The PFA target
 // (AA) supplies boundary alpha; AO is the achieved PFA after resolution rounding.
@@ -212,6 +241,7 @@ function handleUnknownMeasuredValue(input, tolType, out) {
   return out;
 }
 
+// ── modRiskBackend › ComputeOneRow ─────────────────────────────────────────
 /**
  * computeOneRow — pure port of modRiskBackend › ComputeOneRow.
  *
@@ -244,14 +274,14 @@ export function computeOneRow(input) {
       return handleUnknownMeasuredValue(input, tolType, out);
     }
 
-    // Core risk requires TUR (S) and assumed REOP (T).
-    if (isBlankCell(input.tur) || isBlankCell(input.reop)) {
-      out.statusCore = "missing required input";
+    // VBA: 'TUR and tolerance geometry are sufficient to compute MAX REOP.
+    if (!isNumericCell(input.tur)) {
+      out.statusCore = "TUR missing or invalid";
       return out;
     }
 
     const TUR_in = Number(input.tur);
-    const REOP_ref = Number(input.reop);
+    if (TUR_in <= 0) throw _BAD_INPUT;
     const vTURNeeded = input.turNeeded;
     const gInit = safeInitialGB(input.initialGB);
     const mu = safeOptionalDouble(input.mu, 0);
@@ -281,7 +311,8 @@ export function computeOneRow(input) {
         const delta = safeAsymmetry(tol.asymmetry);
         LTL = delta - 1;
         UTL = delta + 1;
-        ({ GB_L, GB_H } = guardbandFromRatio(LTL, UTL, gInit));
+        GB_L = gInit * LTL;
+        GB_H = gInit * UTL;
         break;
       }
 
@@ -301,13 +332,37 @@ export function computeOneRow(input) {
         throw _BAD_INPUT;
     }
 
+    // VBA: 'Independent theoretical maximum at the actual test-point TUR.
+    //      'Use the same GB boundaries/bias as EvaluateCase_DS/SS; no Assumed REOP needed.
+    const muObserved = mu + XCAL;
+    let maxAtTest;
+    if (mode === MODE_TWO_SIDED) {
+      if (!(LTL < muObserved && muObserved < UTL)) throw _BAD_INPUT;
+      maxAtTest = probBetween(GB_L, GB_H, muObserved, sigmaCalFromTUR(TUR_in));
+    } else {
+      maxAtTest = maxAchievableSinglePass(activeGB, mode, muObserved, sigmaCalFromTUR(TUR_in));
+    }
+    maxAtTest = clamp01(maxAtTest);
+
+    if (isBlankCell(input.reop)) {
+      out.maxReop = maxAtTest;
+      out.statusCore = "Assumed REOP missing; MAX REOP only";
+      return out;
+    }
+
+    if (!isNumericCell(input.reop)) throw _BAD_INPUT;
+    const REOP_ref = Number(input.reop);
+
     // TUR needed (U): defaults to the actual TUR when blank.
     let TUR_solve;
+    let useTURNeeded;
     if (isBlankCell(vTURNeeded)) {
+      useTURNeeded = false;
       TUR_solve = TUR_in;
     } else {
-      TUR_solve = Number(vTURNeeded);
+      TUR_solve = cDbl(vTURNeeded);
       if (TUR_solve <= 0) throw _BAD_INPUT;
+      useTURNeeded = true;
     }
 
     // Core evaluation.
@@ -320,12 +375,14 @@ export function computeOneRow(input) {
 
     if (!r.OK) throw _BAD_INPUT;
 
-    // Final v8.00 ComputeOneRow stops infeasible assumptions before publishing risk.
-    // maxREOP_solve is the calibration floor at the reference TUR; the displayed
-    // maximum remains maxREOP_input, evaluated using the actual calibration TUR.
+    // VBA: 'The reference reliability must be feasible at TUR Needed (if supplied).
+    //      'MAX REOP on MAIN is always for the actual test-point TUR.
     if (REOP_ref > r.maxREOP_solve + EPS) {
       out.maxReop = r.maxREOP_input;
-      out.statusCore = "Assumed REOP exceeds MAX REOP";
+      out.statusCore = (useTURNeeded
+        ? `Assumed REOP (${formatPercent2(REOP_ref)}) exceeds maximum achievable REOP (${formatPercent2(r.maxREOP_solve)}) at TUR Needed = ${formatUpTo3(TUR_solve)}.`
+        : `Assumed REOP (${formatPercent2(REOP_ref)}) exceeds MAX REOP (${formatPercent2(r.maxREOP_solve)}) at test-point TUR = ${formatUpTo3(TUR_in)}.`)
+        + ` MAX REOP at actual test-point TUR = ${formatPercent2(r.maxREOP_input)}.`;
       out.statusMit = out.statusInt = "not calculated";
       return out;
     }
@@ -468,6 +525,45 @@ export function computeOneRow(input) {
       }
     } else {
       out.statusInt = RR2.Status;
+    }
+
+    // ---- Interval-only fallback (new in V8.02) -------------------------------
+    // VBA: 'Fallback: GB + interval must not recommend a shorter interval than
+    //      'the valid interval-only solution.  Both solutions were already
+    //      'calculated above using their existing resolution-handling rules.
+    //      'Retain the ORIGINAL acceptance limits used by interval-only (gInit),
+    //      'which are 100% GB when the initial GB input is blank/default.
+    //   If RR_REOPOnly.Found Then
+    //     If IsNumeric(COL_INT_INTERVAL) Then
+    //       If CDbl(COL_INT_INTERVAL) > 0# Then
+    //         useIntervalOnlyFallback = (CDbl(COL_GB_INTERVAL) <= CDbl(COL_INT_INTERVAL) + _
+    //             0.000000001 * Application.Max(1#, CDbl(COL_INT_INTERVAL)))
+    // An empty cell is numeric and equals 0 in VBA. So a missing interval-only
+    // interval never triggers the fallback, and a missing GB interval (no GB
+    // solution, or no interval for it) always does.
+    if (RR2.Found) {
+      const intInterval = out.intInterval === "" ? 0 : out.intInterval;
+      const gbInterval = out.gbInterval === "" ? 0 : out.gbInterval;
+      if (intInterval > 0) {
+        const useIntervalOnlyFallback =
+          gbInterval <= intInterval + 0.000000001 * Math.max(1, intInterval);
+        if (useIntervalOnlyFallback) {
+          const original = writePhysicalGBFromMultiplier(tolType, input, gInit);
+          if (original.ok) {
+            // These are the original limits. The workbook does not round them
+            // to the UUT resolution here.
+            out.physGbLower = original.gbLower ?? "";
+            out.physGbUpper = original.gbUpper ?? "";
+            out.gbMult = gInit;
+            out.mitPfa = RR2.pPFA;
+            out.mitPfr = RR2.pPFR;
+            out.mitReop = RR2.recREOP;
+            out.mitObs = RR2.pObs;
+            out.gbInterval = out.intInterval;
+            out.statusMit = INTERVAL_ONLY_FALLBACK_STATUS;
+          }
+        }
+      }
     }
 
     return out;

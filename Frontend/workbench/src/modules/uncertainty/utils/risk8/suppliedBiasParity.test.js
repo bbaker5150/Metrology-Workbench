@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import vectors from './suppliedBiasParityVectors.json';
 import { computePointRiskMetrics } from '../riskCompute';
+import { expectedMetricsInRelease802 } from './release802Expectations.fixtures';
 import { resolveMeasurementBias } from '../measurementBias';
 
 // Independent oracle: full-precision cached cells in the supplied workbook,
@@ -17,7 +18,7 @@ it.each(vectors.cases.filter(row => row.type <= 4))('matches all cached risk/mit
   const result = computePointRiskMetrics(point, session, true);
   const native = suppliedCase(vector, "V", "absolute");
   expect(result).toEqual(computePointRiskMetrics(native.point, native.session, true));
-  for (const [key, expected] of Object.entries(vector.expected)) {
+  for (const [key, expected] of Object.entries(expectedMetricsInRelease802(vector))) {
     expect(result[key], key).toBeTypeOf('number');
     expect(Math.abs(result[key] - expected), key).toBeLessThanOrEqual(1e-8 + Math.abs(expected) * 1e-8);
   }

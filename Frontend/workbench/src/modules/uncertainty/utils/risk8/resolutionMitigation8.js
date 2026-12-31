@@ -1,5 +1,5 @@
 /**
- * Final v8.00 modRiskBackend › ApplyResolutionToMitigation_DS / _SS.
+ * V8.02 modRiskBackend › ApplyResolutionToMitigation_DS / _SS.
  * Resolution changes the acceptance region, so it must change the recommended
  * reliability and risks too. Round inward in physical units, normalize those
  * limits about nominal, and solve again at the requested observed reliability.
@@ -22,6 +22,7 @@ import {
   roundLimitUpToResolution, roundLimitDownToResolution,
 } from './toleranceTypes8';
 
+// ── modRiskBackend › ApplyResolutionToMitigation_DS / ApplyResolutionToMitigation_SS ──
 export function applyResolutionToMitigation(input, tolType, RR, params) {
   const { mode, TUR_in, TUR_solve, reqPFA, reqREOP, mu, XCAL, LTL, UTL, activeUUT } = params;
   const fail = { ok: false };
@@ -38,13 +39,15 @@ export function applyResolutionToMitigation(input, tolType, RR, params) {
     if (!isNumericCell(input.lowerLimit) || !isNumericCell(input.upperLimit)) return fail;
     const lower = Number(input.lowerLimit), upper = Number(input.upperLimit);
     if (!(lower < nominal && nominal < upper)) return fail;
-    const midpoint = (lower + upper) / 2, half = (upper - lower) / 2;
-    gbLower = roundLimitUpToResolution(midpoint - RR.recGB * half, res);
-    gbUpper = roundLimitDownToResolution(midpoint + RR.recGB * half, res);
+    // VBA: physicalLL = nominal - RR.recGB * (nominal - lowerLimit)
+    //      physicalUL = nominal + RR.recGB * (upperLimit - nominal)
+    gbLower = roundLimitUpToResolution(nominal - RR.recGB * (nominal - lower), res);
+    gbUpper = roundLimitDownToResolution(nominal + RR.recGB * (upper - nominal), res);
     if (gbLower >= gbUpper) return fail;
+    const half = 0.5 * (upper - lower);
     const normalizedLower = (gbLower - nominal) / half;
     const normalizedUpper = (gbUpper - nominal) / half;
-    // The grid may shift the midpoint. Pass both boundaries, not ±ratio.
+    // The grid may round the two sides by different amounts, so pass both limits.
     candidate = buildRecommendationCandidateDSFromLimits(TUR_in, TUR_solve, reqREOP,
       normalizedLower, normalizedUpper, mu, LTL, UTL, XCAL);
     ratio = currentGBRatio(normalizedLower, normalizedUpper, LTL, UTL);

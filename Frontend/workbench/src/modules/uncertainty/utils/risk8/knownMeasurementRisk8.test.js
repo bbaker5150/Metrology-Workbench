@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import vectors from "./beta7Vectors.json";
+import { release802 } from "./release802.fixtures";
+import { expectedInRelease802 } from "./release802Expectations.fixtures";
 import {
   computeKnownAsymmetricRisk8,
   computeKnownMeasurementRisk8,
@@ -91,7 +93,9 @@ describe("known-measurement Risk 8.0 app wiring", () => {
     expect(summary.observedReop).toBeCloseTo(82.7849872, 6);
     expect(summary.pfa).toBeCloseTo(3.42532438, 6);
     expect(summary.pfr).toBeCloseTo(7.69587381, 6);
-    const expected = vectors.cases.find(v => v.id === 'physical/asymmetric-voltage').expected;
+    // V8.02's own VBA for the same row: its asymmetric guardbands scale toward
+    // the nominal, so the Beta.7 Excel capture no longer applies to them.
+    const expected = release802('physical/asymmetric-voltage');
     expect(summary.gbMult).toBeCloseTo(expected.gbMult * 100, 8);
     expect(summary.gbPfa).toBeCloseTo(expected.mitPfa * 100, 8);
     expect(summary.gbPfr).toBeCloseTo(expected.mitPfr * 100, 8);
@@ -123,7 +127,7 @@ describe("known-measurement Risk 8.0 app wiring", () => {
     expect(summary.observedReop).toBeCloseTo(84.59, 2);
     expect(summary.pfa).toBeCloseTo(2.07, 2);
     expect(summary.pfr).toBeCloseTo(3.18, 2);
-    const expected = vectors.cases.find(v => v.id === 'physical/pressure').expected;
+    const expected = expectedInRelease802(vectors.cases.find(v => v.id === 'physical/pressure'));
     for (const [field, key] of Object.entries({gbMult:'gbMult', gbPfa:'mitPfa', gbPfr:'mitPfr',
       gbMeasRel:'mitReop', noGbPfa:'intPfa', noGbPfr:'intPfr'})) {
       expect(summary[field], field).toBeCloseTo(expected[key] * 100, 8);

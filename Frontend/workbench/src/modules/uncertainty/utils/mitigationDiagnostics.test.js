@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeRiskEvaluationMap } from "./riskCompute";
 import { getPointDiagnostics } from "./pointDiagnostics";
-import { getMitigationDiagnostics } from "./mitigationDiagnostics";
+import { explainRiskConstraint, getMitigationDiagnostics } from "./mitigationDiagnostics";
 
 const point = {
   id: "p",
@@ -193,4 +193,13 @@ describe("mitigation diagnostics through the sidebar calculation", () => {
       ),
     ]);
   });
+});
+
+it("explains the V8.02 status messages in the user's terms", () => {
+  expect(explainRiskConstraint("Assumed REOP (90.00%) exceeds maximum achievable REOP (89.46%) at TUR Needed = 1.. MAX REOP at actual test-point TUR = 100.00%."))
+    .toContain("reference TUR can support");
+  expect(explainRiskConstraint("TUR missing or invalid")).toContain("positive TUR");
+  expect(explainRiskConstraint("Assumed REOP missing; MAX REOP only")).toContain("needs an assumed reliability");
+  // A valid answer, not a problem to fix.
+  expect(explainRiskConstraint("interval-only fallback; original GB retained")).toBe("");
 });

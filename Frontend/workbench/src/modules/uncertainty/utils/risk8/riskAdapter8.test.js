@@ -217,15 +217,18 @@ describe("final V8.00 flowmeter adapter regression", () => {
     expect(input.resolution).toBe(0.1); // scratch AE7, from UUT_TOL_DATA!F2
     expect(input.initialGB).toBe(""); // workbook default remains g = 1
     expect(input.decayModel).toBe(""); // workbook default remains E1
-    expect(fields.GB_LL).toBeCloseTo(159.7, 12);
-    expect(fields.GB_UL).toBeCloseTo(160.3, 12);
-    expect(fields.GB_Percent).toBeCloseTo(0.75, 12);
-    expect(fields.Interval_With_GB).toBeCloseTo(4.421331946491825, 8);
-    expect(fields.Target_REOP_With_GB).toBeCloseTo(0.9944290447016071, 10);
-    expect(fields.Observed_REOP_With_GB).toBeCloseTo(0.85, 10);
+    // Rounding to 159.7-160.3 gives a 4.42 month GB interval (Excel V8.00).
+    // Interval-only gives 11.28 months, so V8.02 keeps the original limits.
+    expect(out.statusMit).toBe("interval-only fallback; original GB retained");
+    expect(fields.GB_LL).toBeCloseTo(159.6, 12);
+    expect(fields.GB_UL).toBeCloseTo(160.4, 12);
+    expect(fields.GB_Percent).toBe(1);
+    expect(fields.Interval_With_GB).toBe(fields.Interval_REOP_Only);
+    expect(fields.Target_REOP_With_GB).toBe(fields.Target_REOP_Only);
+    expect(fields.Observed_REOP_With_GB).toBeCloseTo(0.8657909993806616, 8);
     expect(fields.Observed_REOP_Interval_Only).toBeCloseTo(0.8657909993806616, 8);
     expect(fields.Interval_REOP_Only).toBeCloseTo(11.276605944760007, 7);
-    expect(out.mitPfa).toBeCloseTo(0.0006006333430993438, 10);
+    expect(out.mitPfa).toBe(out.intPfa);
     // Never revive the beta's pre-rounding recommendation at rounded limits.
     expect(fields.Interval_With_GB).not.toBeCloseTo(11.734263719927311, 3);
   });
@@ -242,10 +245,11 @@ describe("final V8.00 flowmeter adapter regression", () => {
     const { out } = runRisk8FromApp({ ...flowmeter, resolution });
     // Direct adapter inputs represent scratch values: a nonblank nonnumeric AE
     // fails ApplyResolutionToMitigation, rather than silently disabling rounding.
-    expect(out.statusMit).toBe("solution not found");
-    expect(out.gbMult).toBe("");
-    expect(out.gbInterval).toBe("");
-    expect(out.mitObs).toBe("");
+    // V8.02 then shows the Interval-only answer in place of the failed one.
+    expect(out.statusMit).toBe("interval-only fallback; original GB retained");
+    expect(out.gbMult).toBe(1);
+    expect(out.gbInterval).toBe(out.intInterval);
+    expect(out.mitObs).toBe(out.intObs);
     expect(out.intInterval).toEqual(expect.any(Number));
   });
 });

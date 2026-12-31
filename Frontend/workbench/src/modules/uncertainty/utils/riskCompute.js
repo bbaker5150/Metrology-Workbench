@@ -356,6 +356,7 @@ export function computeUncertaintyForPoint(point, sessionData) {
 
       if (componentsForBudgetTable.length === 0) return null;
 
+      // ── frmUncertaintyBudget › RecalculateBudget; frmCalEquationUncertainty › EffectiveDegreesFreedomFromDenom ──
       combinedUncertaintyPPM = Math.sqrt(totalVariancePPM);
       combinedUncertaintyAbsoluteBase = Math.sqrt(totalVarianceBase);
 
@@ -380,6 +381,7 @@ export function computeUncertaintyForPoint(point, sessionData) {
           : sum + Math.pow(compBase, 4) / dof;
       }, 0);
       effectiveDof = denominator > 0 ? numerator / denominator : Infinity;
+      // ── end ──
 
       const derivedNominalInBase = unitSystem.toBaseUnit(
         derivedNominalValue,

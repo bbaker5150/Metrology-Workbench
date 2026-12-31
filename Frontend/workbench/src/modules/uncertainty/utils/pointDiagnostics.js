@@ -3,7 +3,7 @@ import { groupDigits } from "./digitGrouping";
 import { toleranceUnitMismatch, budgetUnitMismatch } from "./incompleteBudget";
 import { getPointRequirementOverrides, sessionForPoint } from "./pointRequirements";
 import { resolvePointBudgetComponents } from "./resolvePointBudgetComponents";
-import { getMitigationDiagnostics, explainRiskConstraint } from "./mitigationDiagnostics";
+import { assumedReopExceedsMaximum, getMitigationDiagnostics, explainRiskConstraint } from "./mitigationDiagnostics";
 import {
   calculateDerivedUncertainty,
   calculateUncertaintyFromToleranceObject,
@@ -320,7 +320,7 @@ export function getPointDiagnosticEntries(
     if (filled(assumed) && !(Number(assumed) > 0 && Number(assumed) < 100))
       add("Set Assumed REOP between 0% and 100% in session risk inputs.");
   }
-  if (riskStatus.core === "Assumed REOP exceeds MAX REOP")
+  if (assumedReopExceedsMaximum(riskStatus.core))
     add(explainRiskConstraint(riskStatus.core), "warning");
   if (riskStatus.core === "input exceeds MAX REOP")
     add(

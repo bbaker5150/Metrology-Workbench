@@ -1,3 +1,4 @@
+import { INTERVAL_ONLY_FALLBACK_STATUS } from "./risk8/computeOneRow8";
 const finite = (value) =>
   value !== "" && value != null && Number.isFinite(Number(value));
 
@@ -57,11 +58,17 @@ const intervalReasons = {
     "The interval model did not produce a valid calibration interval for these reliability values. Review the interval and mitigation inputs.",
 };
 
+// The status names the reliabilities and TUR involved, so match how it starts:
+// "Assumed REOP (95.00%) exceeds maximum achievable REOP (89.87%) at TUR Needed = 1. ..."
+export const assumedReopExceedsMaximum = (status) =>
+  /^Assumed REOP \([^)]*\) exceeds /.test(String(status ?? ""));
+
 // Present mathematical/input constraints, never internal return codes. Shared by
 // the calculation breakdowns and the point's missing-mitigation explanation.
 export function explainRiskConstraint(status = "", singleSided = false) {
+  if (status === INTERVAL_ONLY_FALLBACK_STATUS) return "";
   const parts = String(status).split(";").map((part) => part.trim());
-  if (parts.includes("Assumed REOP exceeds MAX REOP"))
+  if (assumedReopExceedsMaximum(status))
     return "The assumed reliability exceeds what the reference TUR can support with calibration uncertainty alone. No population spread or risk recommendation can satisfy these inputs. Reduce the assumed reliability or improve the reference measurement capability.";
   if (parts.includes("REOP target must exceed 50% for Type 3/4"))
     return "A single-sided mitigation target must exceed 50%. As population spread increases, the one-sided normal pass probability approaches 50%; this boundary cannot define a finite interval recommendation.";
@@ -76,7 +83,11 @@ export function explainRiskConstraint(status = "", singleSided = false) {
     return "Enter a valid PFA target and a reliability target strictly between 0% and 100%.";
   if (parts.includes("solution not found"))
     return "No feasible recommendation meets both targets with these tolerance limits, uncertainty, and measuring resolution. Review the targets or measurement capability.";
-  if (parts.some((part) => ["bad input", "input error", "check inputs", "missing required input"].includes(part)))
+  if (parts.includes("TUR missing or invalid"))
+    return "Risk needs a positive TUR. Check the UUT tolerance and the expanded uncertainty.";
+  if (parts.includes("Assumed REOP missing"))
+    return "Risk needs an assumed reliability. Only the maximum achievable reliability can be calculated without it.";
+  if (parts.some((part) => ["bad input", "input error", "check inputs"].includes(part)))
     return "These inputs do not define a feasible probability calculation. Check the tolerance limits, positive TUR, and assumed reliability. A one-sided reliability of exactly 50% needs the observed mean at the active limit; otherwise it is only an infinite-spread limit.";
   return "";
 }

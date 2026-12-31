@@ -4,7 +4,7 @@
  * STATISTICAL VALIDATION NOTE
  * ---------------------------
  * This is a literal, reviewable port of `frmCalEquationUncertainty.RunMonteCarlo`
- * from the final V8.00 workbook (unchanged from Beta.4 in that module). It does not reuse the
+ * from the V8.02 workbook (unchanged since Beta.4 in that module). It does not reuse the
  * application's former GUM-S1/empirical-interval engine.  The workbook method is:
  *
  *   1. Treat every equation input as Normal(mean = x_i, standard deviation = u_i).
@@ -52,6 +52,7 @@ export function risk8MonteCarloInputHash({
   });
 }
 
+// ── frmCalEquationUncertainty › ReadTrials ─────────────────────────────────
 export function normalizeRisk8MonteCarloTrials(value) {
   if (value == null || (typeof value === "string" && value.trim() === "")) {
     return RISK8_MC_DEFAULT_TRIALS;
@@ -74,6 +75,7 @@ export function normalizeRisk8MonteCarloTrials(value) {
   return count;
 }
 
+// ── frmCalEquationUncertainty › RandNormal ─────────────────────────────────
 /** Workbook-equivalent Box-Muller draw.  VBA consumes two uniforms per draw
  * and discards the sine companion, so this port deliberately does the same. */
 export function risk8StandardNormal(rng = Math.random) {
@@ -83,6 +85,7 @@ export function risk8StandardNormal(rng = Math.random) {
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 }
 
+// ── end ──
 
 function buildCorrelationMatrix(inputs, correlations) {
   return inputs.map((left, i) =>
@@ -110,6 +113,7 @@ function compileEquation(equationString) {
   return math.parse(expression).compile();
 }
 
+// ── frmCalEquationUncertainty › MCInfluenceScoreForParam / MCQuickSortPairs ──
 function influenceScore(samples, outputs, inputIndex, outputMean) {
   const count = outputs.length;
   if (count < 2) return 0;
@@ -137,6 +141,7 @@ function influenceScore(samples, outputs, inputIndex, outputMean) {
   return score;
 }
 
+// ── frmCalEquationUncertainty › RunMonteCarlo / UpdateMonteCarloInfluenceFromSamples / MeanOfArray ──
 /**
  * Run the workbook's equation Monte Carlo in base SI units.
  *

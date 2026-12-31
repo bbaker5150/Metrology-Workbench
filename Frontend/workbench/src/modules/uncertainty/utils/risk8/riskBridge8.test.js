@@ -36,11 +36,11 @@ describe("rowHasMinimumRiskInputs", () => {
     expect(rowHasMinimumRiskInputs(symRow())).toBe(true);
   });
 
-  test("missing TUR / REOP / targets fail the gate", () => {
+  test("only a missing TUR fails the gate: MAX REOP needs nothing else", () => {
     expect(rowHasMinimumRiskInputs({ ...symRow(), tur: "" })).toBe(false);
-    expect(rowHasMinimumRiskInputs({ ...symRow(), reop: "" })).toBe(false);
-    expect(rowHasMinimumRiskInputs({ ...symRow(), pfaTarget: "" })).toBe(false);
-    expect(rowHasMinimumRiskInputs({ ...symRow(), reopTarget: "" })).toBe(false);
+    expect(rowHasMinimumRiskInputs({ ...symRow(), reop: "" })).toBe(true);
+    expect(rowHasMinimumRiskInputs({ ...symRow(), pfaTarget: "" })).toBe(true);
+    expect(rowHasMinimumRiskInputs({ ...symRow(), reopTarget: "" })).toBe(true);
   });
 
   test("single-sided rows need only their one active limit", () => {
@@ -194,12 +194,12 @@ describe("computeRiskRow8 end-to-end", () => {
 
   test("enforceMinimumInputs=false lets a partial row through to the driver", () => {
     // Without the gate, computeOneRow handles the partial row (missing TUR ->
-    // "missing required input"), rather than being cleared by the bridge.
+    // "TUR missing or invalid"), rather than being cleared by the bridge.
     const { out, computed } = computeRiskRow8(
       { ...symRow(), tur: "" },
       { enforceMinimumInputs: false }
     );
     expect(computed).toBe(true);
-    expect(out.statusCore).toBe("missing required input");
+    expect(out.statusCore).toBe("TUR missing or invalid");
   });
 });

@@ -39,6 +39,7 @@ export function correlationSourceGroups(budgetGroups = []) {
   }));
 }
 
+// ── frmErrorSourceCorrelation › RecalculateRij / RSSOfArray / ValidateSourceCorrelationMatrix ──
 // Workbook frmErrorSourceCorrelation: inputs retain independent source budgets;
 // only source pairs ACROSS the two inputs contribute to their covariance.
 export function sourcePairCorrelation(left, right, sourceMatrix = {}) {
@@ -62,6 +63,7 @@ export function sourcePairCorrelation(left, right, sourceMatrix = {}) {
   if (Math.abs(rho) > 1 + 1e-10) throw new Error("Source covariance exceeds the combined input uncertainties.");
   return Math.max(-1, Math.min(1, rho));
 }
+// ── end ──
 
 export function resolveSourceCorrelations(groups, sourceMatrices = {}, inputCorrelations = {}) {
   const resolved = { ...inputCorrelations };

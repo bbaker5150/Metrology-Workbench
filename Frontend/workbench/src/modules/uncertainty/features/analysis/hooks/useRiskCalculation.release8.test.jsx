@@ -4,7 +4,8 @@ import { useRiskCalculation } from "./useRiskCalculation";
 import { unitSystem } from "../../../utils/uncertaintyMath";
 
 // Final 8.00 MAIN row 5: use stored uncertainties, not the app's own calculation
-// as an oracle. The hook must refresh the complete recommendation after a UUT
+// as an oracle. At 0.1 gpm resolution V8.02 answers GB + Interval with that row's
+// Interval-only columns, because the rounded guardband earns a shorter interval. The hook must refresh the complete recommendation after a UUT
 // resolution edit and clear it when no physical acceptance band remains.
 test("selected flowmeter refreshes and clears V8 risk when its resolution changes", async () => {
   const session = {
@@ -31,13 +32,13 @@ test("selected flowmeter refreshes and clears V8 risk when its resolution change
     useRiskCalculation(session, currentPoint, currentTolerance, tmde, nominal, calc, "risk", changed),
     { initialProps: { currentPoint: point, currentTolerance: tolerance } },
   );
-  await waitFor(() => expect(result.current.riskResults?.gbCalInt).toBeCloseTo(4.421331946491825, 6));
-  expect(result.current.riskResults.gbObservedReop).toBeCloseTo(85, 8);
-  expect(result.current.riskResults.gbMult).toBeCloseTo(75, 8);
+  await waitFor(() => expect(result.current.riskResults?.gbCalInt).toBeCloseTo(11.276605944760007, 6));
+  expect(result.current.riskResults.gbObservedReop).toBeCloseTo(86.57909993806616, 6);
+  expect(result.current.riskResults.gbMult).toBe(100);
 
   const continuous = { ...tolerance, measuringResolution: 0 };
   rerender({ currentPoint: { ...point, uutTolerance: continuous }, currentTolerance: continuous });
-  await waitFor(() => expect(result.current.riskResults?.gbCalInt).toBeGreaterThan(11));
+  await waitFor(() => expect(result.current.riskResults?.gbCalInt).toBeGreaterThan(11.7));
 
   const collapsed = { ...tolerance, measuringResolution: 1 };
   rerender({ currentPoint: { ...point, uutTolerance: collapsed }, currentTolerance: collapsed });
@@ -46,7 +47,7 @@ test("selected flowmeter refreshes and clears V8 risk when its resolution change
   expect(result.current.notification?.title).toBe("Invalid Tolerance Limits");
 
   rerender({ currentPoint: point, currentTolerance: tolerance });
-  await waitFor(() => expect(result.current.riskResults?.gbCalInt).toBeCloseTo(4.421331946491825, 6));
+  await waitFor(() => expect(result.current.riskResults?.gbCalInt).toBeCloseTo(11.276605944760007, 6));
   expect(result.current.notification).toBeNull();
 });
 
