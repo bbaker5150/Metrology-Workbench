@@ -57,7 +57,6 @@ describe("a missing result always has a reason", () => {
   it.each([
     ["Confidence Level of 100%", makePoint(), withReq({ uncertaintyConfidence: 100 }), /Set Confidence Level between/],
     ["blank TUR Needed", makePoint(), withReq({ neededTUR: "" }), /Set TUR Needed to a positive number/],
-    ["blank PFA Required", makePoint(), withReq({ reqPFA: "" }), /Set PFA Required from 0%/],
     ["bias in the wrong unit", makePoint({ uutBias: { mode: "override", value: 1, unit: "A", kind: "absolute" } }), makeSession(), /Bias units must match/],
     ["bias beyond the tolerance", makePoint({ uutBias: { mode: "override", value: 3, unit: "V", kind: "absolute" } }), makeSession(), /bias moves the expected value/],
     ["no UUT range for the point", makePoint({ value: 50, uutTolerance: {} }), makeSession({ uuts: [{ id: "u", instrument: meter().instrument }] }), /No range on the assigned UUT covers this test point \(50 V\)/],
@@ -77,6 +76,20 @@ describe("a missing result always has a reason", () => {
 });
 
 describe("the reason is the right one", () => {
+  it("does not ask for a blank mitigation target while the mitigation columns are off", () => {
+    // Since V8.02 the risk is calculated without the mitigation targets.
+    for (const blank of [{ reqPFA: "" }, { reliability: "" }]) {
+      const { calculated, entries } = evaluate(makePoint(), withReq(blank));
+      expect(calculated).toBe(true);
+      expect(entries).toEqual([]);
+    }
+  });
+
+  it("points out an impossible mitigation target even while the mitigation columns are off", () => {
+    expect(evaluate(makePoint(), withReq({ reqPFA: 150 })).text).toMatch(/Set PFA Required from 0%/);
+    expect(evaluate(makePoint(), withReq({ reliability: 100 })).text).toMatch(/Set REOP Required/);
+  });
+
   it("asks for a UUT once, without also asking for its tolerance", () => {
     const { text } = evaluate(makePoint({ associatedUutIds: [], activeUutId: null, uutTolerance: null }));
     expect(text).toMatch(/Assign a UUT/);

@@ -127,10 +127,18 @@ describe("mitigation diagnostics through the sidebar calculation", () => {
       "Int Only — calibration interval: Enter Cal Int",
     );
   });
-  it("explains a missing target once when it blanks the risk and both mitigation groups", () => {
-    const result = evaluate({ reqPFA: "" });
-    expect(result.metrics).toBeNull();
-    expect(result.warnings).toEqual([expect.stringContaining("Set PFA Required")]);
+  it.each([
+    ["reqPFA", "Set PFA Required"],
+    ["reliability", "Set REOP Required"],
+  ])("explains a blank %s once when it blanks both mitigation groups but not the risk", (key, reason) => {
+    const result = evaluate({ [key]: "" });
+    expect(result.metrics.pfa).toEqual(expect.any(Number));
+    expect(result.metrics.gbPfa).toBeUndefined();
+    expect(result.metrics.noGbPfa).toBeUndefined();
+    expect(result.warnings).toEqual([expect.stringContaining(reason)]);
+  });
+  it("explains an impossible target once", () => {
+    expect(evaluate({ reqPFA: 150 }).warnings).toEqual([expect.stringContaining("Set PFA Required")]);
   });
   it("does not add a mitigation warning to a point that is only missing inputs", () => {
     const blank = { ...point, testPointInfo: { parameter: { value: "", unit: "V" } } };

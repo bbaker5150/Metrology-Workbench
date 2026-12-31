@@ -196,6 +196,9 @@ export const useRiskCalculation = (
     const measRelCalc = Number.isFinite(assumedReliability)
       ? assumedReliability
       : reliability;
+    // Workbook V8.02: core risk needs the assumed reliability, not the mitigation
+    // target. The target matters here only when it stands in for a blank assumption.
+    const reliabilityUsable = Number.isFinite(assumedReliability) || (reliability > 0 && reliability < 1);
     const turNeeded = parseFloat(sessionData.uncReq.neededTUR);
     const uutName = sessionData.uutDescription || "UUT";
 
@@ -220,7 +223,7 @@ export const useRiskCalculation = (
         publishRiskMetrics(null);
         return;
       }
-      if (isNaN(reliability) || reliability <= 0 || reliability >= 1) { publishRiskMetrics(null); return; }
+      if (!reliabilityUsable) { publishRiskMetrics(null); return; }
     } else {
       if (!hasLowerLimit || !hasUpperLimit) { publishRiskMetrics(null); return; }
       // Excel equivalent: the inward-rounded physical limits must still be a
@@ -235,7 +238,7 @@ export const useRiskCalculation = (
         publishRiskMetrics(null);
         return;
       }
-      if (isNaN(reliability) || reliability <= 0 || reliability >= 1) { publishRiskMetrics(null); return; }
+      if (!reliabilityUsable) { publishRiskMetrics(null); return; }
     }
     setNotification(null);
     const nominalUnit = uutNominal?.unit;

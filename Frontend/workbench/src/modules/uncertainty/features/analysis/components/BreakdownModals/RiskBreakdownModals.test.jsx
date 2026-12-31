@@ -350,6 +350,7 @@ test.each(["gblow", "gbhigh", "gbmult", "gbpfa", "gbpfr", "gbcalint", "gbmeasrel
     renderFlowmeter(modalType, { resolution: .1 });
     expect(screen.getByText("Interval-only solution used")).toBeInTheDocument();
     expect(screen.getByText(/would not lengthen the calibration interval/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/after applying the guardband|recommended guardbanded acceptance limits|needed with guardbanding|risk target with guardbanding/);
     const equations = texSource();
     expect(equations).toContain("I_{int}=\\mathbf{11.27661}");
     expect(equations).not.toContain("g_{continuous}");

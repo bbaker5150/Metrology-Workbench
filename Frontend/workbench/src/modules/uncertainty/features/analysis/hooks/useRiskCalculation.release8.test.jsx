@@ -1,6 +1,7 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { render, renderHook, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { useRiskCalculation } from "./useRiskCalculation";
+import RiskMitigationDashboard from "../components/RiskMitigationDashboard";
 import { unitSystem } from "../../../utils/uncertaintyMath";
 
 // Final 8.00 MAIN row 5: use stored uncertainties, not the app's own calculation
@@ -69,4 +70,23 @@ test.each(["low", "high"])("selected %s limit uses the same converted and rounde
   expect(result.current.riskResults.tur).toBeCloseTo(4.5, 12);
   const input = result.current.riskResults.risk8.input;
   expect(Number(direction === "low" ? input.lowerLimit : input.upperLimit)).toBeCloseTo(expected, 12);
+});
+
+// V8.02 gates risk on TUR and geometry; the targets matter only to mitigation.
+test.each([["reqPFA"], ["reliability"]])("a blank %s target blanks mitigation and keeps core risk", async target => {
+  const session = { uncReq: { reliability: 85, measRelCalcAssumed: 85, reqPFA: 2, neededTUR: 4, calInt: 18, [target]: "" } };
+  const nominal = { value: 10, unit: "V" };
+  const tolerance = { floor: { high: 1, low: -1, unit: "V", symmetric: true } };
+  const point = { id: target, uutTolerance: tolerance };
+  const tmde = [];
+  const calc = { combined_uncertainty_absolute_base: 0.1, expanded_uncertainty_absolute_base: 0.2, calculatedNominalValue: null };
+  const changed = vi.fn();
+  const { result } = renderHook(() => useRiskCalculation(session, point, tolerance, tmde, nominal, calc, "risk", changed));
+  await waitFor(() => expect(result.current.riskResults?.pfa).toEqual(expect.any(Number)));
+  expect(result.current.riskResults.gbPfa).toBeUndefined();
+  expect(result.current.riskResults.noGbPfa).toBeUndefined();
+  const { container } = render(<RiskMitigationDashboard results={result.current.riskResults} onShowBreakdown={() => {}} />);
+  expect(container.textContent).not.toMatch(/NaN|undefined/);
+  const label = target === "reqPFA" ? "Required PFA" : "Measurement Reliability Target";
+  expect(container.textContent).toContain(`${label}N/A`);
 });
