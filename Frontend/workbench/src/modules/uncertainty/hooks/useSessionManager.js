@@ -1454,7 +1454,7 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
       : [formDataOrArray];
 
     let currentTestPoints = [...session.testPoints];
-    let lastNewId = null;
+    const newIds = [];
 
     const insertionCursors = new Map();
     dataItems.forEach((formData, index) => {
@@ -1546,20 +1546,18 @@ const useSessionManager = ({ deferOptionalCollections = import.meta.env.VITE_SHA
         if (insertionIndex < 0) currentTestPoints.push(newTestPoint);
         else currentTestPoints.splice(insertionIndex + 1, 0, newTestPoint);
         if (anchor != null) insertionCursors.set(String(anchor), newId);
-        lastNewId = newId;
+        newIds.push(newId);
       }
     });
 
     updatedSession.testPoints = currentTestPoints;
 
-    if (lastNewId) {
-      setSelectedTestPointId(lastNewId);
-    }
+    if (newIds.length) setSelectedTestPointId(newIds.at(-1));
 
     updateSession(updatedSession);
-    // Return the id of the last newly-created point (null when only updating), so
-    // callers can e.g. drop a freshly added row straight into inline edit.
-    return lastNewId;
+    // The ids of the newly created points, none when only updating, so callers can
+    // e.g. select them or drop a freshly added row straight into inline edit.
+    return newIds;
   };
 
   const deleteTestPoint = (idToDelete) => {

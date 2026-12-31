@@ -493,7 +493,8 @@ describe("UncertaintyApp", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("only the test points that actions use look selected", async () => {
+  // Three voltage points: a and b on one UUT, c on another.
+  const renderPointList = async () => {
     const uut = (id, model) => ({ id, description: "DMM", instrument: { manufacturer: "Mock", model, functions: [
       { id: "fn-voltage", name: "Voltage", unit: "V", ranges: [{ id: `range-${id}`, min: 0, max: 10, unit: "V" }] }] } });
     const point = (id, value, uutId) => ({ id, measurementType: "direct", associatedUutIds: [uutId], activeUutId: uutId,
@@ -508,6 +509,11 @@ describe("UncertaintyApp", () => {
     const rows = selector => [...document.querySelectorAll(`.point-grid-item:is(${selector})`)].map(node => node.dataset.pointId);
     const looksSelected = () => rows(".active, .active-point, .table-highlight");
     const shownUut = () => document.querySelector("tr.active-point-uut-row")?.textContent;
+    return { row, rows, looksSelected, shownUut };
+  };
+
+  test("only the test points that actions use look selected", async () => {
+    const { row, rows, looksSelected, shownUut } = await renderPointList();
 
     fireEvent.click(row("a"));
     fireEvent.click(row("b"), { ctrlKey: true });
@@ -545,6 +551,50 @@ describe("UncertaintyApp", () => {
     fireEvent.click(row("a"), { ctrlKey: true });
     fireEvent.keyDown(document.body, { key: "Delete" });
     await waitFor(() => expect([...document.querySelectorAll(".point-grid-item")].map(node => node.dataset.pointId)).toEqual(["c"]));
+  }, 30000);
+
+  test("only what was just pasted or added is selected", async () => {
+    const { row, looksSelected } = await renderPointList();
+    const order = () => [...document.querySelectorAll(".point-grid-item")].map(node => node.dataset.pointId);
+    const press = (key, target = document.body) => fireEvent.keyDown(target, { key, ctrlKey: key !== "Delete" });
+    const added = () => order().filter(id => !["a", "b", "c"].includes(id));
+
+    fireEvent.click(row("a"));
+    press("c");
+    press("v");
+    await waitFor(() => expect(order()).toEqual(["a", ...added(), "b", "c"]));
+    expect(added()).toHaveLength(1);
+    expect(looksSelected()).toEqual(added());
+    // Deleting right after a paste takes back the paste, not the original.
+    press("Delete");
+    await waitFor(() => expect(order()).toEqual(["a", "b", "c"]));
+
+    fireEvent.click(row("a"));
+    fireEvent.click(row("c"), { ctrlKey: true });
+    press("c");
+    press("v");
+    await waitFor(() => expect(added()).toHaveLength(2));
+    expect(looksSelected()).toEqual(added());
+    press("Delete");
+    await waitFor(() => expect(order()).toEqual(["a", "b", "c"]));
+
+    // Pasting on the area's header selects the area no longer, and copy follows.
+    const header = document.querySelector(".area-header-sticky");
+    fireEvent.click(row("b"));
+    press("c");
+    fireEvent.click(header);
+    expect(looksSelected()).toEqual(["a", "b", "c"]);
+    press("v", header);
+    await waitFor(() => expect(added()).toHaveLength(1));
+    expect(looksSelected()).toEqual(added());
+    expect(header).toHaveAttribute("data-area-selected", "false");
+    expect(document.activeElement).not.toBe(header);
+
+    fireEvent.click(row("a"));
+    fireEvent.click(screen.getByRole("button", { name: "Add direct point" }));
+    await waitFor(() => expect(added()).toHaveLength(2));
+    expect(looksSelected()).toHaveLength(1);
+    expect(looksSelected()).not.toContain("a");
   }, 30000);
 
   test.each([false, true])("opens the library only by request, with saved open state %s", async (savedOpen) => {

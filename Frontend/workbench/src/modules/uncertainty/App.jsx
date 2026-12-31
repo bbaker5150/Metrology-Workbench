@@ -3247,7 +3247,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
         const mismatchedDerivedPointCount = newPoints.filter(
           hasDerivedNominalMismatch,
         ).length;
-        saveTestPoint(newPoints.map(point => recalculatePointUncertaintyFields(point, currentSessionData)), null);
+        const pastedIds = saveTestPoint(newPoints.map(point => recalculatePointUncertaintyFields(point, currentSessionData)), null) || [];
         const action = clipboardPointMode === "cut" ? "Moved" : "Pasted";
         showToast(
           `${action} ${newPoints.length} test point${newPoints.length > 1 ? "s" : ""}.`,
@@ -3258,7 +3258,16 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
             "warning",
           );
         }
-        setSelectedTestPointContextUutId(keepPlace ? newPoints.at(-1).associatedUutIds[0] ?? null : targetUutId);
+        const contextUutId = keepPlace ? newPoints.at(-1).associatedUutIds[0] ?? null : targetUutId;
+        setSelectedTestPointContextUutId(contextUutId);
+        // Only what was pasted is selected, so the next copy or delete acts on it.
+        claimWorkspaceSelection("points");
+        setSelectedPointArea(null);
+        setSelectedUutId(null);
+        setCurrentUutSelection([]);
+        setSelectedTablePointIds([]);
+        setSelectedSidebarPointIds(pastedIds);
+        setSidebarSelectionAnchor({ pointId: pastedIds.at(-1), contextUutId });
         if (keepPlace) setExpandedFunctions(previous => new Set([...previous, ...newPoints.map(measurementAreaKeyOf)]));
 
         if (clipboardPointMode === "cut") {
@@ -3296,6 +3305,8 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
     const paste = () => {
       const stored = currentSessionData.measurementAreas?.find(item => item.name === area.name);
       handlePastePoint(null, stored?.id || null, null, null, area.name);
+      // A focused header copies its whole area, not the points now selected.
+      document.activeElement?.closest(".area-header-sticky")?.blur();
       setContextMenu(null);
     };
     return {
@@ -4425,7 +4436,8 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       ? formData.flatMap(normalizePoint)
       : normalizePoint(formData);
 
-    const newId = saveTestPoint(normalized, null);
+    const newId = saveTestPoint(normalized, null)?.at(-1) ?? null;
+    if (newId != null) setSelectedSidebarPointIds([newId]);
 
     const firstPoint = Array.isArray(normalized) ? normalized[0] : normalized;
     if (firstPoint?.associatedUutIds && firstPoint.associatedUutIds.length > 0) {
