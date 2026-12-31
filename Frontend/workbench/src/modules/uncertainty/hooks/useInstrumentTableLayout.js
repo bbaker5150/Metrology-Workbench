@@ -253,10 +253,12 @@ export default function useInstrumentTableLayout(containerRef) {
           requirements[index] = Math.max(requirements[index] || 0, badge.scrollWidth + 100 + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight));
         });
       }
+      // A library range spans the qualifier columns that only other instruments use.
+      const spanning = [];
       table.querySelectorAll(EDITORS).forEach(editor => {
         if (library && editor.matches('.inline-range-editor:not(.is-editing)')) return;
         const cell = editor.closest("td");
-        if (!cell || cell.colSpan !== 1) return;
+        if (!cell || (cell.colSpan !== 1 && !library)) return;
         // Both the collapsed label and text editor fit the selected qualifier
         // width. Measuring their unwrapped text would undo a user's resize.
         if (cell.hasAttribute('data-qualifier-cell')) return;
@@ -278,6 +280,8 @@ export default function useInstrumentTableLayout(containerRef) {
           width = children.reduce((sum, node) => sum + (node === editor && (equation || lookup) ? width : Math.max(node.scrollWidth, node.offsetWidth)), 0)
             + Math.max(0, children.length - 1) * (parseFloat(getComputedStyle(content).columnGap) || 0);
         }
+        // "2 more" shares the last range's line, after the editor and its buttons.
+        if (library && cell.dataset.rangeToggle === 'inline') width += cell.querySelector(':scope > .library-range-toggle')?.offsetWidth || 0;
         if (editor.matches('.inline-desc-fields')) {
           const wrapper = editor.closest('.uut-description-content');
           const badge = wrapper?.querySelector('.instrument-usage-badge');
@@ -291,12 +295,16 @@ export default function useInstrumentTableLayout(containerRef) {
           : editor.matches('.inline-tolerance-editor') ? 'tolerance'
           : editor.matches('.inline-resolution-editor') ? 'resolution' : editor.matches('.instrument-custom-field-input') ? cell.dataset.customColumn : 'distribution';
         const index = [...(table.tHead?.rows[0]?.cells || [])].findIndex(header => header.dataset.instrumentColumn === key);
-        if (index >= 0) requirements[index] = Math.max(requirements[index] || 0, width + padding);
+        if (index >= 0 && cell.colSpan > 1) spanning.push({ index, span: cell.colSpan, width: width + padding });
+        else if (index >= 0) requirements[index] = Math.max(requirements[index] || 0, width + padding);
       });
       const zoom = parseFloat(getComputedStyle(table).zoom) || 1;
       const baseline = Math.max(container.clientWidth / zoom, parseFloat(table.style.minWidth) || 1200);
       const fillIndex = cols.findIndex(col => col.dataset.fill === "true");
       const naturalWidths = expandedInstrumentWidths(cols.map(col => parseFloat(col.style.width) || 1), parseFloat(table.style.minWidth) || 1200, requirements, absolute, fillIndex < 0 ? cols.length - 1 : fillIndex);
+      spanning.forEach(({ index, span, width }) => {
+        naturalWidths[index] += Math.max(0, width - naturalWidths.slice(index, index + span).reduce((sum, value) => sum + value, 0));
+      });
       setProperty(table, "--instrument-natural-table-width", `${naturalWidths.reduce((sum, width) => sum + width, 0)}px`);
       let libraryChrome = 0;
       if (library) {

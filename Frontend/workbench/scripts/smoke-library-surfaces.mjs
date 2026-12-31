@@ -16,6 +16,9 @@ import {ThemeProvider} from '/src/shared/ThemeContext.jsx';
 import {applyInstrumentNoteChange,buildInstrumentNotesReview,INSTRUMENT_NOTES_REVIEW} from '/src/modules/uncertainty/utils/instrumentNotes.js';
 axios.get=async()=>({data:{canValidate:false,reviews:[]}});
 const instruments=['Alpha','Bravo','Charlie'].map((name,index)=>({id:name.toLowerCase(),scope:index===1?'validated':'local',description:name,manufacturer:'Fixture',model:'M'+index,notes:index<2?[{id:'note-'+index,text:'Verify the warm-up time before using this instrument for a measurement.',author:{id:'fixture-author',name:'Alex Example'},createdAt:'2026-12-04T12:00:00Z'}]:[],functions:[{id:'voltage',name:'Voltage',unit:'V',ranges:[{id:'r'+index,min:0,max:10,unit:'V',resolution:0.01,tolerances:{reading:{value:1,unit:'%'}}}]}]}));
+const volts=(id,min,max,qualifier)=>({id,min,max,unit:'V',resolution:0.0001,tolerances:{reading:{value:0.003,unit:'%'}},...(qualifier&&{qualifier})});
+const mixed=[{id:'plain',scope:'local',description:'Digit Multimeter',manufacturer:'Fixture',model:'P1',functions:[{id:'voltage',name:'Voltage',unit:'V',ranges:[volts('p0',0,0.1),volts('p1',0.100000001,1),volts('p2',1.000000001,10),volts('p3',10.00000001,100),volts('p4',100.0000001,1000)]}]},
+ {id:'qualified',scope:'local',description:'Measurement Standard',manufacturer:'Fixture',model:'Q1',functions:[{id:'voltage',name:'Voltage',unit:'V',ranges:[volts('q0',0,5,{name:'Frequency',min:10,max:20,unit:'Hz'})]}]}];
 const records=Object.fromEntries(instruments.map(instrument=>[instrument.id,instrument]));
 window.noteRequests=[];window.savedInstruments=records;
 axios.post=async(url,operation)=>{
@@ -26,7 +29,7 @@ axios.post=async(url,operation)=>{
  const data=['validated','shared'].includes(previous.scope)?{...previous,id:'pending-'+id,scope:'pending',sourceId:id,notes,reviewVersion:'1',[INSTRUMENT_NOTES_REVIEW]:buildInstrumentNotesReview(previous)}:{...previous,notes};
  records[data.id]=data;return {data};
 };
-function Harness(){const [zoom,setZoom]=React.useState(1);window.setLibraryZoom=setZoom;return <Library isOpen zoom={zoom} instruments={instruments} onClose={()=>{}} onSaveToLibrary={async value=>value} onDelete={async()=>{}}/>;}
+function Harness(){const [zoom,setZoom]=React.useState(1);const [fixture,setFixture]=React.useState(instruments);window.setLibraryZoom=setZoom;window.showMixedQualifiers=()=>setFixture(mixed);return <Library key={fixture===mixed?'mixed':'plain'} isOpen zoom={zoom} instruments={fixture} onClose={()=>{}} onSaveToLibrary={async value=>value} onDelete={async()=>{}}/>;}
 document.body.classList.add('uncertainty-active');
 createRoot(document.getElementById('root')).render(<ThemeProvider><Harness/></ThemeProvider>);
 `;
@@ -256,8 +259,42 @@ try {
   await app.evaluate(()=>{document.body.classList.add('dark-mode');document.body.classList.remove('light-mode');});
   await page.waitForTimeout(200);
   await page.screenshot({path:path.join(output,'notes-seamless-saved-dark.png')});
+  // A range without a qualifier spans the columns another instrument's
+  // qualifiers add. Its editor and buttons must still fit inside the cell.
+  await setNotesWidth(0);
+  await app.evaluate(()=>window.showMixedQualifiers());
+  await library.locator('tr[data-instrument-id="qualified"]').first().waitFor();
+  const checkRangeControls = async (name, id, selector, nth, buttons) => {
+    const cell = library.locator(`tr[data-instrument-id="${id}"] ${selector}`).nth(nth);
+    await cell.locator('.inline-range-editor .inline-tolerance-summary').first().click();
+    await cell.locator('.inline-range-editor.is-editing').waitFor();
+    await page.waitForTimeout(250);
+    const fit = await cell.evaluate(node=>{
+      const style=getComputedStyle(node), box=node.getBoundingClientRect();
+      return {left:box.left,right:box.right-parseFloat(style.borderRightWidth),buttons:[...node.querySelectorAll('.range-row-controls > button, .library-range-toggle')].map(button=>{
+        const rect=button.getBoundingClientRect();
+        return {name:button.getAttribute('aria-label')||button.textContent.trim(),left:rect.left,right:rect.right};
+      })};
+    });
+    assert.equal(fit.buttons.length,buttons,`${name} shows its buttons`);
+    for (const button of fit.buttons) assert.ok(button.left>=fit.left && button.right<=fit.right,`${name}: "${button.name}" (${button.left} to ${button.right}) stays inside its cell (${fit.left} to ${fit.right})`);
+    await page.screenshot({path:path.join(output,`range-controls-${name.replaceAll(' ','-')}.png`)});
+    await page.keyboard.press('Escape');
+    await page.mouse.click(5,5);
+    await cell.locator('.inline-range-editor.is-editing').waitFor({state:'detached'});
+  };
+  for (const [theme,width,height] of [['light',1366,768],['dark',1600,1000]]) {
+    await page.setViewportSize({width,height});
+    await app.evaluate(dark=>{document.body.classList.toggle('dark-mode',dark);document.body.classList.toggle('light-mode',!dark);},theme==='dark');
+    await page.waitForTimeout(250);
+    const range='[data-range-cell]:not([data-qualifier-cell])';
+    await checkRangeControls(`${theme} unqualified range`,'plain',range,0,3);
+    await checkRangeControls(`${theme} unqualified range beside its toggle`,'plain',range,2,4);
+    await checkRangeControls(`${theme} qualified range`,'qualified',range,0,2);
+    await checkRangeControls(`${theme} qualifier`,'qualified','[data-qualifier-cell]',0,3);
+  }
   assert.deepEqual(errors, []);
-  console.log('PASS sandboxed library surfaces, zoomed outlines/context menus, seamless notes persistence, hover/keyboard add controls and stable chevrons at 190/130px in both themes. Screenshots: ' + output);
+  console.log('PASS sandboxed library surfaces, range buttons inside their cells beside qualified instruments, zoomed outlines/context menus, seamless notes persistence, hover/keyboard add controls and stable chevrons at 190/130px in both themes. Screenshots: ' + output);
 } catch (error) {
   console.error(error);
   await page?.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {});
