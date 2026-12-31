@@ -14,7 +14,8 @@ const MOVES = {
   fade: { duration: 0.28, ease: "easeOut" },
   draw: { duration: 0.9, ease: "easeInOut" },
   pulse: { duration: 1.1, delay: 0.35, ease: "easeOut", repeat: 1 },
-  sweep: { duration: 2, delay: 0.5, ease: "easeInOut" },
+  // The check at the end of the ruler, once the green has reached it.
+  badge: { type: "spring", stiffness: 420, damping: 16, delay: 0.8 },
 };
 const REDUCED = Object.fromEntries(Object.keys(MOVES).map(name => [name, STILL]));
 

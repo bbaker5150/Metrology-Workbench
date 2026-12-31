@@ -1,6 +1,6 @@
 import { TUTORIAL_CHAPTERS, TUTORIAL_STEPS, buildExample, stepIndexOf } from "./tutorialSteps";
-import { apply, check, examplePoint, findString, findStringSet, isTutorialName, pointsOf, rangesOf, repeatabilityOf, tutorialName } from "./tutorialExample";
-import { joinRects, placeCard } from "./tutorialLayout";
+import { apply, check, examplePoint, findString, findStringSet, isTutorialName, pointsOf, rangesOf, repeatabilityOf, setPoints, tutorialName } from "./tutorialExample";
+import { hintCentre, joinRects, placeCard } from "./tutorialLayout";
 
 const empty = () => ({ id: 1, name: "Tutorial Session", uuts: [], tmdes: [], testPoints: [], uncReq: {} });
 const built = until => buildExample(empty(), until ? stepIndexOf(until) : TUTORIAL_STEPS.length);
@@ -68,6 +68,49 @@ test("wrong readings are replaced, never added to the budget a second time", () 
   expect(check.repeatability(repaired)).toBe(true);
 });
 
+test("typing 6 over the copied 5 m point does not pass for adding one", () => {
+  const shortcut = TUTORIAL_STEPS[stepIndexOf("point-shortcut")], select = TUTORIAL_STEPS[stepIndexOf("select-points")];
+  const copied = built("point-shortcut");
+  expect(shortcut.needs({ session: copied })).toBeFalsy();
+  // Ctrl+Enter on the upper 5 m row edits the copy, and once more adds a point.
+  const [original, copy] = pointsOf(copied), valued = (point, id, value) => ({ ...structuredClone(point), id,
+    testPointInfo: { ...point.testPointInfo, parameter: { ...point.testPointInfo.parameter, value } } });
+  const short = { ...copied, testPoints: [original, valued(copy, copy.id, "6"), valued(copy, "added", "7")] };
+  expect(goalsMet(shortcut, short)).toEqual([false, true]);
+  expect(shortcut.needs({ session: short })).toMatch(/last row/);
+  expect(select.needs({ session: short })).toBeTruthy();
+
+  const repaired = buildExample(short, stepIndexOf("point-shortcut"));
+  expect(goalsMet(shortcut, repaired)).toEqual([true, true]);
+  expect(setPoints(repaired).map(point => point.testPointInfo.parameter.value)).toEqual(["5", "6", "7"]);
+  expect(setPoints(repaired)).not.toContain(examplePoint(repaired));
+  expect(select.needs({ session: repaired })).toBeFalsy();
+  const chosen = setPoints(repaired).map(point => point.id);
+  expect(select.goals[0].done({ session: repaired, selectedPointIds: chosen })).toBe(true);
+  expect(select.goals[0].done({ session: repaired, selectedPointIds: [original.id, ...chosen.slice(1)] })).toBe(false);
+});
+
+test("selecting the three new test points starts from nothing selected", () => {
+  const step = TUTORIAL_STEPS[stepIndexOf("select-points")], session = built("select-points");
+  const api = { deselectPoints: vi.fn() };
+  step.enter({ api, stepDone: true });
+  expect(api.deselectPoints).not.toHaveBeenCalled();
+  step.enter({ api, stepDone: false });
+  expect(api.deselectPoints).toHaveBeenCalledOnce();
+
+  const chosen = setPoints(session).map(point => point.id), original = examplePoint(session).id;
+  const hint = selectedPointIds => step.hint({ session, selectedPointIds });
+  const isDone = selectedPointIds => step.goals[0].done({ session, selectedPointIds });
+  expect(hint([])).toBeFalsy();
+  expect(hint(chosen.slice(0, 2))).toContain("**7 m**");
+  expect(hint(chosen.slice(1, 2))).toContain("**5 m** and **7 m**");
+  // The original keeps its own instrument, so it must not be reassigned too.
+  expect(isDone([original, ...chosen])).toBe(false);
+  expect(hint([original, ...chosen])).toMatch(/leave it out/);
+  expect(isDone(chosen)).toBe(true);
+  expect(hint(chosen)).toBeFalsy();
+});
+
 test("undo always has a deleted test point to bring back", () => {
   const step = TUTORIAL_STEPS[stepIndexOf("undo-redo")], memo = {}, session = built();
   const api = { updateSession: vi.fn() };
@@ -111,6 +154,14 @@ test("the card sits beside the highlight and stays put while it is clear", () =>
   expect(placeCard([{ ...cell, bottom: 500 }], card, viewport, first)).toEqual(first);
   expect(placeCard([{ ...cell, right: 1000 }], card, viewport, first)).not.toEqual(first);
   expect(joinRects([cell, { ...cell, top: 401, bottom: 500 }])).toHaveLength(1);
+});
+
+test("the scroll hint is never behind the card", () => {
+  const viewport = { width: 1280, height: 720 }, card = { width: 400, height: 400 };
+  expect(hintCentre("down", { left: 820, top: 300 }, card, viewport)).toBe(640);
+  expect(hintCentre("up", { left: 560, top: 300 }, card, viewport)).toBe(640);
+  expect(hintCentre("down", { left: 560, top: 300 }, card, viewport)).toBe(1120 - 840);
+  expect(hintCentre("down", { left: 200, top: 300 }, card, viewport)).toBe(640 + 300);
 });
 
 test("the card leaves the highlighted table readable when there is room beside it", () => {

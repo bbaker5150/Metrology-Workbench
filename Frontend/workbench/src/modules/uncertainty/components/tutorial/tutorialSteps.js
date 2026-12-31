@@ -2,7 +2,7 @@
 // user has to do, and what "Do it for me" fills in. Text markup is limited to
 // **labels**, [[keys]] and {icons}, rendered by GuidedTutorial.
 import { STRING, STRING_SET, TAPE, AREA, CUSTOM_COLUMN, SOURCE_NAME, SET_TAG, READINGS, apply, check, customColumn,
-  examplePoint, findString, findStringSet, findTape, hasStrayTerm, lengthAreaKey, pointsOf, repeatabilityOf } from "./tutorialExample";
+  examplePoint, findString, findStringSet, findTape, hasStrayTerm, lengthAreaKey, pointsOf, repeatabilityOf, setPoints } from "./tutorialExample";
 import { reveal } from "./tutorialLayout";
 
 const all = selector => Array.from(document.querySelectorAll(selector));
@@ -14,10 +14,13 @@ const panelOf = table => `.panel-card:has(${table})`;
 const BUDGET_PANEL = ".budget-stack-section.final";
 const BUDGET_ADD = '[data-tour="budget-add-component"]';
 const BUDGET_MENU = '[data-tour="budget-component-menu"]';
+const SOURCE_ROW = `${UUT_TABLE} tr.instrument-uncertainty-row`;
 const REPEATABILITY_ROW = `${BUDGET_PANEL} tr:has([aria-label="Edit repeatability measurements"])`;
 const AREA_FIELDS = '[data-tour="uut-add-function"], [data-tour="tmde-add-function"], .sidebar-add-area-controls';
+const REPEATABILITY_EDITOR = ".repeatability-modal";
 const row = (table, item, cell = "") => item ? `${table} tr[data-instrument-id="${item.id}"]${cell && ":not([data-uncertainty-source-id])"} ${cell}`.trim() : "";
 const uutCell = cell => ({ session }) => row(UUT_TABLE, findString(session), cell);
+const tapeResolution = ({ session }) => row(TMDE_TABLE, findTape(session), ".cell-distribution + td");
 const setCell = cell => ({ session }) => row(UUT_TABLE, findStringSet(session), cell);
 const pointRow = (point, cell = "") => `.point-grid-item[data-point-id="${point.id}"] ${cell}`.trim();
 // The first candidate on screen wins, so the spotlight follows an editor as it
@@ -32,6 +35,19 @@ const columnGap = () => {
   const beside = all(`${UUT_TABLE} th[data-instrument-column="tolerance"]`)[0], header = beside?.getBoundingClientRect();
   return header ? { beside, left: header.right - 24, right: header.right + 24, top: header.top - 22, bottom: header.bottom } : null;
 };
+// The app's own controls for whatever is collapsed around a lesson: measurement
+// areas in the tables and in the points list, instruments in the simplified
+// view, and the budget's section.
+const inArea = selector => `[data-measurement-area="${lengthAreaKey}"] ${selector}[aria-expanded="false"]`;
+const TABLE_VIEWS = [UUT_TABLE, TMDE_TABLE].flatMap(table => [`${table} ${inArea(".function-header-collapse-btn")}`,
+  `${table} .instrument-simplified-row${inArea(".instrument-library-specifications")}`]);
+const POINT_VIEWS = [`.area-header-sticky[aria-label="${AREA} measurement area" i] .function-sidebar-collapse-button[aria-expanded="false"]`];
+const BUDGET_VIEWS = ['.detail-workspace-section-toggle--budget .detail-workspace-collapse-button[aria-expanded="false"]'];
+// The value a collapsed cell shows, which expands the cell. Opening an empty one
+// ("Not Set") is part of the lesson, unless the step starts inside the cell.
+const collapsedCell = (selector, isEmptyToo) => selector
+  && all(`${selector} :is(.inline-tolerance-summary, .inline-desc-combined)${isEmptyToo ? "" : ":not(.is-empty)"}`)[0];
+const MENU_HINT = "Press {plus} to open the menu again.";
 // The menu closes when its button moves, so wait for scrolling to settle first.
 const openBudgetMenu = async () => {
   let previous = null;
@@ -82,7 +98,7 @@ const CHAPTERS = [
       body: ["The splitter bar divides the workspace into two panes. Drag it to resize the panes as needed.",
         "Double-click it to auto-fit the Test Points table. Double-click again to fully expand the left pane, and once more to bring the right pane back, fitted to the instrument tables."] },
   ] },
-  { title: "Instrument Creation", workspace: "overview", isRoomy: true,
+  { title: "Instrument Creation", workspace: "overview", isRoomy: true, views: TABLE_VIEWS,
     intro: "In this chapter, you will learn how to create and edit instruments. As an example, imagine you are measuring the length of a piece of string using a tape measure.", steps: [
     { id: "measurement-areas", title: "Measurement Areas",
       targets: () => AREA_FIELDS,
@@ -97,6 +113,7 @@ const CHAPTERS = [
       apply: apply.uut },
     { id: "description", title: "Description",
       targets: uutCell(".cell-description"),
+      opens: ctx => collapsedCell(uutCell(".cell-description")(ctx)),
       body: ["The **DESCRIPTION** is the instrument’s basic identifying information."],
       lead: "Click the UUT **DESCRIPTION** cell, enter the following, then press [[Enter]] to save:",
       goals: identityGoals(findString, STRING),
@@ -104,6 +121,7 @@ const CHAPTERS = [
       apply: apply.uutDescription },
     { id: "range", title: "Range",
       targets: uutCell("[data-range-cell]"),
+      opens: ctx => collapsedCell(uutCell("[data-range-cell]")(ctx)),
       body: ["The **RANGE** is the measurement range of the instrument. An instrument may have multiple measurement ranges associated with different tolerances or uncertainties.",
         "A range can be either an interval (e.g. 0 to 100 V) or a fixed value (e.g. 10 lb). In this example, the string has a single nominal length of 5 meters, so its range is fixed."],
       lead: "Set the UUT range to 5 meters. Click **Not Set** in the RANGE cell, then:",
@@ -113,6 +131,7 @@ const CHAPTERS = [
       apply: apply.uutRange },
     { id: "tolerance", title: "Tolerance/Uncertainty",
       targets: uutCell(".cell-tolerance"),
+      opens: ctx => collapsedCell(uutCell(".cell-tolerance")(ctx)),
       body: ["You may define four **TOLERANCE/UNCERTAINTY** types in this cell:"],
       list: ["**Indicated Value (IV)**: a percentage of the reading", "**Full Scale (FS)**: a percentage of the full-scale reading",
         "**Floor**: a fixed value regardless of the reading", "**dB**: expressed in decibels"],
@@ -139,7 +158,8 @@ const CHAPTERS = [
       goals: [{ label: "Set the DISTRIBUTION to **Normal (95.45%)** using the drop-down menu.", done: ({ session }) => check.tapeDistribution(session) }],
       apply: apply.tapeDistribution },
     { id: "resolution", title: "Resolution",
-      targets: ({ session }) => row(TMDE_TABLE, findTape(session), ".cell-distribution + td"),
+      targets: tapeResolution,
+      opens: ctx => collapsedCell(tapeResolution(ctx), true),
       body: ["The **RESOLUTION** is the minimum difference between instrument indications or graduations. It is not applicable to instruments that do not provide indications and have no graduations.",
         "A distribution must be selected for resolution uncertainty. Typically, Rectangular (resolution) is used for digital indications and Triangular (resolution) is used for analog indications.",
         "In this example, the tape measure has a resolution of one millimeter."],
@@ -148,27 +168,31 @@ const CHAPTERS = [
       apply: apply.tapeResolution },
     { id: "biases", title: "Biases",
       targets: ctx => firstVisible(uutCell(".instrument-bias-editor")(ctx), uutCell('[title="Edit bias"]')(ctx)) || uutCell(".cell-tolerance")(ctx),
+      opens: ctx => collapsedCell(uutCell(".cell-tolerance")(ctx), true),
       body: ["A **bias** is a systematic difference between a measurement and the true value of the quantity being measured. Bias tends to shift results in one direction, and both UUTs and TMDEs may exhibit bias.",
         "The tape measure lies straight, but let us say the string unavoidably has a few slight bends in it, so the measurement will likely underestimate its actual length by about 0.2 percent. We will treat this as a UUT bias.",
         "We could correct for this by adding 0.2 percent to the measured length. Correcting is not always practical, so bias can instead be incorporated into the uncertainty analysis at the cost of increased risk."],
-      lead: "Set a UUT bias of **−0.2%**. Click **±50 mm** in the TOLERANCE cell to expand it, click the **Bias** button, then:",
+      lead: "Set a UUT bias of **−0.2%**. We expanded the TOLERANCE cell for you, which you can also do by clicking its value. Click its **Bias** button, then:",
       goals: [{ label: "Enter **-0.2** in the Bias field and press [[Enter]]", done: ({ session }) => check.biasValue(session) },
         { label: "Open the unit drop-down next to it and select **%**", done: ({ session }) => check.bias(session) }],
-      apply: apply.bias },
+      apply: apply.bias,
+      // Expanding the cell again shows the bias that was just filled in.
+      run: async ctx => { await pause(120); collapsedCell(uutCell(".cell-tolerance")(ctx), true)?.click(); } },
     { id: "additional-uncertainties", title: "Additional Uncertainties",
-      targets: ctx => firstVisible(uutCell(".instrument-source-settings")(ctx), `${UUT_TABLE} tr.instrument-uncertainty-row`,
+      targets: ctx => firstVisible(uutCell(".instrument-source-settings")(ctx), SOURCE_ROW,
         uutCell('[aria-label="Add a secondary uncertainty"]')(ctx)) || uutCell(".cell-tolerance")(ctx),
+      opens: ctx => !all(SOURCE_ROW).length && collapsedCell(uutCell(".cell-tolerance")(ctx), true),
       body: ["You may assign **additional uncertainties** to any instrument. This will make it easier to create an uncertainty budget later on.",
         "In the previous step, we approximated a UUT bias of −0.2% due to slight bends in the string. Because we do not know exactly how much bias there is, let us say that this contributes an additional 0.2% uncertainty to the measurement."],
-      lead: "Expand the UUT TOLERANCE cell and click {plus} to create an additional uncertainty with the following specifications:",
+      lead: "In the expanded UUT TOLERANCE cell, click {plus} to create an additional uncertainty with the following specifications:",
       goals: [{ label: `**RANGE (Name)** ${SOURCE_NAME} (click **Uncertainty**)`, done: ({ session }) => check.sourceName(session) },
         { label: "**UNCERTAINTY** ±0.2% IV (the upper **Not Set**)", done: ({ session }) => check.sourceValue(session) },
         { label: "**DISTRIBUTION** Rectangular (the lower **Not Set**)", done: ({ session }) => check.sourceDistribution(session) }],
       apply: apply.source },
   ] },
-  { title: "Uncertainty Budgets", workspace: "overview", isRoomy: true,
+  { title: "Uncertainty Budgets", workspace: "overview", isRoomy: true, views: BUDGET_VIEWS,
     intro: "In this chapter, you will learn how to create an uncertainty budget using the instruments we created in the previous chapter.", steps: [
-    { id: "test-point-creation", title: "Test Point Creation", expandArea: true,
+    { id: "test-point-creation", title: "Test Point Creation", expandArea: true, views: POINT_VIEWS,
       targets: ({ session }) => check.point(session) ? pointRow(examplePoint(session)) : '[data-tour="add-measurement-point"]',
       body: ["A **TEST POINT** is a nominal value at which the quantity of interest is measured. Each test point is associated with a specific UUT and measurement area.",
         "In our example, the quantity of interest is the string’s length, and the test point is 5 meters."],
@@ -176,22 +200,23 @@ const CHAPTERS = [
         { label: "Set the test point VALUE to **5 m**: enter **5**, then select **m** in the Units drop-down menu", done: ({ session }) => check.pointValue(session) },
         { label: "Assign a UUT by clicking **Unassigned** and selecting the **Payne Scientific CS-5 Cotton String**", done: ({ session }) => check.pointUut(session) }],
       apply: apply.point },
-    { id: "budget-tab", title: "Uncertainty Budget Tab", workspace: "budget", panel: BUDGET_PANEL, keepMenu: true,
+    { id: "budget-tab", title: "Uncertainty Budget Tab", workspace: "budget", panel: BUDGET_PANEL,
       targets: () => firstVisible(BUDGET_MENU) || BUDGET_ADD,
       body: ["The **UNCERTAINTY BUDGET** tab is where you can create uncertainty budgets and view results for the selected test point."],
       goals: [{ label: `Open the error source menu for the ${AREA} uncertainty budget by clicking {plus}.`, done: () => all(BUDGET_MENU).length > 0 }],
       run: openBudgetMenu },
-    { id: "error-sources", title: "Error Sources", workspace: "budget", panel: BUDGET_PANEL, keepMenu: true, enter: openBudgetMenu,
+    { id: "error-sources", title: "Error Sources", workspace: "budget", panel: BUDGET_PANEL, usesMenu: true, enter: openBudgetMenu,
       targets: () => firstVisible(BUDGET_MENU) || BUDGET_ADD,
       body: ["This menu allows you to add error sources to your uncertainty budget."],
       lead: "Click each of the three error sources we defined in Chapter 2 to add them to the uncertainty budget. Scroll down in the menu to find them all:",
       goals: [{ label: `The CS-5 Cotton String’s **${SOURCE_NAME}**`, done: ({ session }) => check.sourceInBudget(session) },
         { label: "The **LT08 Tape Measure**’s uncertainty", done: ({ session }) => check.tapeInBudget(session) },
         { label: "The **LT08 Tape Measure**’s resolution", done: ({ session }) => check.resolutionInBudget(session) }],
+      hint: () => !all(BUDGET_MENU).length && MENU_HINT,
       apply: apply.errorSources },
-    { id: "repeatability", title: "Repeatability", workspace: "budget", panel: BUDGET_PANEL,
+    { id: "repeatability", title: "Repeatability", workspace: "budget", panel: BUDGET_PANEL, usesMenu: true,
       enter: ({ stepDone }) => { if (!stepDone) openBudgetMenu(); },
-      targets: () => firstVisible(".repeatability-modal", BUDGET_MENU, REPEATABILITY_ROW) || BUDGET_ADD,
+      targets: () => firstVisible(REPEATABILITY_EDITOR, BUDGET_MENU, REPEATABILITY_ROW) || BUDGET_ADD,
       body: ["**REPEATABILITY** is the consistency of successive measurements of the same quantity under the same conditions. Its uncertainty is the sample standard deviation of the measurement results.",
         "For this example, let us say that you repeatedly measured the length of the string and obtained the following results, in meters:"],
       readings: READINGS.map(value => value.toFixed(3)),
@@ -199,16 +224,19 @@ const CHAPTERS = [
       hint: ({ session }) => {
         const count = repeatabilityOf(session).length;
         if (count > 1) return "The budget has more than one Repeatability. Remove the extra one.";
+        if (!count) return !all(`${BUDGET_MENU}, ${REPEATABILITY_EDITOR}`).length && MENU_HINT;
         return count === 1 && "The saved measurements do not match the ten above. Click the error limit in the highlighted row to correct them.";
       },
-      apply: apply.repeatability },
+      apply: apply.repeatability,
+      // A calculator already open would cover the results that come next.
+      run: () => all(`${REPEATABILITY_EDITOR} [aria-label="Close repeatability"]`)[0]?.click() },
     { id: "results", title: "Results", workspace: "budget", panel: BUDGET_PANEL,
       targets: () => [".budget-results-card.final", ".contribution-plot", ".budget-decision-results"],
       body: ["The **FINAL RESULTS** table shows the combined uncertainty and expanded uncertainty of the measurement result.",
         "The bar chart shows the relative contribution of each error source to the resulting uncertainty.",
         "**PFA** and **PFR** results are displayed at the bottom of the page."] },
   ] },
-  { title: "Instrument Tables", workspace: "overview", isRoomy: true,
+  { title: "Instrument Tables", workspace: "overview", isRoomy: true, views: TABLE_VIEWS,
     intro: "In Chapter 2, you learned how to create instruments. In this chapter, you will learn how to copy and paste instruments and customize the instrument tables.", steps: [
     { id: "duplicate-instruments", title: "Duplicate Instruments",
       targets: () => panelOf(UUT_TABLE),
@@ -263,7 +291,7 @@ const CHAPTERS = [
         }
       } },
   ] },
-  { title: "Test Points Table", expandArea: true,
+  { title: "Test Points Table", expandArea: true, views: POINT_VIEWS,
     intro: "In Chapter 3, you learned how to create a single test point. In this chapter, you will learn how to edit, copy, and paste test points, as well as customize the Test Points table.", steps: [
     { id: "enlarge-table", title: "Enlarge Test Points Table",
       targets: () => [".session-info-block .session-section-toggle", '[data-tour="session-requirements"] .session-section-toggle', ".sidebar-resizer"],
@@ -286,20 +314,33 @@ const CHAPTERS = [
       note: "Note: You may use [[Ctrl]]+[[C]] to copy and [[Ctrl]]+[[V]] to paste.",
       apply: apply.duplicatePoint },
     { id: "point-shortcut", title: "New Test Point Shortcut",
-      targets: ({ session }) => newPoints(session).map(point => pointRow(point)),
+      targets: ({ session }) => newPoints(session).map(point => pointRow(point, '[data-sidebar-column="value"]')),
+      // On the original, Ctrl+Enter moves down into the copy instead.
+      needs: ({ session }) => !check.points(session, 5, 2) && "The new 5 m test point was changed. [[Ctrl]]+[[Enter]] adds a test point only from the last row; from the row above, it moves down to the next one.",
       body: ["Another way to create test points is by pressing [[Ctrl]]+[[Enter]] while the Value field is selected on the last test point.",
         "Test points created in this way are assigned to the same UUT as the preceding test point."],
-      goals: [{ label: "Click the VALUE field of the new 5 m test point, press [[Ctrl]]+[[Enter]], and enter **6**", done: ({ session }) => check.points(session, 6) },
+      goals: [{ label: "Click the VALUE field of the new 5 m test point, the highlighted one in the last row. Press [[Ctrl]]+[[Enter]] and enter **6**", done: ({ session }) => check.points(session, 5, 2) && check.points(session, 6) },
         { label: "With the value field still selected, press [[Ctrl]]+[[Enter]] again, enter **7**, and press [[Enter]]", done: ({ session }) => check.points(session, 7) }],
       apply: apply.morePoints },
     { id: "select-points", title: "Select Multiple Test Points",
-      targets: ({ session }) => newPoints(session).map(point => pointRow(point)),
+      targets: ({ session }) => setPoints(session).map(point => pointRow(point)),
+      needs: ({ session }) => setPoints(session).length < 3 && "One of the three new test points is missing.",
       body: ["Multiple test points can be selected at the same time. Hold [[Ctrl]] while clicking on test points to select each one.",
         "Alternatively, select a single test point, then [[Shift]]+click another to select that point and each point in between."],
-      goals: [{ label: "Select the three new test points", done: ({ session, selectedPointIds }) => newPoints(session).filter(point => selectedPointIds.includes(point.id)).length >= 3 || check.setAssigned(session, 7) },
+      // The last point typed in 5.3 is still selected, and Ctrl+click would deselect it.
+      enter: ({ api, stepDone }) => { if (!stepDone) api.deselectPoints(); },
+      hint: ({ session, selectedPointIds }) => {
+        const points = setPoints(session), left = points.filter(point => !selectedPointIds.includes(point.id));
+        if (points.length < 3 || left.length === 3 || check.setAssigned(session, 7)) return null;
+        if (left.length) return `Still to select: ${left.map(point => `**${5 + points.indexOf(point)} m**`).join(" and ")}. Hold [[Ctrl]] and click.`;
+        return selectedPointIds.includes(examplePoint(session).id) && "The first 5 m test point is selected too. Hold [[Ctrl]] and click its row to leave it out.";
+      },
+      goals: [{ label: "Select the three new test points: the highlighted **5 m**, **6 m**, and **7 m**",
+          done: ({ session, selectedPointIds }) => check.setAssigned(session, 7) || (!selectedPointIds.includes(examplePoint(session)?.id)
+            && setPoints(session).filter(point => selectedPointIds.includes(point.id)).length === 3) },
         { label: "Click the name in their UUT field and select **Payne Scientific CS-567 Cotton String Set**", done: ({ session }) => [5, 6, 7].every(meters => check.setAssigned(session, meters)) }],
       apply: apply.assignSet },
-    { id: "instrument-tags", title: "Instrument Tags", workspace: "overview",
+    { id: "instrument-tags", title: "Instrument Tags", workspace: "overview", views: [...POINT_VIEWS, ...TABLE_VIEWS],
       targets: ({ session }) => [pointsOf(session).map(point => pointRow(point, '[data-sidebar-column="uut"]')), setCell(".cell-description")({ session })],
       body: ["We have reassigned the UUT for these three points, but because the UUTs have similar descriptions it is difficult to tell them apart at a glance.",
         "For this reason, you may assign a **TAG** to any instrument, which is simply a nickname to assist with identification."],
@@ -308,7 +349,7 @@ const CHAPTERS = [
     { id: "delete-points", title: "Delete Test Points", temporary: true,
       targets: ({ session }) => pointsOf(session).map(point => pointRow(point)),
       body: ["Delete a test point by right-clicking it and selecting **Delete 1 Point**, or by selecting it and pressing the [[Delete]] key. Multiple points can be deleted at the same time."],
-      enter: ({ memo, session }) => { memo.pointCount = Math.max(4, pointsOf(session).length); },
+      enter: ({ memo, session, stepDone }) => { if (!stepDone) memo.pointCount = pointsOf(session).length; },
       goals: [{ label: "Delete any of the test points.", done: ({ session, memo }) => pointsOf(session).length < (memo.pointCount ?? 4) }],
       note: "Note: Don’t worry, we will undo this!",
       apply: apply.deletePoint },
@@ -331,12 +372,15 @@ export const TUTORIAL_CHAPTERS = CHAPTERS.map((chapter, index) => ({ number: ind
 
 // Each chapter opens with its own introduction card, then its numbered steps.
 export const TUTORIAL_STEPS = CHAPTERS.flatMap((chapter, chapterIndex) => {
-  const shared = { chapter: chapterIndex + 1, workspace: chapter.workspace, isRoomy: chapter.isRoomy, expandArea: chapter.expandArea };
+  const shared = { chapter: chapterIndex + 1, workspace: chapter.workspace, isRoomy: chapter.isRoomy, expandArea: chapter.expandArea, views: chapter.views };
   return [
     { ...shared, id: `chapter-${chapterIndex + 1}`, isIntro: true, title: chapter.title, body: [chapter.intro] },
     ...chapter.steps.map((step, index) => ({ ...shared, ...step, number: `${chapterIndex + 1}.${index + 1}` })),
   ];
 });
+// The control to press next so that a step's part of the app is expanded, from
+// the outside in, or nothing when all of it already is.
+export const nextToExpand = (step, ctx) => (step.views || []).flatMap(all)[0] || step.opens?.(ctx) || null;
 export const stepIndexOf = id => TUTORIAL_STEPS.findIndex(step => step.id === id);
 
 // Everything the steps before `index` would have left behind. Each apply only

@@ -63,6 +63,13 @@ const pointUutId = point => point.activeUutId || point.associatedUutIds?.[0];
 export const examplePoint = session => pointsOf(session).find(point => pointUutId(point) === findString(session)?.id && pointValue(point) === 5)
   || pointsOf(session)[0];
 
+// The three points made in chapter 5 for the new string set: the copy of the
+// first 5 m point, then 6 m and 7 m.
+export const setPoints = session => {
+  const original = examplePoint(session);
+  return [5, 6, 7].map(meters => pointsOf(session).find(point => point !== original && pointValue(point) === meters)).filter(Boolean);
+};
+
 const isFixedRange = (range, meters) => {
   const values = [range?.min, range?.max, range?.value].filter(value => String(value ?? "").trim() !== "");
   return values.length > 0 && values.every(value => sameLength(value, range.unit, meters));
@@ -315,12 +322,9 @@ export const apply = {
     return { ...next, testPoints: [...next.testPoints, point] };
   }, session),
   assignSet: session => {
-    const set = findStringSet(session), keep = examplePoint(session);
-    return [5, 6, 7].reduce((next, meters) => {
-      if (check.setAssigned(next, meters)) return next;
-      const point = pointsOf(next).find(entry => entry.id !== keep.id && pointValue(entry) === meters);
-      return point ? setPoint(next, assignUut(point, set)) : next;
-    }, session);
+    const set = findStringSet(session);
+    return setPoints(session).reduce((next, point) =>
+      check.setAssigned(next, pointValue(point)) ? next : setPoint(next, assignUut(point, set)), session);
   },
   tag: session => {
     if (check.tag(session)) return session;

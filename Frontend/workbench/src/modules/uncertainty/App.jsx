@@ -5584,6 +5584,13 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
       setSelectedUutId(null);
       setVirtualPoint(null);
     },
+    // Like Escape: no row stays highlighted, and the open budget stays.
+    deselectPoints: () => {
+      setDismissedPointId(selectedTestPointId);
+      setSidebarSelectionAnchor(null);
+      setSelectedSidebarPointIds([]);
+      setSelectedTablePointIds([]);
+    },
     setWorkspace: (workspace, paneWidth = 560) => {
       setAnalysisMode(workspace === "budget" ? "uncertaintyTool" : "overview");
       // The right pane must also be reachable from full-width test points.

@@ -8,20 +8,28 @@ import SymbolButton from "../common/SymbolButton";
 import TutorialScale from "./TutorialScale";
 import TutorialSpotlight from "./TutorialSpotlight";
 import { useMoves } from "./tutorialMotion";
-import { TUTORIAL_CHAPTERS, TUTORIAL_STEPS, buildExample, lengthAreaKey, stepIndexOf } from "./tutorialSteps";
+import { TUTORIAL_CHAPTERS, TUTORIAL_STEPS, buildExample, lengthAreaKey, nextToExpand, stepIndexOf } from "./tutorialSteps";
 import { examplePoint, findString, isBlankSession, isTutorialName, tutorialName } from "./tutorialExample";
-import { clampCard, findHidden, joinRects, placeCard, resolveTargets, reveal, surroundingsOf } from "./tutorialLayout";
+import { clampCard, findHidden, hintCentre, joinRects, placeCard, resolveTargets, reveal, shownElements, surroundingsOf } from "./tutorialLayout";
 
 const PROGRESS_KEY = "uncertalytics.tutorial.v1";
 const HELP_BUTTON = '[data-tour="help-walkthrough"]';
 // Whatever the user opens to do a step stays lit along with the step's target.
 const OPEN_EDITORS = [".inline-unit-menu", ".inline-tolerance-shape-menu", ".context-menu", '[data-tour="budget-component-menu"]',
   ".repeatability-modal", ".instrument-source-settings", '[role="alertdialog"]'].join(", ");
+// Expanding something now would interrupt the user, who is in one of these.
+const IN_USE = [OPEN_EDITORS, '[role="dialog"]:not(.tutorial-card)', '[role="menu"]', '[role="listbox"]'].join(", ");
+const CELL_EDITORS = ".inline-tolerance-editor, .inline-range-editor.is-editing, .inline-resolution-editor, .inline-desc-fields";
+// These close as soon as they lose the keyboard focus.
+const FOCUSED_EDITORS = ".inline-range-editor.is-editing, .inline-resolution-editor";
 const ICONS = { plus: [[faPlus], "the plus button"], add: [[faPlus, faTools], "the add instrument button"], check: [[faCheck], "the checkmark"],
   up: [[faArrowUp], "the up arrow"], down: [[faArrowDown], "the down arrow"] };
 const CUES = { up: faArrowUp, down: faArrowDown, left: faArrowLeft, right: faArrowRight };
 // How long after a step begins its highlights and card still travel.
 const GLIDE_MS = 900;
+// How long arriving at a step takes to settle, and the wait before expanding
+// something, so that it never fights a click or a scroll still going on.
+const ARRIVE_MS = 1500, EXPAND_MS = 120, SCROLL_MS = 300;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const readProgress = () => {
@@ -68,13 +76,13 @@ const ChapterRing = ({ number, share }) => {
   </span>;
 };
 
-const EMPTY = { rects: [], editors: [], done: [], entered: [], hint: null, position: null, missing: false, away: null };
+const EMPTY = { rects: [], editors: [], done: [], entered: [], hint: null, position: null, missing: null, away: null };
 
 /**
  * The Uncertalytics tutorial. `app` is the workspace as it is right now:
  * { sessions, session, view, viewReady, selectedPointIds } plus the actions
  * { createSession, updateSession, selectSession, editView, setWorkspace,
- *   expandArea, selectPoint, undo }.
+ *   expandArea, selectPoint, deselectPoints, undo }.
  */
 const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const [screen, setScreen] = useState("welcome");
@@ -90,6 +98,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const moves = useMoves(), glide = useRef({ to: null, until: 0 });
   const memo = useRef({}), dragged = useRef(null), placed = useRef(null), scrolledTo = useRef(null), hiddenTarget = useRef(null);
   const chaptersFrom = useRef("welcome"), direction = useRef(1);
+  const arrivedAt = useRef(0), scrolledAt = useRef(0), expanding = useRef(null);
   const latest = useRef(null);
 
   const step = TUTORIAL_STEPS[index];
@@ -136,7 +145,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const goTo = useCallback((next) => {
     dragged.current = placed.current = scrolledTo.current = null;
     direction.current = latest.current.screen !== "finish" && next >= latest.current.index ? 1 : -1;
-    setLayout(previous => ({ ...previous, done: [], hint: null, entered: [], missing: false, away: null }));
+    setLayout(previous => ({ ...previous, done: [], hint: null, entered: [], missing: null, away: null }));
     setIndex(next);
     setVisit(count => count + 1);
     setScreen("step");
@@ -190,6 +199,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     entering.current = false;
     showWorkspace(step, latest.current.session);
     step.enter?.({ ...context(), stepDone: latest.current.stepDone });
+    arrivedAt.current = performance.now();
     setEnteredVisit(visit);
   }, [onStep, step, visit, ready, context, showWorkspace]);
   useEffect(() => {
@@ -207,6 +217,31 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     setSessionId(created.id);
   }, [onStep, step, session, app]);
 
+  // What the step works in but is collapsed right now: always expanded when
+  // arriving, and again if it collapses before the step is done.
+  const findCollapsed = useCallback(() => {
+    const now = latest.current, isArriving = performance.now() - arrivedAt.current < ARRIVE_MS;
+    if (!now.onStep || !now.isEntered || now.busy || now.lostSession || now.otherSession || (now.stepDone && !isArriving)) return null;
+    const control = nextToExpand(now.step, context());
+    if (!control || shownElements(IN_USE).length || performance.now() - scrolledAt.current < SCROLL_MS) return { control, isWaiting: true };
+    const focused = document.activeElement, isInCard = cardRef.current?.contains(focused);
+    return { control, isWaiting: !isArriving && !isInCard && (focused?.matches("input, textarea, select") || shownElements(CELL_EDITORS).length > 0) };
+  }, [context]);
+  const expandNext = useCallback(() => {
+    expanding.current ??= setTimeout(() => {
+      expanding.current = null;
+      const { control, isWaiting } = findCollapsed() || {};
+      if (!control || isWaiting) return;
+      control.click();
+      // Bring what it reveals into view, like the step's first highlight.
+      scrolledTo.current = null;
+      // An opened editor selects its first value. Unless it needs the focus to
+      // stay open, keep the next key press from replacing that value.
+      setTimeout(() => { if (!document.activeElement?.closest(FOCUSED_EDITORS)) cardRef.current?.focus({ preventScroll: true }); });
+    }, EXPAND_MS);
+  }, [findCollapsed]);
+  useEffect(() => () => clearTimeout(expanding.current), []);
+
   const measure = useCallback(() => {
     const layer = layerRef.current, content = contentRef.current;
     if (!layer || !content) return;
@@ -222,6 +257,8 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     const now = latest.current, ctx = context();
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     let targets = [], done = [], hint = null;
+    const collapsed = findCollapsed();
+    if (collapsed && !collapsed.isWaiting) expandNext();
     if (now.screen === "welcome" || now.screen === "finish") targets = resolveTargets(HELP_BUTTON);
     else if (now.onStep && !now.lostSession && !now.otherSession && !now.step.isIntro && (ctx.session || now.step.createsSession)) {
       targets = resolveTargets(now.step.targets(ctx));
@@ -230,7 +267,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
       if (now.isEntered) {
         done = (now.step.goals || []).map(goal => Boolean(goal.done(ctx)));
         if (now.step.goals && !now.busy && done.every(Boolean)) complete(now.step.id);
-        else hint = now.step.hint?.(ctx) || null;
+        else if (performance.now() - arrivedAt.current > GLIDE_MS) hint = now.step.hint?.(ctx) || null;
       }
     }
     const first = targets.find(target => target.element);
@@ -238,7 +275,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
       const isNew = !scrolledTo.current || !document.contains(scrolledTo.current) || !first.rect;
       scrolledTo.current = first.element;
       if (isNew && now.step.panel) reveal(document.querySelector(now.step.panel), "start");
-      else if (isNew) reveal(first.element);
+      else if (isNew) reveal(first.element, undefined, targets.map(target => target.element).filter(Boolean));
     }
     const rects = joinRects(targets.map(target => target.rect).filter(Boolean));
     const editors = now.onStep ? resolveTargets(OPEN_EDITORS).map(target => target.rect).filter(Boolean) : [];
@@ -258,9 +295,12 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     const entered = now.onStep && now.step.readings ? enteredReadings(now.step.readings) : [];
     const text = content.querySelector(".tutorial-body, .tutorial-chapters");
     const hasMore = Boolean(text) && text.scrollHeight - text.clientHeight - text.scrollTop > 4;
-    const next = { hasMore, rects, editors, done, hint, entered, position, size, isGliding, isCarried, away: hidden?.away || null, viewport, missing: now.onStep && !now.step.isIntro && !targets.length };
+    // What an earlier step made can be changed or deleted again.
+    const lack = now.onStep && now.isEntered && targets.length > 0 && now.step.needs?.(ctx);
+    const missing = lack || (now.onStep && !now.step.isIntro && !targets.length && !collapsed?.control && "Something this step builds on is missing.") || null;
+    const next = { hasMore, rects, editors, done, hint, entered, position, size, isGliding, isCarried, away: hidden?.away || null, viewport, missing };
     setLayout(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
-  }, [complete, context]);
+  }, [complete, context, expandNext, findCollapsed]);
 
   // Follow the page: edits, menus, scrolling, resizing and zooming.
   useLayoutEffect(() => {
@@ -268,6 +308,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     const layer = layerRef.current;
     let frame = null;
     const queue = () => { frame ??= requestAnimationFrame(() => { frame = null; measure(); }); };
+    const scrolled = () => { scrolledAt.current = performance.now(); queue(); };
     // Menus use the browser's top layer; re-raise the card above a new one.
     const stayOnTop = event => {
       if (event.target === layer || event.newState !== "open") return;
@@ -282,27 +323,18 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     // Dragged dividers and animated panels settle without a mutation of their own.
     const settle = setInterval(queue, 400);
     window.addEventListener("resize", queue);
-    window.addEventListener("scroll", queue, true);
+    window.addEventListener("scroll", scrolled, true);
     document.addEventListener("toggle", stayOnTop, true);
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
       clearInterval(settle); mutations.disconnect(); sizes?.disconnect();
       window.removeEventListener("resize", queue);
-      window.removeEventListener("scroll", queue, true);
+      window.removeEventListener("scroll", scrolled, true);
       document.removeEventListener("toggle", stayOnTop, true);
       layer.hidePopover?.();
     };
   }, [isOpen, measure]);
   useLayoutEffect(() => { if (isOpen) measure(); }, [isOpen, measure, screen, index, enteredVisit, app, stepDone]);
-
-  // Using the card must not count as clicking away from the budget menu.
-  useEffect(() => {
-    if (!onStep || !step.keepMenu) return undefined;
-    const hold = event => { if (cardRef.current?.contains(event.target)) event.stopPropagation(); };
-    const events = ["pointerdown", "mousedown"];
-    events.forEach(name => window.addEventListener(name, hold, true));
-    return () => events.forEach(name => window.removeEventListener(name, hold, true));
-  }, [onStep, step]);
 
   useEffect(() => { if (isOpen) cardRef.current?.focus({ preventScroll: true }); }, [isOpen, screen, index]);
   // In a short window the chapter list opens at the step it was opened from.
@@ -333,6 +365,8 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
         }
       }
       complete(step.id);
+      // What it changed may have moved out of view.
+      if (!step.panel) scrolledTo.current = null;
     } finally { setBusy(false); }
   };
   const startDrag = (event) => {
@@ -343,6 +377,13 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
     const stop = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop);
   };
+  // Reading or moving the card is not clicking away from an open editor or menu.
+  // Turning to another step is, unless that step goes on in the same place.
+  const keepsOpen = { "data-keeps-editors-open": "" };
+  const turnsTo = next => next?.opens || next?.usesMenu ? keepsOpen : {};
+  const holdFocus = event => {
+    if (!event.target.closest("button") && document.activeElement?.closest(FOCUSED_EDITORS)) event.preventDefault();
+  };
   const keepKeysHere = event => { if (!event.ctrlKey && !event.metaKey) event.stopPropagation(); };
 
   const progress = readProgress();
@@ -352,7 +393,6 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   const isLast = index === TUTORIAL_STEPS.length - 1;
   const blocked = lostSession || otherSession;
   const { rects, editors, done, hint, entered, position, size, isGliding, isCarried, away, missing, viewport = { width: window.innerWidth, height: window.innerHeight } } = layout;
-  const isMilestone = screen !== "step" || step.isIntro;
   const isUnlocked = onStep && Boolean(step.goals) && stepDone;
   const travel = isCarried === false ? moves.glide : moves.still;
   // Each screen slides in from the side it was turned to.
@@ -363,20 +403,21 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
   return createPortal(
     <LazyMotion features={domAnimation} strict><MotionConfig reducedMotion="user"><div ref={layerRef} popover="manual" className="tutorial-layer">
       <TutorialSpotlight {...{ rects, editors, viewport, isGliding }} isComplete={isUnlocked} arrival={`${screen} ${index} ${isUnlocked}`} />
-      {away && onStep && <button type="button" className={`tutorial-scroll-cue is-${away}`} onClick={() => reveal(hiddenTarget.current)}>
+      {away && onStep && <button type="button" className={`tutorial-scroll-cue is-${away}`}
+        style={/up|down/.test(away) ? { left: hintCentre(away, position, size, viewport) } : undefined} onClick={() => reveal(hiddenTarget.current)}>
         <FontAwesomeIcon icon={CUES[away]} /> Scroll {away} to {rects.length ? "see the rest" : "the highlighted area"}
       </button>}
       <m.section ref={cardRef} className="tutorial-card" role="dialog" tabIndex={-1} aria-modal="false" aria-label="Uncertalytics walkthrough"
-        data-step={screen === "step" ? step.id : screen} onKeyDown={keepKeysHere} initial={{ opacity: 0, scale: 0.96, height: 0 }}
+        data-step={screen === "step" ? step.id : screen} onKeyDown={keepKeysHere} onMouseDown={holdFocus} initial={{ opacity: 0, scale: 0.96, height: 0 }}
         animate={{ opacity: 1, scale: 1, x: Math.round(position?.left ?? 12), y: Math.round(position?.top ?? 12), height: size?.height ?? 0 }}
         transition={{ ...travel, opacity: moves.fade, scale: moves.glide }}>
       <div ref={contentRef} className={`tutorial-card-content${layout.hasMore ? " has-more" : ""}`}>
-        <div className="tutorial-header" onPointerDown={startDrag} title="Drag to move">
+        <div className="tutorial-header" {...keepsOpen} onPointerDown={startDrag} title="Drag to move">
           <span>{heading}</span>
           <SymbolButton onClick={close} title="Close walkthrough" aria-label="Close walkthrough" />
         </div>
         {screen !== "chapters" && <TutorialScale index={{ welcome: canResume ? resumeIndex : 0, finish: TUTORIAL_STEPS.length }[screen] ?? index}
-          chapter={screen === "step" ? step.chapter : null} isTall={isMilestone} isSweeping={screen === "welcome" && !canResume}
+          chapter={screen === "step" ? step.chapter : null}
           label={screen === "step" && !step.isIntro ? `Step ${chapterSteps.indexOf(step) + 1} of ${chapterSteps.length}` : "Tutorial progress"} />}
 
         {screen === "welcome" && <m.div key="welcome" {...turning}>
@@ -427,7 +468,7 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
         </m.div>}
 
         {screen === "step" && <>
-          <m.div key={step.id} {...turning}>
+          <m.div key={step.id} {...turning} {...keepsOpen}>
           <h3>{step.number && <span>{step.number}</span>} {step.title}</h3>
           <div className="tutorial-body">
             {step.body.map(text => <p key={text}><RichText>{text}</RichText></p>)}
@@ -447,17 +488,16 @@ const GuidedTutorial = ({ isOpen, onClose, app }) => {
             <button type="button" onClick={() => jumpTo(index)}>{lostSession ? "Rebuild it" : "Go back to it"}</button>
           </div>}
           {!blocked && missing && !stepDone && index > 1 && <div className="tutorial-notice" role="status">
-            Something this step builds on is missing.
-            <button type="button" onClick={() => { prepare(index); showWorkspace(step, latest.current.session); }}>Fill it in</button>
+            <span><RichText>{missing}</RichText></span> <button type="button" onClick={() => { prepare(index); showWorkspace(step, latest.current.session); }}>Put it back</button>
           </div>}
           <span className="tutorial-status" role="status">{step.goals && stepDone ? `${step.title} complete` : ""}</span>
           </m.div>
           <div className="tutorial-actions">
-            <button type="button" onClick={() => index ? goTo(index - 1) : setScreen("welcome")}><FontAwesomeIcon icon={faArrowLeft} /> Previous</button>
+            <button type="button" {...turnsTo(TUTORIAL_STEPS[index - 1])} onClick={() => index ? goTo(index - 1) : setScreen("welcome")}><FontAwesomeIcon icon={faArrowLeft} /> Previous</button>
             <button type="button" className="tutorial-chapters-button" onClick={showChapters} title="Chapter selection" aria-label="Chapter selection"><FontAwesomeIcon icon={faListUl} /></button>
             {step.goals && !stepDone && <button type="button" onClick={doItForMe} disabled={busy || Boolean(blocked)}><FontAwesomeIcon icon={faWandMagicSparkles} /> Do it for me</button>}
             <m.button type="button" className="is-primary" disabled={!stepDone || busy || Boolean(blocked)} initial={false}
-              animate={{ scale: isUnlocked ? [1, 1.09, 1] : 1 }} transition={moves.settle}
+              animate={{ scale: isUnlocked ? [1, 1.09, 1] : 1 }} transition={moves.settle} {...turnsTo(TUTORIAL_STEPS[index + 1])}
               onClick={() => isLast ? finish() : goTo(index + 1)}>Continue <FontAwesomeIcon icon={faArrowRight} /></m.button>
           </div>
         </>}
