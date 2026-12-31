@@ -172,3 +172,22 @@ it("capital E is an input while lowercase e remains Euler's constant", () => {
   expect(extractEquationVariables("E/R + e")).toEqual(["E", "R"]);
   expect(validateEquation("E/R")).toMatchObject({ status: "ok", variables: ["E", "R"], warnings: [] });
 });
+
+describe("warnings that depend on the point", () => {
+  it.each(["a/(b-c)", "log(a-b)", "sqrt(a-b)"])("does not warn about %s, which only fails when the test inputs are equal", equation => {
+    expect(validateEquation(equation).warnings).toEqual([]);
+  });
+
+  it("drops the domain warning once the entered nominals give a result", () => {
+    expect(validateEquation("log(x - 5)").warnings).toHaveLength(1);
+    expect(validateEquation("log(x - 5)", { evaluated: true }).warnings).toEqual([]);
+    expect(validateEquation("log(x - 5)").warnings).toHaveLength(1);
+  });
+
+  it("keeps the sensitivity warning to the linear method", () => {
+    const linear = validateEquation("floor(x) * y");
+    expect(linear.nonDifferentiable).toEqual(["x"]);
+    expect(linear.warnings.join(" ")).toMatch(/numerical sensitivity/);
+    expect(validateEquation("floor(x) * y", { monteCarlo: true }).warnings).toEqual([]);
+  });
+});

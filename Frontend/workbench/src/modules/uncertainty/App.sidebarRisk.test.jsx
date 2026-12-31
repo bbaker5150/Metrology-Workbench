@@ -304,7 +304,7 @@ describe("measurement-point value editing", () => {
     />)}</>);
     expect(screen.getAllByRole('button', { name: 'UUT' })).toHaveLength(5);
     expect(container.querySelectorAll('.point-section [data-point-editor-trigger]')).toHaveLength(5);
-    expect(container.querySelector('[data-point-id="blank-3"] .point-section')).toHaveTextContent('-');
+    expect(container.querySelector('[data-point-id="blank-3"] .point-section')).toHaveTextContent('–');
     expect(container.querySelector('[data-point-id="blank-4"] .point-section')).toHaveTextContent('0');
     const target = container.querySelector('[data-point-id="blank-2"] .point-section [data-point-editor-trigger]');
     fireEvent.mouseDown(target, { button: 0 });
@@ -324,7 +324,7 @@ describe("measurement-point value editing", () => {
     expect(container.querySelector('.point-uncertainty-metric')).toHaveTextContent('0.1235');
     expect(container.querySelector('.point-uncertainty-metric')).toHaveAttribute('title', '0.123456');
     rerender(<SidebarPointItem {...props} liveUncertainty={null} liveRiskMetrics={null} />);
-    expect(container.querySelector('.point-uncertainty-metric')).toHaveTextContent('-');
+    expect(container.querySelector('.point-uncertainty-metric')).toHaveTextContent('–');
     expect(container.textContent).not.toContain('99');
   });
   test('a first qualifier press selects an unselected point and opens its editor', () => {

@@ -3,11 +3,16 @@ import { unitSystem } from "./uncertaintyMath";
 const hasValue = (value) =>
   value !== undefined && value !== null && value !== "";
 
+// 0.07 mV converts to 0.00007000000000000001 V. Range limits are inclusive, so
+// rounding left over from a unit conversion must not push a point outside.
+// `allowRounding: false` tells which ranges match without that allowance.
+const sameValue = (a, b) => Math.abs(a - b) <= Number.EPSILON * 32 * Math.max(Math.abs(a), Math.abs(b));
+
 export const assessRangeCompatibility = (
   range,
   measurementPoint,
   rangeLabel = "range",
-  { requirePointQualifier = true } = {},
+  { requirePointQualifier = true, allowRounding = true } = {},
 ) => {
   const pointValue = Number(measurementPoint?.value);
   const pointUnit = measurementPoint?.unit;
@@ -50,14 +55,14 @@ export const assessRangeCompatibility = (
   const min = Number(range.min);
   const max = Number(range.max);
 
-  if (hasValue(range.min) && Number.isFinite(min) && pointInRangeUnit < min) {
+  if (hasValue(range.min) && Number.isFinite(min) && pointInRangeUnit < min && !(allowRounding && sameValue(pointInRangeUnit, min))) {
     return {
       compatible: false,
       reason: `${pointValue} ${pointUnit} is below this ${rangeLabel}.`,
     };
   }
 
-  if (hasValue(range.max) && Number.isFinite(max) && pointInRangeUnit > max) {
+  if (hasValue(range.max) && Number.isFinite(max) && pointInRangeUnit > max && !(allowRounding && sameValue(pointInRangeUnit, max))) {
     return {
       compatible: false,
       reason: `${pointValue} ${pointUnit} exceeds this ${rangeLabel}.`,

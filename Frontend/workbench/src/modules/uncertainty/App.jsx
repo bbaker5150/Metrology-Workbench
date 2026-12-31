@@ -46,6 +46,7 @@ import { validateBudgetEquation, clearDynamicComponentResults } from "./utils/dy
 import { decisionRiskColor } from "./utils/decisionRiskStatus";
 import UiSettings, { isUiScaleLocked } from "../../shared/UiSettings";
 import { formatPointLimit, pointDisplayResolution } from "./utils/pointLimitDisplay";
+import { BLANK, blankText } from "./utils/blankValue";
 import PointColumnMenu from "./components/common/PointColumnMenu";
 import { computePointTmdeLimits } from "./utils/pointTmdeLimits";
 import { useConfirmRecordDeletes } from "./contexts/RecordDeletePolicy";
@@ -1211,7 +1212,7 @@ export const SidebarPointItem = ({
   const boundaryOnly = availableRisk.riskMethod === "risk8-pfa-boundary" ||
     (point.uutTolerance?.singleSided || point.uutTolerance?.tolerances?.singleSided)?.measurement === "unknown";
   const risk = boundaryOnly ? { ...availableRisk, pfa: undefined, gbPfa: undefined } : availableRisk;
-  const unavailableMetric = boundaryOnly ? "NA" : "-";
+  const unavailableMetric = boundaryOnly ? "NA" : BLANK;
 
   // --- COLOR LOGIC ---
   // Status colors are requirements-relative.  Keeping these thresholds local
@@ -1335,7 +1336,7 @@ export const SidebarPointItem = ({
   ]);
 
   const formatSourceBias = spec => {
-    if (spec?.value == null || String(spec.value).trim() === "") return "—";
+    if (spec?.value == null || String(spec.value).trim() === "") return BLANK;
     const unit = spec.kind === "percent" ? "%" : getUnitDisplayLabel(spec.unit || displayUnit);
     return `${groupDigits(spec.value)}${unit ? ` ${unit}` : ""}${spec.corrected ? " (corrected)" : ""}`;
   };
@@ -1558,14 +1559,14 @@ export const SidebarPointItem = ({
               ref={setGroupedCellRef("section")}
               className={`point-section${groupedCellClass(cellGroups.section, "section")}`}
               data-run={groupedCellRunKey(cellGroups.section, "section")}
-              title={normalizedGroupedCellValue(point.section) || "-"}
+              title={normalizedGroupedCellValue(point.section) || BLANK}
             >
               {wrapGroupedCellContent(
                 cellGroups.section,
                 "section",
                 editingField === "section" ? (
                   <span className="point-edit-affordance point-label-editing">
-                  <span className="point-grouped-cell-label" aria-hidden="true">{tempValue || "-"}</span>
+                  <span className="point-grouped-cell-label" aria-hidden="true">{tempValue || BLANK}</span>
                   <input
                     autoFocus
                     className="sidebar-inline-input section"
@@ -1576,7 +1577,7 @@ export const SidebarPointItem = ({
                     onFocus={selectInlineFieldValue}
                     onDoubleClick={selectInlineFieldValue}
                     onClick={(e) => e.stopPropagation()}
-                    placeholder="-"
+                    placeholder={BLANK}
                   />
                   </span>
                 ) : (
@@ -1597,7 +1598,7 @@ export const SidebarPointItem = ({
                     >
                     <span className="point-grouped-cell-label">
                       {normalizedGroupedCellValue(point.section) || (
-                        <span className="point-placeholder">-</span>
+                        <span className="point-placeholder">{BLANK}</span>
                       )}
                     </span>
                   </span>
@@ -1662,7 +1663,7 @@ export const SidebarPointItem = ({
                 editingField === "qualifier" ? " point-qualifier--editing" : ""
               }${groupedCellClass(cellGroups.qualifier, "qualifier")}`}
               data-run={groupedCellRunKey(cellGroups.qualifier, "qualifier")}
-              title={formatPointQualifier(point.testPointInfo?.qualifier) || "-"}
+              title={formatPointQualifier(point.testPointInfo?.qualifier) || BLANK}
             >
               {wrapGroupedCellContent(
                 cellGroups.qualifier,
@@ -1677,7 +1678,7 @@ export const SidebarPointItem = ({
                       });
                     }} /> :
                   <span className="point-edit-affordance point-label-editing">
-                  <span className="point-grouped-cell-label" aria-hidden="true">{tempValue || "-"}</span>
+                  <span className="point-grouped-cell-label" aria-hidden="true">{tempValue || BLANK}</span>
                   <input
                     autoFocus
                     className="sidebar-inline-input value qualifier-editor"
@@ -1688,7 +1689,7 @@ export const SidebarPointItem = ({
                     onFocus={selectInlineFieldValue}
                     onDoubleClick={selectInlineFieldValue}
                     onClick={(e) => e.stopPropagation()}
-                    placeholder="-"
+                    placeholder={BLANK}
                   />
                   </span>
                 ) : (
@@ -1718,7 +1719,7 @@ export const SidebarPointItem = ({
                     >
                     <span className="point-grouped-cell-label">
                       {formatPointQualifier(point.testPointInfo?.qualifier) || (!hasInstrumentQualifiers && (
-                        <span className="point-placeholder">-</span>
+                        <span className="point-placeholder">{BLANK}</span>
                       ))}
                     </span>
                     {hasInstrumentQualifiers && <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" />}
@@ -1735,7 +1736,7 @@ export const SidebarPointItem = ({
           className="point-metric"
           title={toleranceSummary}
         ><span className="point-metric-content">
-          {renderRangeChoice(toleranceSummary !== "Not Set" && toleranceSummary !== "Not Calculated" ? toleranceSummary : "-")}
+          {renderRangeChoice(toleranceSummary !== "Not Set" && toleranceSummary !== "Not Calculated" ? blankText(toleranceSummary) : BLANK)}
         </span></span>
       )}
 
@@ -1745,7 +1746,7 @@ export const SidebarPointItem = ({
           className="point-metric"
           title={limitsData.fullLow}
         ><span className="point-metric-content">
-          {!visibleColumns.tolerance ? renderRangeChoice(limitsData.low) : limitsData.low}
+          {!visibleColumns.tolerance ? renderRangeChoice(blankText(limitsData.low)) : blankText(limitsData.low)}
         </span></span>
       )}
 
@@ -1755,7 +1756,7 @@ export const SidebarPointItem = ({
           className="point-metric"
           title={limitsData.fullHigh}
         ><span className="point-metric-content">
-          {!visibleColumns.tolerance && !visibleColumns.lowLimit ? renderRangeChoice(limitsData.high) : limitsData.high}
+          {!visibleColumns.tolerance && !visibleColumns.lowLimit ? renderRangeChoice(blankText(limitsData.high)) : blankText(limitsData.high)}
         </span></span>
       )}
 
@@ -1766,7 +1767,7 @@ export const SidebarPointItem = ({
           className="point-metric point-uncertainty-metric"
           title={formatSidebarUncertaintyFull(point, "combined", liveUncertainty)}
         ><span className="point-metric-content">
-          {formatSidebarUncertainty(point, "combined", liveUncertainty)}
+          {blankText(formatSidebarUncertainty(point, "combined", liveUncertainty))}
         </span></span>
       )}
       {visibleColumns.measurementUncertainty && (
@@ -1774,7 +1775,7 @@ export const SidebarPointItem = ({
           className="point-metric point-uncertainty-metric"
           title={formatSidebarUncertaintyFull(point, "expanded", liveUncertainty)}
         ><span className="point-metric-content">
-          {formatSidebarUncertainty(point, "expanded", liveUncertainty)}
+          {blankText(formatSidebarUncertainty(point, "expanded", liveUncertainty))}
         </span></span>
       )}
 
@@ -1796,7 +1797,7 @@ export const SidebarPointItem = ({
                   {entry.shortLow}
                 </span>
               ))
-            : tmdeLimitsData.low}
+            : blankText(tmdeLimitsData.low)}
         </span></span>
       )}
 
@@ -1818,7 +1819,7 @@ export const SidebarPointItem = ({
                   {entry.shortHigh}
                 </span>
               ))
-            : tmdeLimitsData.high}
+            : blankText(tmdeLimitsData.high)}
         </span></span>
       )}
 
@@ -1826,7 +1827,7 @@ export const SidebarPointItem = ({
       {visibleColumns.tmdeBias && <span className="point-metric point-metric-list">
         {tmdeBiasSources.length ? tmdeBiasSources.map(source => <span key={source.key} className="point-metric-list-item" title={`${source.name}: ${formatSourceBias(source.inherited)}`}>
           {source.variableType ? `${source.variableType}: ` : ""}{formatSourceBias(source.inherited)}
-        </span>) : "—"}
+        </span>) : BLANK}
       </span>}
 
       {/* Col 5-8 Risk Columns. Clicking a metric selects the point and opens
@@ -2056,7 +2057,7 @@ export const SidebarPointItem = ({
             return <span key={entry.key} className="point-metric-entry" title={detail}>
               {entries.length > 1 && entry.label && <strong>{entry.label}</strong>}{text}
             </span>;
-          }) : '—'}</span>
+          }) : BLANK}</span>
         </span>;
       })}
     </div>
@@ -2153,7 +2154,7 @@ const SidebarSessionHeader = ({
   };
 
   const formatDate = (isoString) => {
-    if (!isoString) return "-";
+    if (!isoString) return BLANK;
     const [y, m, d] = isoString.split("-");
     return `${m}/${d}/${y}`;
   };
@@ -2189,7 +2190,7 @@ const SidebarSessionHeader = ({
         <span className="session-field-size" data-unit={unitSuffix}>
           {/* The same text mirror sizes read/edit states. Focus never changes
               the box; typing alone grows it, without clipping adjacent fields. */}
-          <span className="session-field-size-text" aria-hidden="true">{inputType === "date" ? (formatDate(value) === "-" ? "mm/dd/yyyy" : formatDate(value)) : `${(editingField === field && !isRequirement ? tempValue : value) ?? "-"}${unitSuffix === "mo." ? " " : ""}${unitSuffix}`}</span>
+          <span className="session-field-size-text" aria-hidden="true">{inputType === "date" ? (formatDate(value) === BLANK ? "mm/dd/yyyy" : formatDate(value)) : `${(editingField === field && !isRequirement ? tempValue : value) ?? BLANK}${unitSuffix === "mo." ? " " : ""}${unitSuffix}`}</span>
         {editingField === field ? (
           <input
             type={inputType}
@@ -2222,7 +2223,7 @@ const SidebarSessionHeader = ({
             className="session-header-value"
             title={helpText}
           >
-            {inputType === "date" ? formatDate(value) : value === "" || value == null ? (field === "document" ? "–" : "-") : `${value}${unitSuffix === "mo." ? " " : ""}${unitSuffix}`}
+            {inputType === "date" ? formatDate(value) : value === "" || value == null ? BLANK : `${value}${unitSuffix === "mo." ? " " : ""}${unitSuffix}`}
           </div>
         )}
         </span>

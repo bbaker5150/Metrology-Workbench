@@ -1,3 +1,4 @@
+import { BLANK } from "../../../utils/blankValue";
 import { formatSignificant, groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import StackedToleranceSummary from "./StackedToleranceSummary";
@@ -64,9 +65,9 @@ const DIST_OPTIONS = [
 const PendingUncertainty = ({ reason }) => <span role="img" aria-label={reason} title={reason} className="budget-pending-uncertainty" style={{ color: "var(--status-warning, #b58100)" }}><FontAwesomeIcon icon={faExclamationTriangle} /></span>;
 
 const formatNumber = (value, sigFigs = 4) => {
-  if (value == null || value === "") return "N/A";
+  if (value == null || value === "") return BLANK;
   const n = Number(value);
-  if (!Number.isFinite(n)) return "N/A";
+  if (!Number.isFinite(n)) return BLANK;
   return formatSignificant(n, sigFigs);
 };
 
@@ -74,17 +75,17 @@ const formatNumber = (value, sigFigs = 4) => {
 // noise. Eight significant digits keeps small metrology values readable while
 // avoiding readouts such as 0.00999981624765.
 const formatCalculatedResult = (value) => {
-  if (value == null || value === "") return "N/A";
+  if (value == null || value === "") return BLANK;
   const n = Number(value);
-  if (!Number.isFinite(n)) return "N/A";
+  if (!Number.isFinite(n)) return BLANK;
   if (n === 0) return "0";
   return groupDigits(Number(n.toPrecision(8)));
 };
 
 const fullPrecisionValue = (value) => {
-  if (value === undefined || value === null || value === "") return "N/A";
+  if (value === undefined || value === null || value === "") return BLANK;
   const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return numeric === Infinity ? "Infinity" : "N/A";
+  if (!Number.isFinite(numeric)) return numeric === Infinity ? "Infinity" : BLANK;
   return rawDecimal(value);
 };
 
@@ -827,6 +828,7 @@ const ResultsCard = ({
   // When effective DOF is off, ν_eff is not applied to k, so leave it blank.
   const effDofDisplay = useEffectiveDof ? formatDof(results?.effective_dof) : "";
   const unitSuffix = unit ? ` ${getUnitDisplayLabel(unit)}` : "";
+  const withUnit = (text) => text === BLANK ? text : `${text}${unitSuffix}`;
 
   return (
     <aside className={`budget-results-card ${isFinal ? "final" : ""}`}>
@@ -839,8 +841,7 @@ const ResultsCard = ({
       >
         <span>Combined Uncertainty</span>
         <strong>
-          {results?.pendingReason ? <span title={results.pendingReason}>Undefined</span> : formatCalculatedResult(results?.combined)}
-          {unitSuffix}
+          {results?.pendingReason ? <span title={results.pendingReason}>{BLANK}</span> : withUnit(formatCalculatedResult(results?.combined))}
         </strong>
       </div>
       <div
@@ -876,8 +877,7 @@ const ResultsCard = ({
       >
         <span>Expanded Uncertainty</span>
         <strong>
-          {results?.pendingReason ? <span title={results.pendingReason}>Undefined</span> : formatCalculatedResult(results?.expanded)}
-          {unitSuffix}
+          {results?.pendingReason ? <span title={results.pendingReason}>{BLANK}</span> : withUnit(formatCalculatedResult(results?.expanded))}
         </strong>
       </div>
     </aside>
@@ -942,6 +942,8 @@ const UncertaintyBudgetTable = ({
       : group.kind === "equation"
         ? "equation"
         : "final";
+  // An unnamed equation input is identified by its symbol.
+  const rangeWarnings = (group) => rangeWarningsByGroup[groupDofKey(group) || group.variableSymbol || group.variable] || [];
   const derivedUnit = referencePoint?.unit || "Units";
   const derivedName = referencePoint?.name || "Derived";
   const isDirect = measurementType === "direct";
@@ -1699,12 +1701,12 @@ const UncertaintyBudgetTable = ({
                     ? renderEquationActions()
                     : canAddTmdeForGroup(group) && (
                       <>
-                        {(rangeWarningsByGroup[groupDofKey(group)] || []).length > 0 && (
+                        {rangeWarnings(group).length > 0 && (
                           <span
                             className="budget-range-warning"
                             tabIndex={0}
-                            title={(rangeWarningsByGroup[groupDofKey(group)] || []).map(w => `${w.name}: ${w.reason}`).join("\n\n")}
-                            aria-label={(rangeWarningsByGroup[groupDofKey(group)] || []).map(w => `${w.name}: ${w.reason}`).join(" ")}
+                            title={rangeWarnings(group).map(w => `${w.name}: ${w.reason}`).join("\n\n")}
+                            aria-label={rangeWarnings(group).map(w => `${w.name}: ${w.reason}`).join(" ")}
                           >
                             <FontAwesomeIcon icon={faExclamationTriangle} />
                           </span>

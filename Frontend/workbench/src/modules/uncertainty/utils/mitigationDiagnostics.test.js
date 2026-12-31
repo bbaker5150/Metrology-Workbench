@@ -127,11 +127,18 @@ describe("mitigation diagnostics through the sidebar calculation", () => {
       "Int Only — calibration interval: Enter Cal Int",
     );
   });
-  it("explains a missing target in both mitigation groups", () => {
+  it("explains a missing target once when it blanks the risk and both mitigation groups", () => {
     const result = evaluate({ reqPFA: "" });
-    expect(result.warnings.join(" ")).toContain("Set PFA Required");
-    expect(result.warnings.some((w) => w.startsWith("GB + Int"))).toBe(true);
-    expect(result.warnings.some((w) => w.startsWith("Int Only"))).toBe(true);
+    expect(result.metrics).toBeNull();
+    expect(result.warnings).toEqual([expect.stringContaining("Set PFA Required")]);
+  });
+  it("does not add a mitigation warning to a point that is only missing inputs", () => {
+    const blank = { ...point, testPointInfo: { parameter: { value: "", unit: "V" } } };
+    expect(evaluate({}, blank).warnings).toEqual(["Enter a numeric test point value."]);
+  });
+  it("gives a bias beyond the tolerance as the only reason, without blaming the targets", () => {
+    const biased = { ...point, uutBias: { mode: "override", value: 3, unit: "V", kind: "absolute" } };
+    expect(evaluate({}, biased).warnings).toEqual([expect.stringContaining("bias moves the expected value")]);
   });
   it("does not warn for successful results, hidden columns, or valid zeros", () => {
     expect(evaluate().warnings).toEqual([]);

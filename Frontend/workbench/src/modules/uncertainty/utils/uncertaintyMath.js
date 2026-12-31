@@ -2114,11 +2114,13 @@ export const calculateDerivedUncertainty = (
     const result = calculateDerivedUncertainty(equationString, keys,
       (tmdeTolerances || []).map(bind), derivedNominalPoint, (manualComponents || []).map(bind),
       { ...calculationOptions, symbolScoped: true });
-    const displayText = text => typeof text === "string" ? entries.reduce((value, [symbol, name]) => value.replaceAll(keys[symbol], name || symbol), text) : text;
-    return { ...result, error: displayText(result.error), missingTypes: result.missingTypes?.map(displayText),
+    const displayText = text => typeof text === "string" ? entries.reduce((value, [symbol, name]) =>
+      (name ? value : value.replaceAll(`'${symbol}' (${keys[symbol]})`, `'${symbol}'`)).replaceAll(keys[symbol], name || symbol), text) : text;
+    return { ...result, error: displayText(result.error), warnings: result.warnings?.map(displayText), missingTypes: result.missingTypes?.map(displayText),
       unitMismatch: result.unitMismatch ? { ...result.unitMismatch, variableType: displayText(result.unitMismatch.variableType) } : result.unitMismatch,
       breakdown: (result.breakdown || []).map(row => ({ ...row,
       type: variableMappings[row.variable] || "",
+      nonlinearityWarning: displayText(row.nonlinearityWarning),
       componentId: entries.filter(([, name]) => name && name === variableMappings[row.variable]).length === 1
         ? variableMappings[row.variable] : `input:${row.variable}`,
     })) };
