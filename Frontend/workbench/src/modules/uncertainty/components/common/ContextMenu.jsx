@@ -3,10 +3,12 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { getDocumentZoom } from '../../utils/anchoredMenuPosition';
+import { useMenuClassName } from './menuScale';
 
 const ContextMenu = ({ menu, onClose, coordinateSpace = 'page' }) => {
     useExclusiveMenu(Boolean(menu), onClose);
     const menuRef = useRef(null);
+    const menuClassName = useMenuClassName('context-menu');
     const [position, setPosition] = useState({ x: menu?.x || 0, y: menu?.y || 0 });
 
     useLayoutEffect(() => {
@@ -70,7 +72,7 @@ const ContextMenu = ({ menu, onClose, coordinateSpace = 'page' }) => {
     return ReactDOM.createPortal(
         <>
             <div className="context-menu-overlay" onClick={onClose}></div>
-            <div ref={menuRef} className="context-menu" style={style} role="menu" aria-label="Actions"
+            <div ref={menuRef} className={menuClassName} style={style} role="menu" aria-label="Actions"
                 onKeyDown={event => {
                     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
                     event.preventDefault(); event.stopPropagation();

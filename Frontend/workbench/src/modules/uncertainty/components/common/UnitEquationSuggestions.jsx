@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import useExclusiveMenu from '../../hooks/useExclusiveMenu';
 import { getAnchoredMenuPlacement } from '../../utils/anchoredMenuPosition';
+import { useMenuClassName } from './menuScale';
 
 // The equation field remains the combobox. Only its list of completions is
 // portaled; all row, hover, focus, and theme styling comes from the unit menus.
@@ -9,6 +10,7 @@ export default function UnitEquationSuggestions({ anchorElement, options, active
   const menuRef = useRef(null), activeRef = useRef(null);
   const [placement, setPlacement] = useState(null);
   useExclusiveMenu(true, onDismiss);
+  const menuClassName = useMenuClassName('inline-unit-menu custom-unit-suggestions');
 
   useLayoutEffect(() => {
     if (!anchorElement) return undefined;
@@ -46,7 +48,7 @@ export default function UnitEquationSuggestions({ anchorElement, options, active
   }, [activeIndex]);
 
   if (!placement) return null;
-  return createPortal(<div ref={menuRef} className="inline-unit-menu custom-unit-suggestions"
+  return createPortal(<div ref={menuRef} className={menuClassName}
     style={{ top: placement.top, bottom: placement.bottom, left: placement.left,
       width: placement.width, maxHeight: placement.maxHeight, zIndex: 10030 }}
     onMouseDown={event => { event.preventDefault(); event.stopPropagation(); }}>

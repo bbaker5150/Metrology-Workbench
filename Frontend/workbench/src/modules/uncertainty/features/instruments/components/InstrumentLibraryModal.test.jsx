@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ContextMenu from '../../../components/common/ContextMenu';
 import { flushSync } from 'react-dom';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
@@ -379,6 +380,26 @@ it('shows local/shared sync actions and combines the compact column controls wit
  expect(document.querySelector('tr[data-instrument-id="A"]')).toBeNull();
  fireEvent.change(screen.getByLabelText('Search instruments'),{target:{value:'missing'}});
  expect(screen.getByText(/No instruments match/)).toBeInTheDocument();
+});
+it('says why nothing is listed and offers the way back',()=>{
+ const {unmount}=render(<Harness/>);
+ fireEvent.change(screen.getByLabelText('Search instruments'),{target:{value:'missing '}});
+ expect(screen.getByText('No instruments match “missing”')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Clear search'}));
+ expect(screen.getByLabelText('Search instruments')).toHaveValue('');
+ expect(document.querySelectorAll('tr[data-instrument-id]')).toHaveLength(3);
+ unmount();
+ render(<Harness initial={[]}/>);
+ expect(screen.getByText('The library is empty')).toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:/^Clear/})).not.toBeInTheDocument();
+});
+it('opens its menus at its own text size, and leaves other menus alone',()=>{
+ render(<Harness/>);
+ fireEvent.contextMenu(document.querySelector('tr[data-instrument-id="A"] .cell-description'));
+ expect(screen.getByRole('menu',{name:'Actions'})).toHaveClass('context-menu','library-menu');
+ fireEvent.keyDown(document,{key:'Escape'});
+ render(<ContextMenu menu={{x:0,y:0,items:[{label:'Elsewhere',action:()=>{}}]}} onClose={()=>{}}/>);
+ expect(screen.getByRole('menu',{name:'Actions'}).className).toBe('context-menu');
 });
 it('expands ranges per instrument without disturbing a multi-selection',()=>{
  render(<Harness initial={[withRanges('A',5),definition('B'),withRanges('C',5)]}/>);

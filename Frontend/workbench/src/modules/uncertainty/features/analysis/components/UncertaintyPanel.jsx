@@ -188,6 +188,7 @@ import { v4 as uuidv4 } from "uuid";
 import useInstrumentSync from "../../../hooks/useInstrumentSync";
 import TypeBComponentsEditor from "../../instruments/components/TypeBComponentsEditor";
 import InlineMenuSelect from "../../../components/common/InlineMenuSelect";
+import { useMenuClassName } from "../../../components/common/menuScale";
 
 
 
@@ -601,6 +602,7 @@ export const UnitSelect = ({
   };
   const closeMenu = () => setIsOpen(false);
   useExclusiveMenu(isOpen, closeMenu);
+  const menuClassName = useMenuClassName("inline-unit-menu");
   useLayoutEffect(() => {
     if (!isOpen) return undefined;
     positionMenu();
@@ -760,7 +762,7 @@ export const UnitSelect = ({
         menuRect &&
         ReactDOM.createPortal(
           <div
-            className="inline-unit-menu"
+            className={menuClassName}
             style={{
               top: menuRect.top,
               bottom: menuRect.bottom,
@@ -4343,6 +4345,7 @@ const ToleranceTermEditor = ({
   const [mode, setMode] = useState(() => toleranceTermMode(component, typeKey));
   const [shapeMenuRect, setShapeMenuRect] = useState(null);
   const shapeButtonRef = useRef(null);
+  const shapeMenuClassName = useMenuClassName("inline-tolerance-shape-menu");
   // For single-sided: true when the magnitude is on the − side (high pinned 0).
   const [singleNeg, setSingleNeg] = useState(
     () =>
@@ -4539,7 +4542,7 @@ const ToleranceTermEditor = ({
               onMouseDown={() => setShapeMenuRect(null)}
             />
             <div
-              className="inline-tolerance-shape-menu"
+              className={shapeMenuClassName}
               style={{
                 top: `${Math.min(shapeMenuRect.bottom + 6, window.innerHeight - 132)}px`,
                 left: `${Math.max(
@@ -4767,6 +4770,7 @@ const SingleSidedToleranceEditor = ({
   const [limit, setLimit] = useState(() => toPlainNumber(component.limit));
   const [directionMenuRect, setDirectionMenuRect] = useState(null);
   const directionButtonRef = useRef(null);
+  const shapeMenuClassName = useMenuClassName("inline-tolerance-shape-menu");
 
   useEffect(() => {
     if (!stored) return;
@@ -4818,7 +4822,7 @@ const SingleSidedToleranceEditor = ({
               onMouseDown={() => setDirectionMenuRect(null)}
             />
             <div
-              className="inline-tolerance-shape-menu"
+              className={shapeMenuClassName}
               style={{
                 top: `${Math.min(directionMenuRect.bottom + 6, window.innerHeight - 100)}px`,
                 left: `${Math.max(8, Math.min(directionMenuRect.left, window.innerWidth - 140))}px`,
@@ -8874,7 +8878,7 @@ const SummaryDashboard = ({
           rowSpan={span}
           colSpan={range.qualifier || splitQualifierCells ? 1 : 1 + Number(qualifierEnabled)}
           data-range-cell="true"
-          data-range-toggle={rangeToggle ? (span > 1 ? "stacked" : "inline") : undefined}
+          data-range-toggle={rangeToggle ? (span > LIBRARY_RANGE_LIMIT ? "tall" : span > 1 ? "stacked" : "inline") : undefined}
           className="cell-value"
           onContextMenu={(event) =>
             openRangeRowMenu(event, kind, item, range, rangeIndex, totalRanges)
@@ -10384,7 +10388,7 @@ const SummaryDashboard = ({
               {groupedTmdeRows.length === 0 ? (libraryMode ? (
                 <tr className="panel-empty-row">
                   <td colSpan={tmdeTableColumns.keys.length}>
-                    <span>{libraryEmptyMessage || (libraryReviewMode ? "No instruments are awaiting validation." : "No instruments match. Add an instrument or adjust your search.")}</span>
+                    {libraryEmptyMessage}
                   </td>
                 </tr>
               ) : null) : (

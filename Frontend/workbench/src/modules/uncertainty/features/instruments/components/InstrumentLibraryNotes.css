@@ -1,32 +1,33 @@
 .instrument-library-window .cell-library-notes { width: 190px; min-width: 130px; vertical-align: top; text-align: left; }
-.instrument-library-notes { min-width: 0; font: 12px/1.4 var(--main-font, system-ui, sans-serif); color: var(--text-color); }
-.instrument-library-notes-heading { display: grid; grid-template-columns: minmax(0, 1fr) 24px; gap: 4px; align-items: start; }
+.instrument-library-notes { min-width: 0; font: var(--library-text, 11px)/var(--library-line, 14px) var(--main-font, system-ui, sans-serif); color: var(--text-color); }
+.instrument-library-notes-heading { display: grid; grid-template-columns: minmax(0, 1fr) 20px; align-items: start; }
 .instrument-library-notes button { color: var(--text-color-muted); cursor: pointer; font: inherit; }
 .instrument-library-notes button:disabled { cursor: default; opacity: .6; }
 .instrument-library-notes button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
-.instrument-library-notes-summary { display: grid; grid-column: 1; grid-template-columns: minmax(0, 1fr) 24px; align-items: start; min-width: 0; min-height: 24px; border: 0; padding: 0; background: transparent; text-align: left; }
-.instrument-library-notes-summary-text { min-width: 0; }
-.instrument-library-notes-preview { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; white-space: pre-wrap; color: var(--text-color); }
-.instrument-library-notes-count { display: flex; align-items: center; min-height: 24px; color: var(--text-color-muted); }
+/* The count, its arrow and the add button share a line; the note itself gets the full width below. */
+.instrument-library-notes-summary { display: grid; grid-area: 1 / 1 / 2 / -1; grid-template-columns: minmax(0, 1fr) 20px 20px; align-items: start; min-width: 0; min-height: 16px; border: 0; padding: 0; background: transparent; text-align: left; }
+.instrument-library-notes-summary-text { display: contents; }
+.instrument-library-notes-preview { grid-area: 2 / 1 / 3 / -1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; white-space: pre-wrap; color: var(--text-color); }
+.instrument-library-notes-count { display: flex; align-items: center; min-height: 16px; color: var(--text-color-muted); }
 .instrument-library-notes.is-readonly :is(.instrument-library-notes-preview, .instrument-library-note p) { color: var(--text-color-muted); }
-.instrument-library-notes-chevron { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; }
+.instrument-library-notes-chevron { display: inline-flex; align-items: center; justify-content: center; grid-area: 1 / 2; width: 20px; height: 16px; }
 .instrument-library-notes-chevron > svg { width: 10px; height: 10px; }
-.instrument-library-notes .uncertainty-symbol-button { flex: 0 0 24px; width: 24px; height: 24px; }
+.instrument-library-notes .uncertainty-symbol-button { flex: 0 0 20px; width: 20px; height: 16px; min-height: 16px; }
 .instrument-library-notes-heading .instrument-library-note-add { grid-column: 2; grid-row: 1; margin: 0; opacity: 0; pointer-events: none; transition: opacity .12s ease; }
 .cell-library-notes:is(:hover, :focus-within) .instrument-library-note-add,
 .instrument-library-note-add:focus-visible { opacity: 1; pointer-events: auto; }
 .instrument-library-notes-heading .instrument-library-note-add:disabled { opacity: 0; }
 .cell-library-notes:is(:hover, :focus-within) .instrument-library-note-add:disabled { opacity: .6; }
-.instrument-library-note { padding-block: 6px; border-bottom: 1px solid var(--border-color); }
+.instrument-library-note { padding-block: 4px; border-bottom: 1px solid var(--border-color); }
 .instrument-library-note:last-child { border-bottom: 0; }
-.instrument-library-note p { margin: 0 0 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.instrument-library-note-meta { display: flex; align-items: center; gap: 4px; color: var(--text-color-muted); font-size: 10px; }
+.instrument-library-window .instrument-library-note p { margin: 0 0 2px; line-height: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.instrument-library-note-meta { display: flex; align-items: center; gap: 4px; color: var(--text-color-muted); }
 .instrument-library-note-meta > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .instrument-library-note-actions { display: inline-flex; align-items: center; flex-shrink: 0; }
-.instrument-library-note-actions > button { border: 0; padding: 0; background: transparent; width: 24px; height: 24px; }
-.instrument-library-note-editor { display: grid; gap: 5px; margin-top: 6px; }
+.instrument-library-note-actions > button { border: 0; padding: 0; background: transparent; width: 20px; height: 16px; }
+.instrument-library-note-editor { display: grid; gap: 4px; margin: 2px 0 2px -6px; }
 .instrument-library-note-editor textarea { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; resize: vertical; border: 1px solid var(--border-color); border-radius: 4px; padding: 5px; font: inherit; color: var(--text-color); background: var(--input-background); }
 .instrument-library-note-editor textarea:focus { outline: 0; border-color: var(--primary-color); }
-.instrument-library-note-state { color: var(--text-color-muted); font-size: 10px; }
+.instrument-library-note-state { color: var(--text-color-muted); }
 .instrument-library-notes-summary:hover:not(:disabled), .instrument-library-note-actions button:hover:not(:disabled) { color: var(--primary-color); background: var(--primary-color-light); }
 .instrument-library-note-error { display: block; margin-top: 5px; color: var(--danger-color, #c33); overflow-wrap: anywhere; }
