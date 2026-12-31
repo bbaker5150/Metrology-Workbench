@@ -16994,6 +16994,11 @@ body[data-tutorial-step="reorder-instruments"] .instrument-order-controls { opac
   font-style: italic;
 }
 
+.session-load-warning { margin: 6px 10px 8px; padding: 8px 10px; border: 1px solid #f59e0b; border-radius: 6px; background: color-mix(in srgb, #f59e0b 12%, var(--content-background)); color: var(--text-color); font-size: .76rem; line-height: 1.4; }
+.session-load-warning > div { display: flex; gap: 14px; margin-top: 5px; }
+.session-load-warning button { padding: 0; border: 0; background: transparent; color: var(--primary-color); font: inherit; font-weight: 600; cursor: pointer; }
+.session-load-warning button:disabled { color: var(--text-color-muted); cursor: default; }
+
 /* =================================================================== */
 /* DARK MODE SCROLLBAR REFINEMENTS                                     */
 /* =================================================================== */

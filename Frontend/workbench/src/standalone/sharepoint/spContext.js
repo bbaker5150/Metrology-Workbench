@@ -215,7 +215,35 @@ function responseError(response, context, detail, message) {
   try { copyHostErrorDetails(error, JSON.parse(detail)?.error); } catch { /* Not a JSON error. */ }
   const changeSent = response.headers?.get?.('X-Firepit-Change-Sent');
   if (changeSent === 'true' || changeSent === 'false') error.changeSent = changeSent === 'true';
+  error.retryAfterMs = parseRetryAfter(response.headers?.get?.('Retry-After'));
   return error;
+}
+
+/** `Retry-After` is either a number of seconds or an HTTP date. */
+function parseRetryAfter(value) {
+  if (!value) return undefined;
+  const ms = /^\s*\d+\s*$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
+}
+
+/** SharePoint, or Firepit's own request queue, asked callers to slow down. */
+export const isBusy = error => error?.status === 429 || error?.status === 503;
+
+/**
+ * How long to wait before repeating a failed READ, or null when repeating it
+ * cannot help: access problems, missing items and refusals by the host stay
+ * failures. Never use this for a write, which may have been applied.
+ */
+export function retryDelay(error) {
+  // The connection dropped while the answer was being read.
+  if (error instanceof TypeError) return 1000;
+  if (!(error instanceof SharePointError)) return null;
+  if (isBusy(error)) return error.retryAfterMs ?? 2000;
+  if ([408, 500, 502, 504].includes(error.status)) return error.retryAfterMs ?? 1000;
+  // No status means that fetch itself failed: a TypeError when hosted directly,
+  // or this code from Firepit, whose refusals have codes of their own.
+  const dropped = error.code ? error.code === 'FIREPIT_REQUEST_ERROR' : error.cause instanceof TypeError;
+  return error.status === undefined && dropped ? 1000 : null;
 }
 
 function copyHostErrorDetails(error, source) {

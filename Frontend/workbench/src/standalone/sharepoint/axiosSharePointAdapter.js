@@ -16,11 +16,13 @@
 
 import { SharePointStore, isArchived } from './spStore';
 import { SharePointError, spGetText } from './spContext';
+import { createSessionLoader } from './sessionLoader';
 
 /** Route table: [method, RegExp over the path after /uncertainty, handler]. */
 function buildRoutes(store) {
+  const loadSessions = createSessionLoader(store);
   return [
-    ['GET', /^\/sessions\/$/, () => listFullSessions(store)],
+    ['GET', /^\/sessions\/$/, (_m, _body, params, details) => loadSessions({ ids: params?.ids, details })],
     ['POST', /^\/sessions\/$/, (_m, body) => store.saveSession(body)],
     ['PUT', /^\/sessions\/(\d+)\/$/, (m, body) => store.saveSession({ ...body, id: Number(m[1]) })],
     ['PATCH', /^\/sessions\/(\d+)\/notes\/$/, (m, body) => patchNotes(store, Number(m[1]), body)],
@@ -53,43 +55,6 @@ function buildRoutes(store) {
     ['GET', /^\/info\/$/, () => ({ backend: 'sharepoint', version: 'standalone' })],
     ['GET', /^\/system_info\/$/, () => ({ backend: 'sharepoint', database: 'SharePoint lists' })],
   ];
-}
-
-/**
- * The module's session list endpoint returns whole nested documents, not
- * summaries — `loadData` calls `replaceSessions(res.data)` and then works
- * entirely from memory. So the list must be hydrated from every session file.
- *
- * Requests are issued with bounded concurrency: unbounded would open one
- * connection per session against SharePoint (which throttles), and serial
- * would make a 30-session site painfully slow to open.
- */
-async function listFullSessions(store, concurrency = 6) {
-  // Every session file is addressed through the library folder. Fetch it
-  // alongside the list; a failure surfaces when a session needs it.
-  store.libraryFolder?.().catch(() => {});
-  const summaries = await store.listSessions();
-  const results = new Array(summaries.length);
-  let cursor = 0;
-
-  async function worker() {
-    while (cursor < summaries.length) {
-      const index = cursor++;
-      try {
-        results[index] = await store.getSession(summaries[index].id);
-      } catch (error) {
-        // One unreadable session must not stop the tool from opening; drop it
-        // and leave a breadcrumb naming the file.
-        console.warn(
-          `[uncertainty] Skipping session ${summaries[index].id} (${summaries[index].name}): ${error.message}`,
-        );
-        results[index] = null;
-      }
-    }
-  }
-
-  await Promise.all(Array.from({ length: Math.min(concurrency, summaries.length) }, worker));
-  return results.filter(Boolean);
 }
 
 /** Notes autosave patches one field without rewriting the whole document. */
@@ -176,9 +141,12 @@ export function createSharePointAdapter({ store, apiRoot, fallback }) {
       const match = pattern.exec(path);
       if (!match) continue;
 
+      // Facts about the answer that its data has no place for, such as records
+      // that could not be read. They travel on the response or the error.
+      const details = {};
       try {
-        const data = await handler(match, body);
-        return respond(config, data === undefined ? null : data, 200);
+        const data = await handler(match, body, config.params, details);
+        return { ...respond(config, data === undefined ? null : data, 200), ...details };
       } catch (error) {
         // Present it the way axios would, so the module's existing catch
         // blocks and error logging keep working unchanged.
@@ -187,6 +155,7 @@ export function createSharePointAdapter({ store, apiRoot, fallback }) {
         axiosError.config = config;
         axiosError.response = respond(config, { detail: error.message }, status);
         axiosError.isAxiosError = true;
+        Object.assign(axiosError, details);
         // The adapter also assigns status codes to local errors. Only a real
         // SharePoint response can supply an HTTP status and request ID.
         axiosError.httpStatus = error.httpStatus ?? null;

@@ -841,6 +841,11 @@ Storage layout:
 window or the parent frame, or from the URL), caches the form digest until just
 before it expires, and reports SharePoint's own error messages.
 
+`sessionLoader.js` reads every session at startup. A read that fails for a passing
+reason is repeated once, after any wait SharePoint asks for (up to 30 seconds in
+all). Sessions that still cannot be read come back as `missingSessions`, and the
+app shows a warning with **Try again**. Writes are never repeated.
+
 Deletes **archive** records (an `_uncertaintyArchive` marker) instead of calling
 SharePoint delete endpoints. Columns are created through `createfieldasxml`.
 
