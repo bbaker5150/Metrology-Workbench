@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeRiskEvaluationMap } from "./riskCompute";
 import { getPointDiagnostics } from "./pointDiagnostics";
-import { getMitigationDiagnostics } from "./mitigationDiagnostics";
+import { explainRiskConstraint, getMitigationDiagnostics } from "./mitigationDiagnostics";
 
 const point = {
   id: "p",
@@ -127,10 +127,18 @@ describe("mitigation diagnostics through the sidebar calculation", () => {
       "Int Only — calibration interval: Enter Cal Int",
     );
   });
-  it("explains a missing target once when it blanks the risk and both mitigation groups", () => {
-    const result = evaluate({ reqPFA: "" });
-    expect(result.metrics).toBeNull();
-    expect(result.warnings).toEqual([expect.stringContaining("Set PFA Required")]);
+  it.each([
+    ["reqPFA", "Set PFA Required"],
+    ["reliability", "Set REOP Required"],
+  ])("explains a blank %s once when it blanks both mitigation groups but not the risk", (key, reason) => {
+    const result = evaluate({ [key]: "" });
+    expect(result.metrics.pfa).toEqual(expect.any(Number));
+    expect(result.metrics.gbPfa).toBeUndefined();
+    expect(result.metrics.noGbPfa).toBeUndefined();
+    expect(result.warnings).toEqual([expect.stringContaining(reason)]);
+  });
+  it("explains an impossible target once", () => {
+    expect(evaluate({ reqPFA: 150 }).warnings).toEqual([expect.stringContaining("Set PFA Required")]);
   });
   it("does not add a mitigation warning to a point that is only missing inputs", () => {
     const blank = { ...point, testPointInfo: { parameter: { value: "", unit: "V" } } };
@@ -200,4 +208,13 @@ describe("mitigation diagnostics through the sidebar calculation", () => {
       ),
     ]);
   });
+});
+
+it("explains the V8.02 status messages in the user's terms", () => {
+  expect(explainRiskConstraint("Assumed REOP (90.00%) exceeds maximum achievable REOP (89.46%) at TUR Needed = 1.. MAX REOP at actual test-point TUR = 100.00%."))
+    .toContain("reference TUR can support");
+  expect(explainRiskConstraint("TUR missing or invalid")).toContain("positive TUR");
+  expect(explainRiskConstraint("Assumed REOP missing; MAX REOP only")).toContain("needs an assumed reliability");
+  // A valid answer, not a problem to fix.
+  expect(explainRiskConstraint("interval-only fallback; original GB retained")).toBe("");
 });

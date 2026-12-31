@@ -9,7 +9,7 @@ import { getPointUutRanges, matchingPointRanges } from "./pointUutRange";
 import { SYM_CENTER_LIMIT } from "./risk8/toleranceTypes8";
 import { getPointRequirementOverrides, sessionForPoint } from "./pointRequirements";
 import { resolvePointBudgetComponents } from "./resolvePointBudgetComponents";
-import { getMitigationDiagnostics, explainRiskConstraint } from "./mitigationDiagnostics";
+import { assumedReopExceedsMaximum, getMitigationDiagnostics, explainRiskConstraint } from "./mitigationDiagnostics";
 import {
   calculateDerivedUncertainty,
   calculateUncertaintyFromToleranceObject,
@@ -37,6 +37,18 @@ import {
 } from "./risk8/knownMeasurementRisk8";
 
 const filled = (v) => v !== "" && v != null && Number.isFinite(Number(v));
+
+// The mitigation targets that cannot be used. A blank one leaves the core risk
+// alone; one with an impossible value is a mistake worth pointing out anyway.
+const getMitigationTargetReasons = ({ reqPFA, reliability } = {}) => {
+  const isBlank = (value) => value == null || String(value).trim() === "";
+  const reasons = [];
+  if (reqPFA !== undefined && !(filled(reqPFA) && Number(reqPFA) >= 0 && Number(reqPFA) < 100))
+    reasons.push({ blank: isBlank(reqPFA), message: "Set PFA Required from 0% up to (but not including) 100% in session mitigation inputs." });
+  if (!(filled(reliability) && Number(reliability) > 0 && Number(reliability) < 100))
+    reasons.push({ blank: isBlank(reliability), message: "Set REOP Required between 0% and 100% in session mitigation inputs." });
+  return reasons;
+};
 const label = (nominal) =>
   `${groupDigits(nominal.value)} ${nominal.unit ? getUnitDisplayLabel(nominal.unit) : ""}`.trim();
 const present = (v) => v != null && String(v).trim() !== "";
@@ -403,6 +415,8 @@ export function getPointDiagnosticEntries(
         );
     }
   }
+  const riskMissing = !riskMetrics || riskMetrics.riskAvailability === "unavailable";
+  const targetReasons = isUnknownMeasurementTolerance(tolerance) ? [] : getMitigationTargetReasons(session.uncReq);
   const confidence = session.uncReq?.uncertaintyConfidence;
   if (filled(confidence) && !(Number(confidence) > 0 && Number(confidence) < 100))
     add("Set Confidence Level between 0% and 100% in session risk inputs.");
@@ -410,19 +424,13 @@ export function getPointDiagnosticEntries(
     const turNeeded = session.uncReq?.neededTUR;
     if (turNeeded !== undefined && !(Number(turNeeded) > 0))
       add("Set TUR Needed to a positive number in session risk inputs.");
-    const reqPFA = session.uncReq?.reqPFA;
-    if (reqPFA !== undefined && !(filled(reqPFA) && Number(reqPFA) >= 0 && Number(reqPFA) < 100))
-      add("Set PFA Required from 0% up to (but not including) 100% in session mitigation inputs.");
-    const reliability = Number(session.uncReq?.reliability);
-    if (!(reliability > 0 && reliability < 100))
-      add(
-        "Set REOP Required between 0% and 100% in session mitigation inputs.",
-      );
+    targetReasons.filter(({ blank }) => !blank || riskMissing)
+      .forEach(({ message }) => add(message));
     const assumed = session.uncReq?.measRelCalcAssumed;
     if (filled(assumed) && !(Number(assumed) > 0 && Number(assumed) < 100))
       add("Set Assumed REOP between 0% and 100% in session risk inputs.");
   }
-  if (riskStatus.core === "Assumed REOP exceeds MAX REOP")
+  if (assumedReopExceedsMaximum(riskStatus.core))
     add(explainRiskConstraint(riskStatus.core), "warning");
   if (riskStatus.core === "input exceeds MAX REOP")
     add(
@@ -445,16 +453,21 @@ export function getPointDiagnosticEntries(
     );
   // Without a risk result the mitigation columns are blank for the same reason,
   // so a second warning only sends the user around in a circle.
-  const riskMissing = !riskMetrics || riskMetrics.riskAvailability === "unavailable";
   const riskExplained = riskMissing && explained();
-  getMitigationDiagnostics({
+  const mitigation = getMitigationDiagnostics({
     metrics: riskMetrics,
     status: riskStatus,
     requirements: session.uncReq,
     visibleColumns,
     tolerance,
     includeCategories: true,
-  }).filter(entry => !(riskExplained && entry.category === "warning"))
+  });
+  // Since V8.02 risk is calculated without the mitigation targets. A blank
+  // target then blanks only the mitigation columns, in both groups: say so once.
+  const targetExplains = targetReasons.length > 0 && mitigation.some(entry => entry.category === "warning");
+  if (targetExplains && !riskMissing)
+    targetReasons.filter(({ blank }) => blank).forEach(({ message }) => add(message));
+  mitigation.filter(entry => !((riskExplained || targetExplains) && entry.category === "warning"))
     .forEach(entry => add(entry.message, entry.category));
   return warnings;
 }

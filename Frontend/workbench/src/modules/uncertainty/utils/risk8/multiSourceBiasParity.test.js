@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import vectors from './suppliedBiasParityVectors.json';
 import { multiSourceCase } from '../../../../../scripts/multi-source-bias-cases.mjs';
 import { computePointRiskMetrics, computeUncertaintyForPoint } from '../riskCompute';
+import { expectedMetricsInRelease802 } from './release802Expectations.fixtures';
 import { resolveMeasurementBias } from '../measurementBias';
 
 // Three-way check: two signed TMDE percentages, an equivalent manual net, and
@@ -14,7 +15,7 @@ for (const derived of [false, true]) it.each(vectors.cases.filter(v => v.type <=
   const net = { ...point, measurementBias: { mode: 'manual', kind: 'percent', value: vector.calBias * 100, unit: 'V' } };
   expect(computeUncertaintyForPoint(net, session)).toEqual(before);
   expect(computePointRiskMetrics(net, session, true)).toEqual(sources);
-  for (const [key, expected] of Object.entries(vector.expected)) {
+  for (const [key, expected] of Object.entries(expectedMetricsInRelease802(vector))) {
     // Two independent specification bounds have a wider worst-case sum even
     // though their RSS uncertainty is identical. Verify that difference too.
     const oracle = key === 'tar' ? expected / Math.sqrt(2) : expected;

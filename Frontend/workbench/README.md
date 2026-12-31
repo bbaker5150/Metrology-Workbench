@@ -46,6 +46,6 @@ key. Notes are stored per analysis session as versioned native DOCX payloads.
 
 - [Codebase guide](../../documentation.md)
 - [Documentation index](../../docs/README.md)
-- [Final V8.00 mathematical audit](src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md)
+- [V8.02 mathematical audit](src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md)
 - [Testing and coverage](../../docs/testing-coverage.md)
 - [Forge runtime attribution and integration](vendor/forge/README.md)

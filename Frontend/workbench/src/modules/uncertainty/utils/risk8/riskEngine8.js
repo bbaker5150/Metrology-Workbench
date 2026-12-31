@@ -1,14 +1,13 @@
 /**
  * riskEngine8.js — literal port of the 8.0 workbook risk engine
  * =============================================================================
- * SOURCE OF TRUTH: final V8.00, `700-35SPA2DX 3AVR7 Flowmeter.xlsm`,
- * VBA module `modRiskBackend` (the "STANDARD MODULE: Module1" math half).
- * Workbook SHA-256:
- * 8410cc4812276aff5973c1ac50abd6ef3a6d13ecd114240f418e3b80121d223d
- * The 2026-11-13 source audit found that this existing numerical core,
- * previously documented against Beta.7, already contains the final algorithms. Procedure names below identify the
- * Excel equivalent; VBA blocks are excerpts or explicitly labelled summaries,
- * not an assertion that every surrounding worksheet operation is copied here.
+ * SOURCE OF TRUTH: Unc Tool V8.02, VBA module `modRiskBackend`
+ * (the "STANDARD MODULE: Module1" math half). Workbook SHA-256:
+ * b3076da52f02c00409552296498fe5e4d0150871fe89d072fb030288801eeebd
+ * Each "── module › Procedure ──" heading names the Excel equivalent of the code
+ * below it. VBA blocks are excerpts or labelled summaries. To see the full VBA
+ * next to this code, or to check a newer workbook against it, run
+ *   npm run parity:vba -- <workbook.xlsm>
  *
  * PORTING RULES (do not "improve" the math):
  *   - Keep the same function names, order, constants, iteration counts and
@@ -35,8 +34,7 @@
  *   - resolutionMitigation8 re-solves the candidate after physical rounding.
  *     E1/W1 aging must still use the original acceptance curve, not that newly
  *     narrowed guardband (see the row driver's final risk evaluation).
- * Existing Excel-captured Beta.7 vectors retain their original provenance;
- * final V8.00 evidence is separate. See FINAL_V8_AUDIT.md.
+ * Evidence for each workbook version is listed in FINAL_V8_AUDIT.md.
  */
 
 /* =============================================================================
@@ -55,14 +53,24 @@
  * Math.PI. NormalPDF divides by Sqr(2*PI); the difference vs Math.PI is ~1e-15
  * and below SOLVE_TOL, but we keep the literal to match the workbook exactly.
  * ========================================================================== */
+// ── modRiskBackend › Declarations ────────────────────────────────────────────
 export const PI = 3.14159265358979;
 export const T_CUTOFF = 12;
 export const SOLVE_TOL = 0.000000000001;
 export const EPS = 0.0000000001;
 export const REC_TOL = 0.0000005;
-// V8.00: recommendation intervals have width <= 1; 32 bisections resolve
-// them to < 2.4e-10. Distribution/sigma/integration iterations stay unchanged.
-export const OPT_SEARCH_ITERS = 32;
+// V8.02 loop bounds, written as literals in the VBA:
+//   RecommendMitigation_DS / _SS   For i = 1 To 80
+//   RecommendREOPOnly_DS / _SS     For i = 1 To 90
+export const GB_SEARCH_ITERS = 80;
+export const REOP_SEARCH_ITERS = 90;
+
+// Not in the VBA: stops a bisection early without changing its answer. A Double
+// runs out of digits after about 53 halvings, so the midpoint then lands on one
+// of the two ends. The search tests the same point on every later pass, and the
+// workbook's remaining passes repeat that step and change nothing. Call this
+// with the ends as they were BEFORE the pass moved them.
+const searchIsSettled = (mid, low, high) => mid === low || mid === high;
 
 export const MODE_INVALID = -1;
 export const MODE_TWO_SIDED = 0;
@@ -1165,18 +1173,15 @@ export function currentGBRatioSS(activeGB, activeUUT) {
 // ── modRiskBackend › GuardbandFromRatio ──────────────────────────────────────
 // VBA:
 //   Private Sub GuardbandFromRatio(LTL As Double, UTL As Double, g As Double, ByRef GB_L As Double, ByRef GB_H As Double)
-//       tolMidpoint = 0.5 * (LTL + UTL)
-//       tolHalfWidth = 0.5 * (UTL - LTL)
-//       GB_L = tolMidpoint - g * tolHalfWidth
-//       GB_H = tolMidpoint + g * tolHalfWidth
+//       GB_L = g * LTL
+//       GB_H = g * UTL
 //   End Sub
+// Zero is the nominal in this frame, so each side shrinks toward the NOMINAL in
+// proportion to its own width. For an asymmetric tolerance that is not the same
+// as shrinking about the middle of the tolerance, which the V8.00 file did.
 // VBA writes GB_L/GB_H by-ref; the JS port returns them as { GB_L, GB_H }.
 export function guardbandFromRatio(LTL, UTL, g) {
-  const tolMidpoint = .5 * (LTL + UTL);
-  const tolHalfWidth = .5 * (UTL - LTL);
-  // Scaling width about the specification midpoint preserves a physical
-  // acceptance region when only the nominal/bias coordinate origin changes.
-  return { GB_L: tolMidpoint - g * tolHalfWidth, GB_H: tolMidpoint + g * tolHalfWidth };
+  return { GB_L: g * LTL, GB_H: g * UTL };
 }
 
 // ── modRiskBackend › SingleToEffectiveREOP ───────────────────────────────────
@@ -1239,7 +1244,7 @@ export function buildRecommendationCandidateDS(TUR_in, TUR_solve, reqAdjREOP, g,
 }
 
 // ── modRiskBackend › BuildRecommendationCandidate_DS_FromLimits ─────────────
-// V8.00 supplies the actual limits after rounding to instrument resolution.
+// V8.02 supplies the actual limits after rounding to instrument resolution.
 // Re-solve the UUT spread needed to put reqAdjREOP inside THAT window; then
 // translate that spread to a reference-TUR reliability input (recREOP).
 // recREOP is not the observed pass probability and is not fed directly into
@@ -1283,14 +1288,14 @@ export function buildRecommendationCandidateDSFromLimits(TUR_in, TUR_solve, reqA
 }
 
 // ── modRiskBackend › RecommendMitigation_DS ──────────────────────────────────
-// VBA summary (final V8.00, RecommendMitigation_DS):
+// VBA summary (V8.02, RecommendMitigation_DS):
 //   Private Function RecommendMitigation_DS(TUR_in, REOP_current, TUR_solve, GB_L_cur, GB_H_cur, _
 //                                           mu, LTL, UTL, XCAL, reqPFA, reqAdjREOP) As RecResult
 //       ' Guard: reqPFA in [0,1), reqAdjREOP in (0,1) -> "target input error"
 //       ' Try g = 1. If PFAPassesAtDisplayedPrecision(PFA, reqPFA) -> Found, recGB = 1.
-//       ' Else bracket the smallest feasible g in [0,1] (OPT_SEARCH_ITERS = 32 bisection when
+//       ' Else bracket the smallest feasible g in [0,1] (80 bisections when
 //       ' g = 0 is infeasible), require PFAPassesAtDisplayedPrecision(PFA, reqPFA), then tighten g
-//       ' upward (32 iterations) keeping the largest g that still meets PFA.
+//       ' upward (80 iterations) keeping the largest g that still meets PFA.
 //   End Function
 // REOP_current is part of the VBA signature but unused in the body; kept for a
 // 1:1 signature match with the workbook.
@@ -1332,14 +1337,16 @@ export function recommendMitigationDS(TUR_in, REOP_current, TUR_solve, GB_L_cur,
   cand = buildRecommendationCandidateDS(TUR_in, TUR_solve, reqAdjREOP, gLow, mu, LTL, UTL, XCAL);
   if (!cand.ok) {
     // Bisect to find the smallest guard-band ratio that yields a valid candidate.
-    for (let i = 1; i <= OPT_SEARCH_ITERS; i++) {
+    for (let i = 1; i <= GB_SEARCH_ITERS; i++) {
       const gMid = 0.5 * (gLow + gHigh);
+      const settled = searchIsSettled(gMid, gLow, gHigh);
       const c = buildRecommendationCandidateDS(TUR_in, TUR_solve, reqAdjREOP, gMid, mu, LTL, UTL, XCAL);
       if (c.ok) {
         gHigh = gMid;
       } else {
         gLow = gMid;
       }
+      if (settled) break;
     }
 
     gLow = gHigh;
@@ -1363,8 +1370,9 @@ export function recommendMitigationDS(TUR_in, REOP_current, TUR_solve, GB_L_cur,
   gHigh = 1;
 
   // Tighten: keep the largest g that still meets the PFA target.
-  for (let i = 1; i <= OPT_SEARCH_ITERS; i++) {
+  for (let i = 1; i <= GB_SEARCH_ITERS; i++) {
     const gMid = 0.5 * (bestGB + gHigh);
+    const settled = searchIsSettled(gMid, bestGB, gHigh);
     const c = buildRecommendationCandidateDS(TUR_in, TUR_solve, reqAdjREOP, gMid, mu, LTL, UTL, XCAL);
     if (c.ok) {
       if (pfaPassesAtDisplayedPrecision(c.r.pPFA, reqPFA)) {
@@ -1377,6 +1385,7 @@ export function recommendMitigationDS(TUR_in, REOP_current, TUR_solve, GB_L_cur,
     } else {
       gHigh = gMid;
     }
+    if (settled) break;
   }
 
   RR.Found = true;
@@ -1422,7 +1431,7 @@ export function buildRecommendationCandidateSS(TUR_in, TUR_solve, reqAdjREOP_sin
 }
 
 // ── modRiskBackend › BuildRecommendationCandidate_SS_FromLimit ──────────────
-// V8.00's active limit is normalized after inward resolution rounding. Re-solve
+// V8.02's active limit is normalized after inward resolution rounding. Re-solve
 // reliability at that limit; multiplying the unrounded recommendation cannot
 // account for the altered pass region.
 export function buildRecommendationCandidateSSFromLimit(TUR_in, TUR_solve, reqAdjREOP_single, activeGB, activeUUT, mode, mu, XCAL) {
@@ -1451,7 +1460,7 @@ export function buildRecommendationCandidateSSFromLimit(TUR_in, TUR_solve, reqAd
 }
 
 // ── modRiskBackend › RecommendMitigation_SS ──────────────────────────────────
-// VBA summary (final V8.00, RecommendMitigation_SS).
+// VBA summary (V8.02, RecommendMitigation_SS).
 // Same two-stage guard-band search as the DS solver, but single-sided. Note the
 // SS solver keeps the workbook's special status text on the exact-g=1 branch.
 // REOP_current_single is in the signature but unused in the body.
@@ -1495,14 +1504,16 @@ export function recommendMitigationSS(TUR_in, REOP_current_single, TUR_solve, ac
 
     cand = buildRecommendationCandidateSS(TUR_in, TUR_solve, reqAdjREOP_single, gLow, activeUUT, mode, mu, XCAL);
     if (!cand.ok) {
-      for (let i = 1; i <= OPT_SEARCH_ITERS; i++) {
+      for (let i = 1; i <= GB_SEARCH_ITERS; i++) {
         const gMid = 0.5 * (gLow + gHigh);
+        const settled = searchIsSettled(gMid, gLow, gHigh);
         const c = buildRecommendationCandidateSS(TUR_in, TUR_solve, reqAdjREOP_single, gMid, activeUUT, mode, mu, XCAL);
         if (c.ok) {
           gHigh = gMid;
         } else {
           gLow = gMid;
         }
+        if (settled) break;
       }
 
       gLow = gHigh;
@@ -1525,8 +1536,9 @@ export function recommendMitigationSS(TUR_in, REOP_current_single, TUR_solve, ac
 
     gHigh = 1;
 
-    for (let i = 1; i <= OPT_SEARCH_ITERS; i++) {
+    for (let i = 1; i <= GB_SEARCH_ITERS; i++) {
       const gMid = 0.5 * (bestGB + gHigh);
+      const settled = searchIsSettled(gMid, bestGB, gHigh);
       const c = buildRecommendationCandidateSS(TUR_in, TUR_solve, reqAdjREOP_single, gMid, activeUUT, mode, mu, XCAL);
       if (c.ok) {
         if (pfaPassesAtDisplayedPrecision(c.r.pPFA, reqPFA_single)) {
@@ -1539,6 +1551,7 @@ export function recommendMitigationSS(TUR_in, REOP_current_single, TUR_solve, ac
       } else {
         gHigh = gMid;
       }
+      if (settled) break;
     }
 
     RR.Found = true;
@@ -1592,7 +1605,7 @@ export function pfaPassesAtDisplayedPrecision(actualPFA, requiredPFA) {
 }
 
 // ── modRiskBackend › RecommendREOPOnly_DS ────────────────────────────────────
-// VBA summary (final V8.00, RecommendREOPOnly_DS):
+// VBA summary (V8.02, RecommendREOPOnly_DS):
 //   Private Function RecommendREOPOnly_DS(TUR_in, REOP_current, TUR_solve, GB_L_cur, GB_H_cur, _
 //                                         mu, LTL, UTL, XCAL, reqPFA, reqAdjREOP) As RecResult
 //       ' Hold the current GB fixed. Bracket REOP in (1e-9, maxREOP_solve]; if
@@ -1624,14 +1637,16 @@ export function recommendREOPOnlyDS(TUR_in, REOP_current, TUR_solve, GB_L_cur, G
     }
 
     let lo = 0.000000001;
-    // V8.00 first brackets the lowest internal reference REOP satisfying the
+    // V8.02 first brackets the lowest internal reference REOP satisfying the
     // observed/test-point REOP target, independent of PFA. The second search
     // starts at that boundary; a single combined search is not equivalent.
-    for (let i = 1; i <= OPT_SEARCH_ITERS; i++) {
+    for (let i = 1; i <= REOP_SEARCH_ITERS; i++) {
       const mid = .5 * (lo + hi);
+      const settled = searchIsSettled(mid, lo, hi);
       const Rmid = evaluateCaseDS(TUR_in, mid, TUR_solve, GB_L_cur, GB_H_cur, mu, LTL, UTL, XCAL);
       if (Rmid.OK && Rmid.pObs >= reqAdjREOP - REC_TOL) hi = mid;
       else lo = mid;
+      if (settled) break;
     }
     lo = hi;
     const Rlo = evaluateCaseDS(TUR_in, lo, TUR_solve, GB_L_cur, GB_H_cur, mu, LTL, UTL, XCAL);
@@ -1650,8 +1665,9 @@ export function recommendREOPOnlyDS(TUR_in, REOP_current, TUR_solve, GB_L_cur, G
     hi = Math.min(Math.max(Rcur.maxREOP_solve, .000000001), .999999999);
     let Rbest = Rhi;
 
-    for (let i = 1; i <= OPT_SEARCH_ITERS; i++) {
+    for (let i = 1; i <= REOP_SEARCH_ITERS; i++) {
       const mid = 0.5 * (lo + hi);
+      const settled = searchIsSettled(mid, lo, hi);
       const Rmid = evaluateCaseDS(TUR_in, mid, TUR_solve, GB_L_cur, GB_H_cur, mu, LTL, UTL, XCAL);
 
       if (riskTargetsMet(Rmid, reqPFA, reqAdjREOP)) {
@@ -1660,6 +1676,7 @@ export function recommendREOPOnlyDS(TUR_in, REOP_current, TUR_solve, GB_L_cur, G
       } else {
         lo = mid;
       }
+      if (settled) break;
     }
 
     RR.Found = true;
@@ -1679,7 +1696,7 @@ export function recommendREOPOnlyDS(TUR_in, REOP_current, TUR_solve, GB_L_cur, G
 }
 
 // ── modRiskBackend › RecommendREOPOnly_SS ────────────────────────────────────
-// VBA summary (final V8.00, RecommendREOPOnly_SS). Single-sided analogue: the
+// VBA summary (V8.02, RecommendREOPOnly_SS). Single-sided analogue: the
 // REOP search range is bounded by Min/MaxAchievableSinglePass, and the low end
 // is nudged off the exact one-sided 50% asymptote.
 export function recommendREOPOnlySS(TUR_in, REOP_current, TUR_solve, activeGB, activeUUT, mode, mu, XCAL, reqPFA, reqAdjREOP) {
@@ -1706,6 +1723,9 @@ export function recommendREOPOnlySS(TUR_in, REOP_current, TUR_solve, activeGB, a
       return RR;
     }
 
+    // Avoid exact one-sided 50% when it is only an asymptotic solution.
+    if (Math.abs(lo - 0.5) < 0.000000001) lo = lo + 0.000000001;
+
     const Rhi = evaluateCaseSS(TUR_in, hi, TUR_solve, activeGB, activeUUT, mode, mu, XCAL);
     if (!riskTargetsMet(Rhi, reqPFA, reqAdjREOP)) {
       RR.Found = false;
@@ -1713,16 +1733,15 @@ export function recommendREOPOnlySS(TUR_in, REOP_current, TUR_solve, activeGB, a
       return RR;
     }
 
-    // Avoid exact one-sided 50% when it is only an asymptotic solution.
-    if (Math.abs(lo - 0.5) < 0.000000001) lo = lo + 0.000000001;
-
-    // Match V8.00's two-stage search: find the observed-REOP-compliant lower
+    // Match V8.02's two-stage search: find the observed-REOP-compliant lower
     // edge, then (only if necessary) increase reference REOP to satisfy PFA.
-    for (let i = 1; i <= OPT_SEARCH_ITERS; i++) {
+    for (let i = 1; i <= REOP_SEARCH_ITERS; i++) {
       const mid = .5 * (lo + hi);
+      const settled = searchIsSettled(mid, lo, hi);
       const candidate = evaluateCaseSS(TUR_in, mid, TUR_solve, activeGB, activeUUT, mode, mu, XCAL);
       if (candidate.OK && candidate.pObs >= reqAdjREOP - REC_TOL) hi = mid;
       else lo = mid;
+      if (settled) break;
     }
     lo = hi;
     let Rmid = evaluateCaseSS(TUR_in, lo, TUR_solve, activeGB, activeUUT, mode, mu, XCAL);
@@ -1740,8 +1759,9 @@ export function recommendREOPOnlySS(TUR_in, REOP_current, TUR_solve, activeGB, a
     hi = Math.min(maxFeasible, .999999999);
     let Rbest = Rhi;
 
-    for (let i = 1; i <= OPT_SEARCH_ITERS; i++) {
+    for (let i = 1; i <= REOP_SEARCH_ITERS; i++) {
       const mid = 0.5 * (lo + hi);
+      const settled = searchIsSettled(mid, lo, hi);
       Rmid = evaluateCaseSS(TUR_in, mid, TUR_solve, activeGB, activeUUT, mode, mu, XCAL);
 
       if (riskTargetsMet(Rmid, reqPFA, reqAdjREOP)) {
@@ -1750,6 +1770,7 @@ export function recommendREOPOnlySS(TUR_in, REOP_current, TUR_solve, activeGB, a
       } else {
         lo = mid;
       }
+      if (settled) break;
     }
 
     RR.Found = true;
@@ -1878,7 +1899,7 @@ export function getRPairForInterval(modelCode, RBase, RFinal, originalReferenceR
   const useTrue = modelCode === "E2" || modelCode === "W2";
   let originalR = useTrue ? RBase.pTrue : RBase.pObs;
   let newTargetR = useTrue ? RFinal.pTrue : RFinal.pObs;
-  // V8.00: single-sided exponential/Weibull aging acts on excess reliability
+  // Since V8.00, single-sided exponential/Weibull aging acts on excess reliability
   // q = 2R - 1, mapping R=1 to q=1 and the 50% asymptote to q=0.
   if (useSingleSidedFloor) {
     originalR = singleToEffectiveREOP(originalR);
@@ -1916,7 +1937,7 @@ export function validateDecayModel(raw) {
 }
 
 // ── modRiskBackend › WriteIntervalFromFinalRisk (pure decision half) ─────────
-// VBA summary (final V8.00, WriteIntervalFromFinalRisk). The workbook writes the
+// VBA summary (V8.02, WriteIntervalFromFinalRisk). The workbook writes the
 // interval and status into cells; this pure port reproduces the SAME decision
 // tree and returns { ok, interval, issue } for computeOneRow8 to
 // place. modelOK/intervalInputOK/betaOK plus their issue strings mirror the VBA

@@ -1,63 +1,104 @@
-# Uncertalytics mathematical audit — Excel V8.00
+# Uncertalytics mathematical audit: Unc Tool V8.02
 
 | Audit record | Value |
 | --- | --- |
-| Reference | Final Excel V8.00 release |
-| Audit date | 13 November 2026 |
-| Audited implementation | [`212f6a2`](https://github.com/bbaker5150/Metrology-Workbench/commit/212f6a296a27234c3d9e98a182ca3c777025862b) |
-| Comparison baseline | `1732ef8` |
+| Reference | `Unc Tool v8.02-Unlocked.xlsm` |
+| Workbook SHA-256 | `b3076da52f02c00409552296498fe5e4d0150871fe89d072fb030288801eeebd` |
+| Audit date | 31 December 2026 |
+| Previous reference | V8.00, `8410cc4812276aff5973c1ac50abd6ef3a6d13ecd114240f418e3b80121d223d` (audited 13 November 2026) |
 
-## Review summary
+## How to compare the VBA with this code
 
-Uncertalytics matches every saved risk result in the supplied final-release
-workbook within the stated numerical tolerances. The resolution-aware guardband
-and calibration-interval calculation was already present in the baseline.
-The audit corrected surrounding tolerance, uncertainty, correlation, input-mapping,
-and presentation differences. The focused verification passed 738 tests in 42 files.
+From `Frontend/workbench`:
 
-This is the consolidated audit reference. Detailed Excel-equivalent equations,
-procedure names, and implementation rationale remain in the source comments.
-Use the crosswalk below to move from a workbook procedure to the corresponding
-code and tests. The historical capture provenance retained here explains existing
-fixtures; it does not designate an older workbook as the current authority.
+```sh
+npm run parity:vba -- "/path/to/Unc Tool v8.02-Unlocked.xlsm" --report side-by-side.html
+```
 
-The evidence supports the reviewed numerical paths and saved cases. It is not a
-claim of bitwise identity for all possible inputs, fresh desktop-Excel execution
-of every case, auditor sign-off, or completed release validation. Explicit app
-extensions and verification limits are recorded below.
+It takes about half a minute, needs no Excel, and only reads the workbook. It:
 
-## Reference and evidence
+1. lists every VBA procedure and constant block that changed since the version
+   recorded in [release.json](../../../../../scripts/vba-parity/release.json), with the
+   file and line of the app code to update;
+2. runs the workbook's own VBA and the app on the same inputs and compares every
+   output;
+3. writes a page that shows each VBA procedure next to the code that ports it.
 
-The supplied workbook identifies itself as V8.00 in `MAIN!A1`. Its SHA-256 is:
+The page contains the author's VBA. Do not commit it, or the workbook: this
+repository is public. `release.json` holds only procedure names and hashes.
 
-`8410cc4812276aff5973c1ac50abd6ef3a6d13ecd114240f418e3b80121d223d`
+Code is matched to VBA by the heading above each port, for example
+`// ── modRiskBackend › RecommendMitigation_DS ──`. A test fails if a heading names
+a procedure the workbook does not have, or if a procedure has neither a port nor
+a reason in [coverage.mjs](../../../../../scripts/vba-parity/coverage.mjs).
 
-The workbook was inspected read-only: literal saved cells, hidden data tables,
-formats, and extracted VBA. It was not modified or executed in desktop Excel in
-this audit. The repository contains only the minimal numerical fixtures and cell
-mappings needed for review, not the workbook, analyst/device records, or its VBA
-project. Procedure names below refer to the supplied workbook's extracted source.
+### When a new version arrives
 
-Evidence is deliberately separated:
+1. Run the command above on the new workbook.
+2. Port each changed procedure it lists, and update the VBA quoted beside it.
+3. Run it again until it reports no numerical differences.
+4. Record the version: add `--accept "V8.03"`.
+5. Add the version's hash, its changes and any open question to this file.
 
-1. **Final saved outputs:** [finalRelease8Vectors.json](finalRelease8Vectors.json) contains six populated
-   Type 1 / E1 rows (`MAIN` rows 5–9 and 11), five distinct inputs and one duplicate.
-   All 120 numeric outputs are compared, together with the corresponding bridge
-   fields. The extractor also verifies the hidden `RISK_DATA` values; saved
-   scratch status strings are asserted only for the matching last-calculated row.
-2. **Source review:** normal probabilities, integration, variance inference,
-   tolerance types, mitigation, intervals, budget coverage, equation propagation,
-   Monte Carlo, and app input/output routing were compared to final VBA procedures.
-   New source/algebraic regressions are identified as such, not called Excel captures.
-3. **Historical Excel captures:** the 786 Beta.7 vectors and 48 bias-workflow vectors
-   remain unchanged. They provide broad regression coverage for six tolerance
-   types and all five interval models. They were not recaptured against final V8.00
-   here and must not be relabeled as final native-Excel executions.
+## Result
 
-The untouched baseline already matched all six final saved cases: maximum absolute
-numerical difference was approximately `7.845e-13`. The flowmeter guardband change
-was already incorporated during the Beta.7 migration. This audit preserves it,
-adds final-release evidence, and corrects surrounding gaps described below.
+Every output of every case agrees between the V8.02 VBA and the app.
+
+| Evidence | Cases | Largest difference |
+| --- | --- | --- |
+| Workbook VBA run in LibreOffice, all outputs ([release802.test.js](release802.test.js)) | 840 rows | 3e-14 absolute |
+| Workbook VBA translated to JavaScript (`parity:vba`) | 29,134 rows, 464,630 numbers | 6.0e-10 relative |
+| Tolerance terms, limits, rounding, divisors, TAR/TUR, budget, source correlation, Taylor and Monte Carlo arithmetic (`parity:vba`) | about 46,000 values | 2e-14 relative |
+| One V8.02 row calculated and saved by desktop Excel | 1 row | under 1e-11 relative |
+| Coverage factor against SciPy's normal and t quantiles | 98 | 2e-10 relative |
+
+What this does not show:
+
+- Desktop Excel was not run. LibreOffice and the translator execute the same VBA,
+  and agree with each other and with the one row Excel saved. `TInv`, `NormSInv`
+  and formula evaluation belong to Excel, not to the VBA, and were checked separately.
+- Inputs are unlimited, so no test can cover all of them. The cases combine all
+  six tolerance types, five interval models, biases, starting guardbands,
+  resolutions, blank cells and invalid entries, plus seeded random rows.
+- Monte Carlo was compared with the same random numbers on both sides. Excel's
+  random generator is different, so individual runs will not match.
+
+## What changed from V8.00 to V8.02
+
+| Change | Announced | App |
+| --- | --- | --- |
+| GB + Interval uses the Interval-only solution unless its own interval is longer. The original guardband is kept and is not rounded to resolution again. | Yes | Followed |
+| Two-sided guardbands shrink toward the **nominal**. V8.00 shrank them toward the **middle of the tolerance**. Only asymmetric tolerances (Type 2) change. | No | Followed |
+| Searches run 80 (guardband) and 90 (reliability) halvings. V8.00 ran 32. Results move in about the ninth digit. | No | Followed |
+| MAX REOP is reported when Assumed REOP is missing. | No | Followed |
+| Status texts for a missing TUR and for an Assumed REOP above the maximum. | No | Followed |
+
+### Questions for the workbook's author
+
+1. **Is the asymmetric guardband change intended?** The same physical limits and
+   mean, entered once as a bias and once as an off-centre nominal, gave the same
+   guardband in V8.00 and give different ones in V8.02.
+2. **Is the "interval-only fallback" status intended when no guardband is needed?**
+   At 100% guardband the two solutions differ only in about the sixth digit,
+   because Interval-only may land 0.00005 percentage points under its target. The
+   status therefore nearly always reports a fallback there. No result is affected.
+3. **Should the integration guard against stopping too early?** See below.
+
+### Known limits shared with the workbook
+
+The adaptive Simpson integration (`AS_RecT_DS`, `AS_RecT_SS`) accepts its first
+estimate when two coarse estimates agree by chance. In 160,000 random rows, six
+had a core PFA more than 5e-6 away from an independent calculation. The worst was a Type 4
+row that reports a PFA of 56.3% where 1.7% is correct (`rare-integration-5` in
+[release802Vectors.json](release802Vectors.json)); the others were off by at most
+3.3e-4. Among 206,293 rows with round inputs, 11 were off by more than 1e-5, the
+worst by 4.8e-4. Requiring a few subdivisions before accepting an estimate would
+fix it. The app keeps the workbook's behaviour until the author decides.
+
+### Not in the app
+
+The UUT Equation Tool (`frmUUTEquationTolerance`) derives a UUT tolerance from
+the tolerances of an equation's inputs. The app has no equivalent.
 
 ## Calculation contract
 
@@ -94,9 +135,14 @@ Blank or invalid results remain distinct from numerical zero.
 
 ## Guardband and calibration interval: reference case
 
-For the saved 160-point case:
+This case shows the resolution step on its own. V8.02 goes on to compare the
+result with Interval-only, whose 11.2766 is longer, and reports that instead:
+100% guardband, limits 159.6 / 160.4, PFA 0.02005. The step below still decides
+every case where the guardband earns the longer interval.
 
-| Quantity | Final release |
+For the saved 160-point case, before the comparison with Interval-only:
+
+| Quantity | V8.00, and V8.02 before the fallback |
 | --- | ---: |
 | UUT lower / upper limits | 159.6 / 160.4 |
 | Resolution | 0.1 |
@@ -127,14 +173,15 @@ to the displayed rounded limits gives about 73.2535% acceptance rather than 85%.
 
 ## Workbook-to-code crosswalk
 
-| Final workbook procedure / location | Application location | Audit conclusion |
+| Workbook procedure | Application location | Audit conclusion |
 | --- | --- | --- |
 | `NormalPDF`, `NormalCDF`, `NormalInvCDF`; sigma solvers; adaptive Simpson/PCA integration | [riskEngine8.js](riskEngine8.js) | Existing numerical approximations/constants retained; replacing them with another library could change parity. |
 | `EvaluateCase_DS/SS` | [riskEngine8.js](riskEngine8.js) | Existing deconvolution, true/observed probabilities, joint PFA/PFR, feasibility bounds match. |
-| `RecommendMitigation_DS/SS`, explicit-limit candidates | [riskEngine8.js](riskEngine8.js) | Existing continuous search and fixed-boundary re-solve match. |
+| `RecommendMitigation_DS/SS`, explicit-limit candidates | [riskEngine8.js](riskEngine8.js) | Continuous search with V8.02's 80 iterations, and fixed-boundary re-solve. |
+| `ComputeOneRow` | [computeOneRow8.js](computeOneRow8.js) | Row order, statuses and the Interval-only fallback. |
 | `ApplyResolutionToMitigation_DS/SS` | [resolutionMitigation8.js](resolutionMitigation8.js), [computeOneRow8.js](computeOneRow8.js) | Already updates multiplier, reference reliability, observed reliability and both risks before interval calculation. |
 | `PFAHundredthsOfPercent`, `PFAPassesAtDisplayedPrecision` | [riskEngine8.js](riskEngine8.js); risk breakdowns | Half-up comparison at 0.01 percentage points retained. Display derivations now use this predicate consistently. |
-| `RecommendREOPOnly_DS/SS` | [riskEngine8.js](riskEngine8.js) | Existing two-stage search and 32 iterations retained. |
+| `RecommendREOPOnly_DS/SS` | [riskEngine8.js](riskEngine8.js) | Two-stage search with V8.02's 90 iterations. |
 | `GetRPairForInterval`, `WriteIntervalFromFinalRisk` | [riskEngine8.js](riskEngine8.js), [computeOneRow8.js](computeOneRow8.js) | E1/W1 observed; E2/W2 true; Type 3/4 floor `q=2R−1`; D uses UUT variance ratio. Original acceptance curve retained. |
 | `UpdateToleranceOutputs`, physical GB and rounding helpers | [toleranceTypes8.js](toleranceTypes8.js); [uncertaintyMath.js](../uncertaintyMath.js) | Shared application rounding now uses the final inward-grid helpers, including negative values and valid zero boundaries. |
 | `RB_CopyMainInputsToScratch`, result copy routines | [riskAdapter8.js](riskAdapter8.js), [riskBridge8.js](riskBridge8.js), known/unknown wrappers | Resolution, native-unit biases, observed REOP and interval mappings checked. Scratch columns distinguished from MAIN columns in comments. |
@@ -143,7 +190,9 @@ to the displayed rounded limits gives about 73.2535% acceptance rather than 85%.
 | `CholeskyDecompose` | [correlationMath8.js](correlationMath8.js) | Shared by Taylor and Monte Carlo; invalid matrices rejected before a total is published. |
 | `RunMonteCarlo`, `ReadTrials`, `UpdateMonteCarloInfluenceFromSamples` | [monteCarloEngine8.js](monteCarloEngine8.js) | Normal inputs, Cholesky, N−1 sample variance and influence method retained; integer conversion and undefined influence reporting aligned. |
 
-## Release alignment decisions
+## Alignment decisions made for V8.00
+
+These still hold in V8.02.
 
 - **Inward tolerance rounding:** a negative lower limit such as −10.54 at resolution
   0.1 must round upward to −10.5, not downward to −10.6. Zero is a valid rounded
@@ -151,7 +200,7 @@ to the displayed rounded limits gives about 73.2535% acceptance rather than 85%.
   helpers as the risk engine, including near-grid floating-point handling.
 - **Initial single-sided limits:** convert the authored limit to measurement units
   and round it inward before either the known-value or unknown-value backend,
-  matching `frmUUTTolerance.cmdSave_Click`. For example, 9050 mV becomes a 9.1 V
+  matching `frmUUTTolerance.cmdOK_Click`. For example, 9050 mV becomes a 9.1 V
   lower limit at 100 mV resolution. This precedes the later mitigation rounding.
 - **Collapsed or inverted bands:** retain the actual rounded geometry and reject
   it for risk. Do not silently widen back to the unsnapped limits. Selected-point
@@ -184,7 +233,7 @@ to the displayed rounded limits gives about 73.2535% acceptance rather than 85%.
 
 ## Equation uncertainty and Monte Carlo
 
-The current Monte Carlo authority is final V8.00
+The current Monte Carlo authority is V8.02
 `frmCalEquationUncertainty.RunMonteCarlo`. Its statistical algorithm is unchanged
 from the earlier source port; final input conversion and undefined-influence
 handling are covered by the current tests.
@@ -223,7 +272,7 @@ one-for-one.
 
 ## Documented application differences
 
-- The final workbook still has a contradictory MAIN gate for Types 5/6: its generic
+- V8.02 still has a contradictory MAIN gate for Types 5/6: its generic
   minimum-input check requires numeric TUR, whereas the dedicated unknown-measurement
   handler requires blank TUR. The application intentionally routes directly to that
   handler. Literal MAIN routing is not claimed for these types. Their dedicated
@@ -268,6 +317,11 @@ not the date of a later documentation update, identifies each capture.
 | [biasWorkflowVectors.json](biasWorkflowVectors.json) | 48 workbook cases for known-value bias workflows and the historical translated unknown-boundary extension | Beta.7; captured 2026-09-16 |
 | [suppliedBiasParityVectors.json](suppliedBiasParityVectors.json) | 12 populated known-value rows and six blank unknown-value rows; blanks are not numerical zero | Beta.7 tolerance/bias workbook; supplied 2026-09-18 |
 
+[release802Expectations.fixtures.js](release802Expectations.fixtures.js) carries the
+Excel captures forward to V8.02's rules without calling the app, and leaves out
+the outputs an old capture cannot settle. [release802Vectors.json](release802Vectors.json)
+holds the V8.02 results for the same inputs.
+
 The first two sources have SHA-256
 `29a044c33581b8e5118dcc858b466830d92a6aca7ca06c95d36a0611095b97de`.
 The supplied tolerance/bias workbook has SHA-256
@@ -283,7 +337,7 @@ and [risk-bias-cases.mjs](../../../../../scripts/risk-bias-cases.mjs). A new cap
 must record its actual workbook/version/hash and remain separate from these
 historical fixtures. Never generate expected values from the implementation under test.
 
-## Reproducing the final saved-result check
+## Reproducing the V8.00 saved-result check
 
 From `Frontend/workbench`, with the supplied workbook available locally:
 
@@ -298,7 +352,7 @@ npx vitest run src/modules/uncertainty/utils/risk8/finalRelease8Parity.test.js s
 The extractor verifies the workbook hash and fails on a different source. To audit
 another release, review the source and update the extraction provenance deliberately.
 
-## Validation record
+## Validation record for V8.00
 
 At audited implementation `212f6a2`, the 2026-11-13 focused selection passed
 **738 tests in 42 files**. Documentation cleanup does not constitute a new run.
@@ -334,8 +388,9 @@ as validation of this commit.
 
 ## Suggested hand checks
 
-- Recreate the 160-point case above: 75% multiplier, 159.7–160.3 limits,
-  85% observed REOP, and 4.42133194649 interval in both selected and sidebar views.
+- Recreate the 160-point case above: 100% multiplier, 159.6–160.4 limits,
+  86.579% observed REOP, and 11.2766 interval in both selected and sidebar views.
+  With resolution 0.001 the guardband is kept: 97.25% multiplier and 11.6935 interval.
 - Change resolution to a value that collapses the tolerance band: the previous
   risk should clear. Restore the valid resolution: the original result returns.
 - Enter a negative lower limit or a single-sided limit expressed in a different

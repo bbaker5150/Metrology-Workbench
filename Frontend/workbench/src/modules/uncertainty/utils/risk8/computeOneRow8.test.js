@@ -49,11 +49,28 @@ describe("computeOneRow — blank and error rows", () => {
     expect(out.statusInt).toBe("solution not found");
   });
 
-  test("missing TUR -> 'missing required input'", () => {
+  test("missing TUR -> 'TUR missing or invalid'", () => {
     const out = computeOneRow({ ...symRow(), tur: "" });
     expect(out.tolType).toBe(1);
-    expect(out.statusCore).toBe("missing required input");
+    expect(out.statusCore).toBe("TUR missing or invalid");
     expect(out.obs).toBe("");
+  });
+
+  test("missing assumed REOP still reports MAX REOP", () => {
+    const { maxReop } = computeOneRow(symRow());
+    const out = computeOneRow({ ...symRow(), reop: "" });
+    expect(out.statusCore).toBe("Assumed REOP missing; MAX REOP only");
+    expect(out.maxReop).toBeCloseTo(maxReop, 14);
+    expect(out.obs).toBe("");
+    expect(out.statusMit).toBe("");
+  });
+
+  test("an assumed REOP above the maximum says which TUR limits it", () => {
+    const row = { ...symRow(), reop: 0.99, tur: 1 };
+    expect(computeOneRow(row).statusCore).toBe(
+      "Assumed REOP (99.00%) exceeds MAX REOP (95.00%) at test-point TUR = 1.. MAX REOP at actual test-point TUR = 95.00%.");
+    expect(computeOneRow({ ...row, turNeeded: 1.25, tur: 2 }).statusCore).toBe(
+      "Assumed REOP (99.00%) exceeds maximum achievable REOP (98.57%) at TUR Needed = 1.25. MAX REOP at actual test-point TUR = 99.99%.");
   });
 });
 
@@ -75,7 +92,8 @@ describe("computeOneRow — symmetric two-sided", () => {
   });
 
   test("both mitigation blocks resolve and project an interval", () => {
-    expect(out.statusMit).toMatch(/^solution found/);
+    // The default limits already meet the targets, so V8.02 reports Interval-only.
+    expect(out.statusMit).toBe("interval-only fallback; original GB retained");
     expect(typeof out.mitReop).toBe("number");
     expect(typeof out.gbInterval).toBe("number");
     expect(out.gbInterval).toBeGreaterThan(0);
@@ -130,7 +148,7 @@ describe("computeOneRow — interval decay issues surface in status", () => {
 
   test("Weibull model with beta projects an interval", () => {
     const out = computeOneRow({ ...symRow(), decayModel: "W1", weibullBeta: 2 });
-    expect(out.statusMit).toMatch(/^solution found/);
+    expect(out.statusMit).not.toMatch(/beta|not found/);
     expect(typeof out.gbInterval).toBe("number");
   });
 });

@@ -356,6 +356,7 @@ export function computeUncertaintyForPoint(point, sessionData) {
 
       if (componentsForBudgetTable.length === 0) return null;
 
+      // ── frmUncertaintyBudget › RecalculateBudget; frmCalEquationUncertainty › EffectiveDegreesFreedomFromDenom ──
       combinedUncertaintyPPM = Math.sqrt(totalVariancePPM);
       combinedUncertaintyAbsoluteBase = Math.sqrt(totalVarianceBase);
 
@@ -380,6 +381,7 @@ export function computeUncertaintyForPoint(point, sessionData) {
           : sum + Math.pow(compBase, 4) / dof;
       }, 0);
       effectiveDof = denominator > 0 ? numerator / denominator : Infinity;
+      // ── end ──
 
       const derivedNominalInBase = unitSystem.toBaseUnit(
         derivedNominalValue,
@@ -588,7 +590,9 @@ export function computePointRiskMetrics(
   const measRelCalc = Number.isFinite(assumedReliability)
     ? assumedReliability
     : reliability;
-  if (isNaN(reliability) || reliability <= 0 || reliability >= 1) return null;
+  // Workbook V8.02: core risk needs the assumed reliability, not the mitigation
+  // target. The target matters here only when it stands in for a blank assumption.
+  if (!Number.isFinite(assumedReliability) && !(reliability > 0 && reliability < 1)) return null;
 
   const nominalUnit = uutNominal.unit;
   // Blank units are a coherent native-number frame (scale 1); unknown named units still fail.

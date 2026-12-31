@@ -33,8 +33,8 @@
  * Coordinate origin: nominal is zero for both symmetric and asymmetric cases.
  * Type 2 uses delta=(L+U-2N)/(U-L), LTL=delta-1, UTL=delta+1.
  * Changing nominal while preserving the same physical mean changes mu and delta
- * together. Guardband contraction is about the tolerance midpoint, preserving
- * physical equivalence (covered by the Beta.7 paired regression cases).
+ * together. Since V8.02 guardbands contract toward the NOMINAL, so for a fixed
+ * pair of limits the recommended guardband depends on where the nominal sits.
  */
 
 import { computeRiskRow8 } from "./riskBridge8";
@@ -98,13 +98,14 @@ export function normalizeToleranceFrame(tolType, nominal, lowerLimit, upperLimit
   }
 }
 
+// ── modRiskBackend › RB_CopyMainInputsToScratch / RB_UUTResolutionByID ─────
 /**
  * Assemble the 8.0 fixed-column contract from app-shaped, native-unit risk
  * inputs. All physical quantities (nominal, limits, riskAverage, calBias, uCal,
  * resolution) must share the same native unit; TUR and the REOP/PFA fractions
  * are dimensionless.
  *
- * V8.00 field mapping. The engine uses RISK_CALC_SCRATCH row 7; MAIN row 5
+ * V8.02 field mapping. The engine uses RISK_CALC_SCRATCH row 7; MAIN row 5
  * has different column letters. Keep both in view during the workbook audit:
  *
  * App input           MAIN field/column             Scratch column
@@ -126,7 +127,7 @@ export function normalizeToleranceFrame(tolType, nominal, lowerLimit, upperLimit
  * resolution          UUT_TOL_DATA.Resolution      AE
  *
  * Resolution is a physical grid spacing in the same units as the limits, not
- * a normalized fraction. Final V8.00 ComputeRiskForMainRow loads AE before
+ * a normalized fraction. V8.02 ComputeRiskForMainRow loads AE before
  * ComputeOneRow; the recommendation therefore re-solves after inward rounding.
  * The extra measurement selector is app-only: "unknown" leaves nominal blank
  * and selects the workbook's type-5/6 boundary method.

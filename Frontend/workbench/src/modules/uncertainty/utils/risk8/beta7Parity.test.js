@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { computeOneRow } from './computeOneRow8';
 import committedVectors from './beta7Vectors.json';
 import { computeRiskRow8 } from './riskBridge8';
+import { expectedInRelease802, SEARCH_TOLERANCE } from './release802Expectations.fixtures';
 import { buildKnownMeasurementDiagnostics, buildKnownTwoSidedDiagnostics, toKnownMeasurementSummary, toKnownRiskDistribution } from './knownMeasurementRisk8';
 
 // Expected values come from Excel's own VBA execution. The capture script records
@@ -14,14 +15,15 @@ import { buildKnownMeasurementDiagnostics, buildKnownTwoSidedDiagnostics, toKnow
 const vectors = process.env.RISK_BETA7_CAPTURE
   ? JSON.parse(readFileSync(process.env.RISK_BETA7_CAPTURE, 'utf8').replace(/^\uFEFF/, ''))
   : committedVectors;
-describe('Beta.7 workbook parity', () => {
+// release802Expectations carries them forward to V8.02's two rule changes.
+describe('Beta.7 native-Excel captures under V8.02 rules', () => {
   it('matches every core and mitigation output across the captured matrix', () => {
     const failures = [];
     for (const vector of vectors.cases) {
       const actual = computeOneRow(vector.input);
-      for (const [key, expected] of Object.entries(vector.expected)) {
+      for (const [key, expected] of Object.entries(expectedInRelease802(vector))) {
         const received = actual[key];
-        const tolerance = 1e-10 + Math.abs(expected) * 1e-8;
+        const tolerance = 1e-10 + Math.abs(expected) * SEARCH_TOLERANCE;
         const equal = typeof expected === 'number'
           ? typeof received === 'number' && Number.isFinite(received) && Math.abs(received - expected) <= tolerance
           : received === expected;
@@ -67,12 +69,15 @@ describe('Beta.7 workbook parity', () => {
     }
   });
 
-  it('preserves equivalent physical biased and asymmetric tolerance results', () => {
+  // The same physical limits and mean, described once as a bias and once as an
+  // off-centre nominal. Beta.7 gave both the same guardband. V8.02 does not: it
+  // shrinks toward the nominal. Results at the original limits still agree.
+  it('gives the same risk without a guardband for a bias or an off-centre nominal', () => {
     for (const vector of vectors.cases.filter(v => v.id.startsWith('equivalent/symmetric/'))) {
       const counterpart = vectors.cases.find(v => v.id === vector.id.replace('/symmetric/', '/asymmetric/'));
       const first = computeOneRow(vector.input), second = computeOneRow(counterpart.input);
-      for (const key of ['pfa', 'pfr', 'obs', 'trueReop', 'gbMult', 'physGbLower', 'physGbUpper',
-        'mitPfa', 'mitPfr', 'mitReop', 'mitObs', 'gbInterval', 'intPfa', 'intPfr', 'intInterval']) {
+      if ((vector.input.initialGB || 1) !== 1) continue;
+      for (const key of ['pfa', 'pfr', 'obs', 'trueReop', 'intPfa', 'intPfr', 'intInterval']) {
         if (typeof first[key] === 'number') expect(second[key], `${vector.id}/${key}`).toBeCloseTo(first[key], 7);
         else expect(second[key]).toBe(first[key]);
       }
@@ -82,7 +87,7 @@ describe('Beta.7 workbook parity', () => {
   it('publishes unavailable risk, not zero or stale risk, for an impossible assumed reliability', () => {
     const input = vectors.cases.find(v => v.id === 'symmetric/assumed-0.99').input;
     const result = computeRiskRow8(input);
-    expect(result.out.statusCore).toBe('Assumed REOP exceeds MAX REOP');
+    expect(result.out.statusCore).toMatch(/^Assumed REOP \(99\.00%\) exceeds /);
     const summary = toKnownMeasurementSummary(result);
     expect(summary.riskAvailability).toBe('unavailable');
     for (const field of ['pfa', 'pfr', 'observedReop', 'trueReop', 'gbPfa', 'gbCalInt', 'noGbPfa'])

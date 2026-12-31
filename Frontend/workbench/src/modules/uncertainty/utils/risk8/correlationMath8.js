@@ -1,6 +1,7 @@
-/** Final V8.00 frmCalEquationUncertainty.CholeskyDecompose.
+/** V8.02 frmCalEquationUncertainty.CholeskyDecompose.
  * Shared by Taylor and Monte Carlo so both reject the same invalid matrices. */
 
+// ── frmCalEquationUncertainty › CholeskyDecompose; frmEqCorrelationMatrix › ValidateMatrixByCholesky ──
 /**
  * Strict workbook-style Cholesky decomposition.  A singular positive
  * semidefinite matrix is allowed; an invalid physical correlation matrix is

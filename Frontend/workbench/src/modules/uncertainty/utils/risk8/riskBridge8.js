@@ -65,19 +65,21 @@ export const RISK8_OUTPUT_FIELD_MAP = Object.freeze({
 });
 
 // ── modRiskBackend › RB_RowHasMinimumRiskInputs ──────────────────────────────
-// Final V8.00 modRiskBackend › RB_RowHasMinimumRiskInputs decides whether a row
+// V8.02 modRiskBackend › RB_RowHasMinimumRiskInputs decides whether a row
 // is complete enough to compute; if not, the workbook clears the row's risk
 // outputs and deletes its RISK record.
 //
-// EXISTING APP EXCEPTION (still needed in final V8.00): the literal bridge requires TUR,
-// Assumed_REOP, PFA_Required and REOP_Required for every type. Its dedicated
-// HandleUnknownMeasuredValue path, however, requires TUR to be blank and only
-// consumes ExpandedUncertainty (U_cal), the active physical limit, and the PFA
-// target for types 5/6. The product owner confirmed that the intended PFA-only
-// handler is authoritative. We therefore validate unknown-measurement rows
-// against the inputs that handler actually uses, before applying the generic
-// TUR/REOP gate to types 1-4. This is a deliberate, documented correction to
-// V8.00's unreachable MAIN-table path, not literal whole-workbook parity.
+// VBA: 'MAX REOP requires TUR and tolerance geometry, but not Assumed REOP
+//      'or the mitigation targets for known-measurement Types 1-4.
+//
+// APP EXCEPTION, types 5/6 (still needed in V8.02): the VBA gate requires TUR,
+// Assumed_REOP, PFA_Required and REOP_Required for unknown measurements. The
+// handler it leads to, WritePhysicalGBForUnknownMeasuredValue, fails unless TUR
+// is blank and only uses ExpandedUncertainty (U_cal), the physical limit and the
+// PFA target. Both cannot be true, so MAIN rows of types 5/6 never produce a
+// limit in the workbook. The product owner confirmed that the PFA-only handler
+// is what was intended, so the app checks the inputs that handler uses. This is
+// a deliberate difference from the workbook.
 export function rowHasMinimumRiskInputs(input) {
   // The workbook reads MAIN.TolType (written by the tolerance form). We derive
   // the same type from the physical limits so the gate is self-contained.
@@ -124,13 +126,7 @@ export function rowHasMinimumRiskInputs(input) {
       return false;
   }
 
-  // Full core-risk and mitigation inputs are required only for types 1-4.
-  if (!isNumericCell(input.tur)) return false;
-  if (!isNumericCell(input.reop)) return false;
-  if (!isNumericCell(input.pfaTarget)) return false;
-  if (!isNumericCell(input.reopTarget)) return false;
-
-  return true;
+  return isNumericCell(input.tur);
 }
 
 // ── modRiskBackend › RB_ApplyResolutionToScratchGB ───────────────────────────
@@ -140,7 +136,7 @@ export function rowHasMinimumRiskInputs(input) {
 // (inward), the upper limit rounds DOWN (inward). If the snapped limits cross,
 // both are replaced with "resolution too coarse". Non-numeric GB cells (e.g.
 // "check inputs") and a missing/invalid resolution are left untouched.
-// Historical standalone rounding utility; not called by the final V8.00 bridge.
+// Historical standalone rounding utility; not called by the V8.02 bridge.
 // Rounding after the risk solve would leave stale probabilities and intervals.
 // Mutates and returns `out`.
 export function applyResolutionToGB(out, resolution) {
@@ -172,6 +168,7 @@ export function applyResolutionToGB(out, resolution) {
   return out;
 }
 
+// ── modRiskBackend › RB_CopyScratchOutputsToMain / RB_CopyScratchOutputsToRiskTable ──
 /**
  * Map a computeOneRow output object to the workbook's MAIN/RISK field names.
  * Blank ("") outputs are passed through so a caller can clear the target cells.
@@ -185,6 +182,7 @@ export function toMainRiskFields(out) {
   return fields;
 }
 
+// ── modRiskBackend › ComputeRiskForMainRow ─────────────────────────────────
 /**
  * computeRiskRow8 — pure equivalent of ComputeRiskForMainRow.
  *

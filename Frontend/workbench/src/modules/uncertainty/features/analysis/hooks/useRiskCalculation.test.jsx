@@ -1,4 +1,4 @@
-import vectors from "../../../utils/risk8/beta7Vectors.json";
+import { release802 } from "../../../utils/risk8/release802.fixtures";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import { useRiskCalculation } from "./useRiskCalculation";
@@ -93,7 +93,7 @@ describe("useRiskCalculation single-sided validation", () => {
     });
     expect(result.current.riskResults.pfa).toBeCloseTo(2.07, 2);
     expect(result.current.riskResults.pfr).toBeCloseTo(3.18, 2);
-    const expected = vectors.cases.find(v => v.id === 'physical/pressure').expected;
+    const expected = release802('physical/pressure');
     expect(result.current.riskResults.gbPfa).toBeCloseTo(expected.mitPfa * 100, 8);
     expect(result.current.riskResults.gbPfr).toBeCloseTo(expected.mitPfr * 100, 8);
     expect(result.current.riskResults.gbCalInt).toBeCloseTo(expected.gbInterval, 8);

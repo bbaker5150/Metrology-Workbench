@@ -268,7 +268,7 @@ export function safeOptionalDouble(v, defaultValue) {
  * IV / Range / Floor tolerance builder  (frmUUTTolerance)
  * ========================================================================== */
 
-// ── frmUUTTolerance › IVTerm ─────────────────────────────────────────────────
+// ── frmUUTTolerance › IVTerm; frmTMDETolerance › IVTerm ────────────────────
 // VBA:
 //   Private Function IVTerm(nominal As Double, x As Double, unitMode As String) As Double
 //       Select Case unitMode
@@ -292,7 +292,7 @@ export function ivTerm(nominal, x, unitMode) {
   }
 }
 
-// ── frmUUTTolerance › RangeTerm ──────────────────────────────────────────────
+// ── frmUUTTolerance › RangeTerm; frmTMDETolerance › RangeTerm ──────────────
 // VBA:
 //   Private Function RangeTerm(rangeValue As Double, x As Double, unitMode As String) As Double
 //       Select Case unitMode
@@ -312,7 +312,7 @@ export function rangeTerm(rangeValue, x, unitMode) {
   }
 }
 
-// ── frmUUTTolerance › FloorTerm ──────────────────────────────────────────────
+// ── frmUUTTolerance › FloorTerm; frmTMDETolerance › FloorTerm ──────────────
 // VBA:
 //   Private Function FloorTerm(x As Double, unitMode As String) As Double
 //       Select Case unitMode
@@ -339,7 +339,7 @@ export function floorTerm(x, unitMode) {
  * Resolution rounding  (frmUUTTolerance)
  * ========================================================================== */
 
-// ── frmUUTTolerance › IsNearInteger ──────────────────────────────────────────
+// ── frmUUTTolerance › IsNearInteger; modRiskBackend › RB_IsNearInteger ─────
 // VBA:
 //   Private Function IsNearInteger(q As Double, ByRef nOut As Double) As Boolean
 //       nOut = Round(q, 0)
@@ -361,7 +361,7 @@ export function isNearInteger(q) {
   return { near: Math.abs(q - nOut) <= eps, nOut };
 }
 
-// ── frmUUTTolerance › CleanResolutionValue ───────────────────────────────────
+// ── frmUUTTolerance › CleanResolutionValue; modRiskBackend › RB_CleanResolutionValue ──
 // VBA:
 //   Private Function CleanResolutionValue(x As Double) As Double
 //       CleanResolutionValue = CDbl(Format$(x, "0.###############"))
@@ -421,7 +421,8 @@ export function roundLimitDownToResolution(x, res) {
 
 // ── modRiskBackend › WritePhysicalGBFromMultiplier ───────────────────────────
 // VBA (see modRiskBackend.bas lines ~1826-1866). Types 1-4:
-//   Types 1/2: GB lower/upper = midpoint +/- g * tolerance half-width.
+//   Types 1/2: GB lower = nominal - g*(nominal - lowerLimit),
+//              GB upper = nominal + g*(upperLimit - nominal).
 //   Type 3: GB lower = nominal - g*(nominal - lowerLimit).
 //   Type 4: GB upper = nominal + g*(upperLimit - nominal).
 // The VBA writes AM/AN and returns a Boolean; missing nominal returns False
@@ -442,8 +443,8 @@ export function writePhysicalGBFromMultiplier(tolType, inputs, g) {
       if (!need(lowerLimit) || !need(upperLimit)) return { ok: false, checkInputs: true, tolType };
       return {
         ok: true,
-        gbLower: (Number(lowerLimit) + Number(upperLimit)) / 2 - g * (Number(upperLimit) - Number(lowerLimit)) / 2,
-        gbUpper: (Number(lowerLimit) + Number(upperLimit)) / 2 + g * (Number(upperLimit) - Number(lowerLimit)) / 2,
+        gbLower: Number(nominal) - g * (Number(nominal) - Number(lowerLimit)),
+        gbUpper: Number(nominal) + g * (Number(upperLimit) - Number(nominal)),
       };
 
     case TOLTYPE_SS_LOWER:
@@ -468,7 +469,7 @@ export function writePhysicalGBFromMultiplier(tolType, inputs, g) {
 //   Type 5 (lower): GB lower = lowerLimit - U_cal * z_alpha / 1.96
 //   Type 6 (upper): GB upper = upperLimit + U_cal * z_alpha / 1.96
 // Requires TUR blank (this method uses U_cal directly) and U_cal > 0.
-// Final V8.00 rounds inward to resolution and returns actualPFA from the normal tail
+// V8.02 rounds inward to resolution and returns actualPFA from the normal tail
 // at the final physical limit, rather than echoing alpha. No nominal is needed.
 // Returns { ok, gbLower? / gbUpper?, actualPFA } or a failed-input record.
 export function writePhysicalGBForUnknownMeasuredValue(tolType, inputs, alpha) {

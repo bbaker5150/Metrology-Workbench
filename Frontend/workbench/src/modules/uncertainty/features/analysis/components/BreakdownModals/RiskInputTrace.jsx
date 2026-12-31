@@ -2,6 +2,7 @@ import React from "react";
 import { formatSignificant } from "../../../../utils/digitGrouping";
 import { getUnitDisplayLabel, unitSystem } from "../../../../utils/uncertaintyMath";
 import { resolveMeasurementBias } from "../../../../utils/measurementBias";
+import { INTERVAL_ONLY_FALLBACK_STATUS } from "../../../../utils/risk8/computeOneRow8";
 const value = number => number !== null && number !== undefined && Number.isFinite(Number(number)) ? formatSignificant(number, 7) : "Not available";
 const standard = (component, unit) => component.value_native ?? (component.isBaseUnitValue
   ? component.value / (unitSystem.units[component.unit_native || component.unit || unit]?.to_si || 1) : component.value);
@@ -38,8 +39,20 @@ const meanings = {
   calint: "The proposed calibration interval uses the reliability needed without guardbanding and the selected aging model.",
   measrel: "This is the reliability needed to meet the risk target without guardbanding.",
 };
+// The Interval-only solution keeps the original acceptance limits, so these
+// results are not from a new guardband and are not rounded again.
+const fallbackMeanings = {
+  gblow: "This is the original lower acceptance limit. The Interval-only solution keeps it unchanged.",
+  gbhigh: "This is the original upper acceptance limit. The Interval-only solution keeps it unchanged.",
+  gbpfa: "This is false-accept probability using the Interval-only solution, which keeps the original acceptance limits.",
+  gbpfr: "This is false-reject probability using the Interval-only solution, which keeps the original acceptance limits.",
+  gbcalint: "The proposed calibration interval is the Interval-only one, because a new guardband would not lengthen it.",
+  gbmeasrel: "This is the reliability needed to meet the risk target with the original acceptance limits.",
+};
 export default function RiskInputTrace({ modalType, results, trace }) {
-  if (!trace?.point) return <p>{meanings[modalType]}</p>;
+  const fallback = results?.risk8?.out?.statusMit === INTERVAL_ONLY_FALLBACK_STATUS;
+  const meaning = (fallback && fallbackMeanings[modalType]) || meanings[modalType];
+  if (!trace?.point) return <p>{meaning}</p>;
   const { point, session, calculation = {} } = trace;
   const unit = getUnitDisplayLabel(results.nativeUnit || point.testPointInfo?.parameter?.unit || "");
   const unknown = results.riskMethod === "risk8-pfa-boundary";
@@ -47,7 +60,7 @@ export default function RiskInputTrace({ modalType, results, trace }) {
   const groups = calculation.calculatedBudgetGroups || point.calculatedBudgetGroups || [];
   const rows = groups.length ? groups : [{ id: "budget", label: "Measurement uncertainty budget", components: calculation.calculatedBudgetComponents || point.calculatedBudgetComponents || [], results: {} }];
   return <div className="risk-input-trace">
-    <p>{meanings[modalType]}</p>
+    <p>{meaning}</p>
     <section className="breakdown-step"><h5>1. Start with the specification and measurement</h5>
       <p>{unknown ? "No measured value is known. The model calculates an acceptance boundary from uncertainty and the requested false-accept risk; it cannot calculate population false-reject risk or reliability." : "The lower and upper specification limits define conforming true values. Acceptance limits define which observed readings pass. A missing side means the specification is open in that direction."}</p>
       <dl><dt>Nominal measurement</dt><dd>{value(results.nominalValue)} {unit}</dd><dt>Lower / upper specification limits</dt><dd>{value(results.LLow)} / {value(results.LUp)} {unit}</dd></dl>

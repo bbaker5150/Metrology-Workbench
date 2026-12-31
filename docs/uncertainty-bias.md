@@ -2,7 +2,7 @@
 
 This guide describes bias ownership and editing. Mathematical traceability,
 workbook provenance and test evidence are in the
-[final V8.00 audit](../Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md).
+[V8.02 audit](../Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md).
 Implementation comments in
 [measurementBias.js](../Frontend/workbench/src/modules/uncertainty/utils/measurementBias.js)
 explain source aggregation and its distinction from Excel uncertainty propagation.

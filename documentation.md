@@ -52,7 +52,7 @@ several independent lab tools behind one launcher.
 | Tool (launcher card) | Module id | Route | What it does |
 | --- | --- | --- | --- |
 | **Run Calibration** | `ac-shunt` | `#/ac-shunt` | Drives lab instruments over GPIB/VISA to run AC–DC difference calibrations of AC current shunts, with live charts, stability tracking, Type A statistics, corrections management, and multi-viewer observation. |
-| **Uncertainty Budget** ("Uncertalytics") | `uncertainty` | `#/uncertalytics` | A full measurement-uncertainty and decision-risk tool: Type A/B budgets, instrument libraries, derived (equation-based) measurements, workbook-equivalent equation Monte Carlo, and the lab's final V8.00 risk engine (PFA/PFR/TUR, guard bands, calibration intervals). |
+| **Uncertainty Budget** ("Uncertalytics") | `uncertainty` | `#/uncertalytics` | A full measurement-uncertainty and decision-risk tool: Type A/B budgets, instrument libraries, derived (equation-based) measurements, workbook-equivalent equation Monte Carlo, and the lab's V8.02 risk engine (PFA/PFR/TUR, guard bands, calibration intervals). |
 | **Report of Calibration** | `reports` | `#/report-of-calibration` | Builds ROC documents from manual input, Excel import, or AC-shunt session data, and exports a PDF and an NPSL-format Excel workbook. |
 
 The Uncertainty tool also ships on its own as a single HTML file hosted in
@@ -756,7 +756,7 @@ passed as a prop only in the workbench, so the standalone build never bundles it
      production draws are random, not a persisted deterministic sequence.
      Coverage remains `U = k × u_c`, not a shortest empirical coverage interval.
 3. `features/analysis/hooks/useRiskCalculation.js` → `utils/risk8/*` compute
-   decision risk against the supplied final V8.00 `modRiskBackend` reference.
+   decision risk against the supplied V8.02 `modRiskBackend` reference.
    The [mathematical audit](Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md)
    identifies source procedures, numerical evidence and intentional app differences.
    - `computeOneRow8.js` reproduces the workbook row contract: nominal, limits,
@@ -1066,7 +1066,9 @@ route in `src/standalone/sharepoint/axiosSharePointAdapter.js` with matching
 the SharePoint deployment. New fields *inside* a session need no changes,
 because sessions are stored whole.
 
-**Change risk math.** Start from the approved final-workbook hash and procedure
+**Change risk math.** `npm run parity:vba -- <workbook.xlsm>` lists the VBA that
+changed in a new workbook, the app code to update, and any numerical difference.
+Start from the approved workbook hash and procedure
 crosswalk in the [mathematical audit](Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md).
 Update nearby Excel-equivalent comments and independent expected-value tests.
 The final fixture extractor reads saved cells; the older Beta.7 capture script
@@ -1126,6 +1128,6 @@ fresh final-release Excel execution.
 ### Documentation index
 
 Use [docs/README.md](docs/README.md) for current operating and development guides.
-The [final V8.00 mathematical audit](Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md)
+The [V8.02 mathematical audit](Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md)
 is the single audit overview; detailed calculation explanations remain beside the
 implementation. Historical tasking and completion notes are preserved in Git history.

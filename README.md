@@ -9,7 +9,7 @@ also ships as a standalone SharePoint application from the same source tree.
 
 - [Codebase guide](documentation.md): architecture, data flow and implementation locations.
 - [Documentation index](docs/README.md): current operating and development guides.
-- [Uncertalytics mathematical audit](Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md): final V8.00 reference, code crosswalk, evidence and limitations.
+- [Uncertalytics mathematical audit](Frontend/workbench/src/modules/uncertainty/utils/risk8/FINAL_V8_AUDIT.md): V8.02 reference, code crosswalk, evidence and limitations.
 - [Frontend commands](Frontend/workbench/README.md): development, builds and Notes editor.
 - [Contribution workflow](AGENTS.md): focused checks, push, hands-on testing and release validation order.
 

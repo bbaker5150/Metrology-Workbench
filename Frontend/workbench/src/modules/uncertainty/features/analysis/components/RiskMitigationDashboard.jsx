@@ -16,11 +16,17 @@ const RiskMitigationDashboard = ({ results, onShowBreakdown, activeModals = [] }
 
   // Formatters that gracefully degrade to "N/A" when the math engine could not
   // converge on guard-band limits.
-  const fmtPct = (v) => (typeof v === "number" ? `${v.toFixed(4)} %` : "N/A");
+  const fmtPct = (v) => (Number.isFinite(v) ? `${v.toFixed(4)} %` : "N/A");
+  // Session targets keep the digits that were entered. A blank one is N/A: risk is
+  // calculated without the mitigation targets.
+  const fmtTarget = (fraction) => (Number.isFinite(fraction) ? `${fraction * 100}%` : "N/A");
   const fmtNum = (v, d = 4) => (typeof v === "number" ? groupDigits(v.toFixed(d)) : "N/A");
   const fmtLimit = (v) =>
     typeof v === "number" ? groupDigits(v.toFixed(results.uutResolution + 1)) : "N/A";
-  const fmt = (v, p = 6) => (typeof v === "number" ? formatSignificant(v, p) : "N/A");
+  const fmt = (v, p = 6) => (Number.isFinite(v) ? formatSignificant(v, p) : "N/A");
+
+  // A budget of manual sources has no TMDE tolerance.
+  const fmtTmde = (v) => (Number.isFinite(v) ? `${fmt(v)} ${nativeUnit}` : "N/A");
 
   if (boundaryOnly) {
     const isLower = typeof guardBandInputs.uutLower === "number";
@@ -80,8 +86,8 @@ const RiskMitigationDashboard = ({ results, onShowBreakdown, activeModals = [] }
           <div className="risk-inputs-grid">
             <div className="risk-spec"><span className="risk-spec-label">Specification Limit</span><span className="risk-spec-value">{fmt(isLower ? guardBandInputs.uutLower : guardBandInputs.uutUpper)} {nativeUnit}</span></div>
             <div className="risk-spec"><span className="risk-spec-label">TUR</span><span className="risk-spec-value">{fmt(results.tur)}</span></div>
-            <div className="risk-spec"><span className="risk-spec-label">Required PFA</span><span className="risk-spec-value">{fmtPct((guardBandInputs.reqPFA || 0) * 100)}</span></div>
-            <div className="risk-spec"><span className="risk-spec-label">Measurement Reliability Target</span><span className="risk-spec-value">{fmtPct((guardBandInputs.measRelTarget || 0) * 100)}</span></div>
+            <div className="risk-spec"><span className="risk-spec-label">Required PFA</span><span className="risk-spec-value">{fmtPct(guardBandInputs.reqPFA * 100)}</span></div>
+            <div className="risk-spec"><span className="risk-spec-label">Measurement Reliability Target</span><span className="risk-spec-value">{fmtPct(guardBandInputs.measRelTarget * 100)}</span></div>
           </div>
         </section>
         <RiskGauge label={isLower ? "Lower Acceptance Limit" : "Upper Acceptance Limit"} value={`${fmt(isLower ? guardBand.GBLOW : guardBand.GBUP)} ${nativeUnit}`} accent="accent-guardband" active={isActive(isLower ? "gblow" : "gbhigh")} onClick={() => onShowBreakdown(isLower ? "gblow" : "gbhigh")} />
@@ -93,12 +99,12 @@ const RiskMitigationDashboard = ({ results, onShowBreakdown, activeModals = [] }
   }
 
   const inputSpecs = [
-    { label: "Calibration Interval", value: `${guardBandInputs.calibrationInt} months` },
-    { label: "Required PFA", value: `${guardBandInputs.reqPFA * 100}%` },
+    { label: "Calibration Interval", value: Number.isFinite(guardBandInputs.calibrationInt) ? `${guardBandInputs.calibrationInt} months` : "N/A" },
+    { label: "Required PFA", value: fmtTarget(guardBandInputs.reqPFA) },
     { label: "Required TUR", value: guardBandInputs.reqTUR },
     {
       label: "Measurement Reliability Target",
-      value: `${guardBandInputs.measRelTarget * 100}%`,
+      value: fmtTarget(guardBandInputs.measRelTarget),
     },
     {
       label: "Measurement Reliability Calculated/Assumed",
@@ -124,11 +130,11 @@ const RiskMitigationDashboard = ({ results, onShowBreakdown, activeModals = [] }
     },
     {
       label: "TMDE Lower Tolerance",
-      value: `${fmt(guardBandInputs.tmdeLower)} ${nativeUnit}`,
+      value: fmtTmde(guardBandInputs.tmdeLower),
     },
     {
       label: "TMDE Upper Tolerance",
-      value: `${fmt(guardBandInputs.tmdeUpper)} ${nativeUnit}`,
+      value: fmtTmde(guardBandInputs.tmdeUpper),
     },
   ];
 

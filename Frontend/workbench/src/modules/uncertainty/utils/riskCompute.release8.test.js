@@ -40,18 +40,20 @@ const sessionFor = point => ({
   },
 });
 
-describe("final V8.00 live risk routing", () => {
+describe("V8.02 live risk routing", () => {
   it("matches the released flowmeter solution through point/sidebar wiring", () => {
     const point = makePoint();
     const metrics = computePointRiskMetrics(point, sessionFor(point), true);
     expect(metrics?.riskMethod).toBe("risk8-two-sided-symmetric");
-    expect(metrics.gbLow).toBeCloseTo(159.7, 12);
-    expect(metrics.gbHigh).toBeCloseTo(160.3, 12);
-    expect(metrics.gbMult).toBeCloseTo(75, 8); // summary percentages, not fractions
-    expect(metrics.gbCalInt).toBeCloseTo(4.421331946491825, 6);
-    expect(metrics.gbObservedReop).toBeCloseTo(85, 8);
-    expect(metrics.gbMeasRel).toBeCloseTo(99.44290447016071, 6);
-    expect(metrics.gbPfa).toBeCloseTo(0.06006333430993438, 6);
+    // Rounded to 0.1 gpm, the guardband only earns 4.42 months. V8.02 answers
+    // with the saved Interval-only columns instead, at the original limits.
+    expect(metrics.gbLow).toBeCloseTo(159.6, 12);
+    expect(metrics.gbHigh).toBeCloseTo(160.4, 12);
+    expect(metrics.gbMult).toBe(100); // summary percentages, not fractions
+    expect(metrics.gbCalInt).toBeCloseTo(11.276605944760007, 6);
+    expect(metrics.gbObservedReop).toBeCloseTo(86.57909993806616, 6);
+    expect(metrics.gbMeasRel).toBeCloseTo(93.00450593212455, 6);
+    expect(metrics.gbPfa).toBeCloseTo(2.0049999998019152, 6);
   });
 
   it("invalidates a cached interval when the point's resolution changes", () => {
@@ -59,15 +61,16 @@ describe("final V8.00 live risk routing", () => {
     const cached = createRiskEvaluationCache(evaluate);
     const continuous = makePoint(0);
     const first = cached([continuous], sessionFor(continuous), true);
-    expect(first.metrics[continuous.id].gbCalInt).toBeGreaterThan(11);
+    expect(first.metrics[continuous.id].gbCalInt).toBeGreaterThan(11.7);
+    expect(first.metrics[continuous.id].gbMult).toBeLessThan(98);
     const rounded = { ...continuous, uutTolerance: { ...continuous.uutTolerance, resolution: 0.1 } };
     const session = sessionFor(continuous);
     cached([continuous], session, true);
     evaluate.mockClear();
     const result = cached([rounded], { ...session, testPoints: [rounded] }, true);
     expect(evaluate).toHaveBeenCalledTimes(1);
-    expect(result.metrics[rounded.id].gbCalInt).toBeCloseTo(4.421331946491825, 6);
-    expect(result.metrics[rounded.id].gbMult).toBeCloseTo(75, 8);
+    expect(result.metrics[rounded.id].gbCalInt).toBeCloseTo(11.276605944760007, 6);
+    expect(result.metrics[rounded.id].gbMult).toBe(100);
   });
 
   it("does not fall back to raw tolerance limits when the measuring grid collapses the band", () => {

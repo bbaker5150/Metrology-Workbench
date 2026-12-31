@@ -266,6 +266,21 @@ export const normalizeInlineManualComponent = ({
       ? relativeBudgetUnit(draft.unit) : toleranceNeedsNominal(draft.tolerance);
     return needsValue ? unresolvedComponent(resolved) : absoluteBudgetComponent(resolved, unitSystem);
   }
+  if (Number(referencePoint.value) === 0) {
+    // Nothing can be a fraction of zero, so solve at a stand-in value of 1 and
+    // keep only the physical uncertainty. Terms relative to the reading are 0
+    // at a zero reading; full-scale terms relate to the range and stay.
+    const tolerance = { ...draft.tolerance };
+    for (const key of ["reading", "floor", "readings_iv"]) if (relativeBudgetUnit(tolerance[key]?.unit)) delete tolerance[key];
+    const standard = draft.inputMode === "standard";
+    const relativeAmount = relativeBudgetUnit(draft.unit) && (standard || !toleranceHasMagnitude(draft.tolerance));
+    const resolved = normalizeInlineManualComponent({ component,
+      draft: { ...draft, tolerance, ...(relativeAmount ? { standardUncertainty: "", toleranceLimit: "" } : {}) },
+      referencePoint: { ...referencePoint, value: 1 } });
+    // Keep what was typed, so it applies again once the reading is not zero.
+    return { ...absoluteBudgetComponent(resolved, unitSystem), originalInput: { ...resolved.originalInput,
+      tolerance: draft.tolerance ?? {}, standardUncertainty: draft.standardUncertainty ?? "", toleranceLimit: draft.toleranceLimit ?? "" } };
+  }
   const type = draft.type === "A" ? "A" : "B";
   const inputMode =
     draft.inputMode === "standard"

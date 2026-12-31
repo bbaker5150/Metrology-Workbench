@@ -8,6 +8,7 @@ import {
   computeKnownTwoSidedRisk8,
   toKnownMeasurementSummary,
 } from "../../../../utils/risk8/knownMeasurementRisk8";
+import { INTERVAL_ONLY_FALLBACK_STATUS } from "../../../../utils/risk8/computeOneRow8";
 
 const engineResult = computeKnownMeasurementRisk8({
   tolerance: {
@@ -309,22 +310,58 @@ test.each(["tur", "tar"])("%s breakdown keeps nominal geometry separate from UUT
   expect(equations).not.toContain("d=|x-L|");
 });
 
-test("rounded flowmeter GB is identified as the final width, not the continuous optimum", () => {
+const texSource = () => Array.from(
+  document.querySelectorAll('annotation[encoding="application/x-tex"]'), node => node.textContent).join("\n");
+
+function renderFlowmeter(modalType, { upperLimit = 160.4, expandedUncertaintyNative = 0.31121426750953196, resolution }) {
   const engine = computeKnownTwoSidedRisk8({
-    nominal: 160, riskAverage: 160, lowerLimit: 159.6, upperLimit: 160.4,
-    expandedUncertaintyNative: 0.31121426750953196, tur: 1.2852881174149715,
-    assumedReop: .85, requiredReop: .85, turNeeded: 4, reqPFA: .02,
-    originalInterval: 18, resolution: .1,
+    nominal: 160, riskAverage: 160, lowerLimit: 159.6, upperLimit, expandedUncertaintyNative,
+    tur: (upperLimit - 159.6) / 2 / expandedUncertaintyNative,
+    assumedReop: .85, requiredReop: .85, turNeeded: 4, reqPFA: .02, originalInterval: 18, resolution,
   });
-  expect(engine.out.gbMult).toBeCloseTo(.75, 10);
-  render(<RiskBreakdownModal isOpen onClose={vi.fn()} modalType="gbmult"
+  render(<RiskBreakdownModal isOpen onClose={vi.fn()} modalType={modalType}
     data={{ results: { ...toKnownMeasurementSummary(engine), risk8: engine,
-      nominalValue: 160, LLow: 159.6, LUp: 160.4, nativeUnit: "gpm",
-      gbInputs: { reqPFA: .02, measRelTarget: .85, safeRes: .1 } }, inputs: {} }} />);
+      nominalValue: 160, LLow: 159.6, LUp: upperLimit, nativeUnit: "gpm",
+      gbInputs: { reqPFA: .02, measRelTarget: .85, safeRes: resolution } }, inputs: {} }} />);
+  return engine;
+}
+
+test("rounded flowmeter GB is identified as the final width, not the continuous optimum", () => {
+  const engine = renderFlowmeter("gbmult", { resolution: .001 });
+  expect(engine.out.gbMult).toBeCloseTo(.9725, 10);
   expect(screen.getByText(/reported multiplier is the final rounded width ratio/i)).toBeInTheDocument();
-  const equations = Array.from(document.querySelectorAll('annotation[encoding="application/x-tex"]'), node => node.textContent).join("\n");
+  expect(screen.queryByText("Interval-only solution used")).toBeNull();
+  const equations = texSource();
   expect(equations).toContain("g_{continuous}");
-  expect(equations).toContain("g_{final}=\\mathbf{0.7500000}");
+  expect(equations).toContain("g_{final}=\\mathbf{0.9725000}");
   expect(equations).toContain("Q(PFA(g,R_g))");
-  expect(equations).not.toContain("g^*=\\mathbf{0.7500000}");
+  expect(equations).not.toContain("g^*=\\mathbf{0.9725000}");
+});
+
+test("asymmetric guardband limits are derived from the nominal, not the middle of the tolerance", () => {
+  const { out } = renderFlowmeter("gblow", { upperLimit: 160.8, expandedUncertaintyNative: .4, resolution: .001 });
+  expect([out.physGbLower, out.physGbUpper]).toEqual([159.624, 160.753]);
+  expect(texSource()).toContain("GB_L=\\operatorname{roundUp}_{res}\\left(N-g_{continuous}(N-L)\\right)=\\mathbf{159.6240}");
+});
+
+// Rounded to 0.1 gpm the guardband earns 4.42 months; Interval-only earns 11.28.
+test.each(["gblow", "gbhigh", "gbmult", "gbpfa", "gbpfr", "gbcalint", "gbmeasrel"])(
+  "%s explains when V8.02 uses the Interval-only solution", (modalType) => {
+    renderFlowmeter(modalType, { resolution: .1 });
+    expect(screen.getByText("Interval-only solution used")).toBeInTheDocument();
+    expect(screen.getByText(/would not lengthen the calibration interval/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/after applying the guardband|recommended guardbanded acceptance limits|needed with guardbanding|risk target with guardbanding/);
+    const equations = texSource();
+    expect(equations).toContain("I_{int}=\\mathbf{11.27661}");
+    expect(equations).not.toContain("g_{continuous}");
+    expect(equations).not.toContain("GB_{final}");
+    expect(equations).not.toContain("roundUp");
+  });
+
+test("a single-sided guardband explains the Interval-only solution too", () => {
+  const risk8 = { ...engineResult, out: { ...engineResult.out, statusMit: INTERVAL_ONLY_FALLBACK_STATUS } };
+  render(<RiskBreakdownModal isOpen onClose={vi.fn()} modalType="gblow"
+    data={{ results: { ...toKnownMeasurementSummary(engineResult), risk8, nominalValue: 10, LLow: 9, nativeUnit: "V", gbInputs: {} }, inputs: {} }} />);
+  expect(screen.getByText("Interval-only solution used")).toBeInTheDocument();
+  expect(texSource()).toContain("GB=N-g_0(N-L)");
 });
