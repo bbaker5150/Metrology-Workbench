@@ -186,6 +186,8 @@ export function resolvePointBudgetComponents(point, sessionData, instruments = [
           name,
           sourceDisplayName: name,
           pendingReason: replacement.pendingReason || null,
+          specOverride: Boolean(replacement.specOverride),
+          specBaseline: replacement.specBaseline,
           authoredTolerance: replacement.authoredTolerance,
           toleranceLimit_native: replacement.toleranceLimit_native,
           value: replacement.value,

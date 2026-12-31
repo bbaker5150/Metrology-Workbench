@@ -44,7 +44,7 @@ import { instrumentRowSelectionFromEvent } from "../../../utils/instrumentCellSe
 import { SI_PREFIX_OPTIONS, prefixedUnitKey } from "../../../utils/siPrefixes";
 import { updateSharedDynamicDefinition } from "../../../utils/riskCompute";
 import { isEmptyDefinition, resolveDynamicComponent, availableDynamicDefinitions, canUseDynamicDefinition, createDynamicDefinition, dynamicDefinitionLabel, removeDynamicDefinitionFromPicker, validateBudgetEquation } from "../../../utils/dynamicBudgetComponents";
-import { budgetUnitMismatch } from "../../../utils/incompleteBudget";
+import { budgetChoiceUnitMismatch } from "../../../utils/incompleteBudget";
 import MeasurementAreaEntry from "../../../components/common/MeasurementAreaEntry";
 import { showFirstInstrumentHint } from "../../../utils/instrumentOnboarding";
 /**
@@ -95,7 +95,7 @@ import useProgressiveRows from "../../../hooks/useProgressiveRows";
 import useInstrumentTableLayout from "../../../hooks/useInstrumentTableLayout";
 import usePointerResize from "../../../hooks/usePointerResize";
 
-import { getBudgetRangeWarnings } from "../../../utils/pointDiagnostics";
+import { getPointRangeWarnings } from "../../../utils/pointDiagnostics";
 import { resizeTableColumn } from "../../../utils/fillTrailingColumn";
 import useTableSizeHistory, { TABLE_SIZE_RESET_EVENT } from "../../../hooks/useTableSizeHistory";
 export { getBudgetRangeWarnings } from "../../../utils/pointDiagnostics";
@@ -174,6 +174,7 @@ import {
   getBudgetComponentsFromTolerance,
   getUutResolutionComponent,
   resolveInstrumentTypeB,
+  isDistributionOverride,
 } from "../utils/budgetUtils";
 import { normalizeInlineManualComponent } from "../utils/manualComponentUtils";
 import {
@@ -13477,22 +13478,8 @@ function DetailedView({
   }, [sessionData.tmdes]);
 
   const budgetRangeWarningsByGroup = useMemo(
-    () =>
-      getBudgetRangeWarnings({
-        components: testPointData.components || [],
-        measurementType: testPointData.measurementType,
-        directNominal: uutNominal,
-        groups: calcResults?.calculatedBudgetGroups || [],
-        tmdes: [...relevantTmdes, ...(tmdeTolerancesData || [])],
-      }),
-    [
-      calcResults?.calculatedBudgetGroups,
-      relevantTmdes,
-      testPointData.components,
-      testPointData.measurementType,
-      tmdeTolerancesData,
-      uutNominal,
-    ],
+    () => getPointRangeWarnings(testPointData, sessionData),
+    [testPointData, sessionData],
   );
 
   // The Detailed View lists the SAME instruments as the Session Overview —
@@ -14211,8 +14198,7 @@ function DetailedView({
         component?.distributionDivisor;
       const isSpecOverride =
         !component.isResolution &&
-        specDivisor != null &&
-        String(specDivisor) !== String(divisor);
+        isDistributionOverride(specDivisor, divisor);
 
       if (isSpecOverride) {
         promptSpecOverride({
@@ -15179,12 +15165,15 @@ function DetailedView({
                 const uncertainty = getCollapsedSpecRows(tolerance, nominalPoint).join("; ") || "Not Set";
                 const distribution = getBandDistLabel(tolerance);
                 const detail = `${source.name || "Uncertainty"} (${type}) | ${uncertainty} | ${distribution === "—" ? "Not Set" : distribution}`;
+                const unitWarning = budgetChoiceUnitMismatch(source.dynamicDefinition ? { unit: source.dynamicDefinition.outputUnit } : tolerance, nominalPoint?.unit, unitSystem);
                 return <button key={source.id} type="button" className="budget-tmde-picker-range budget-tmde-picker-source"
-                  style={itemStyle} title={detail} onClick={() => addBudgetTmde(tmde, null, source.id, instrumentKind)}
+                  style={itemStyle} title={unitWarning || detail} onClick={() => addBudgetTmde(tmde, null, source.id, instrumentKind)}
                   onMouseEnter={event => { event.currentTarget.style.background = "var(--input-background)"; }}
                   onMouseLeave={event => { event.currentTarget.style.background = "transparent"; }}>
                   <span className="budget-tmde-picker-range-mark" aria-hidden="true" />
-                  <span className="budget-tmde-picker-detail">{detail}</span>
+                  <span className="budget-tmde-picker-detail">
+                    {unitWarning && <FontAwesomeIcon icon={faExclamationTriangle} role="img" aria-label={unitWarning} className="budget-picker-warning" style={{ color: "var(--status-warning, #b58100)", marginRight: 8 }} />}{detail}
+                  </span>
                 </button>;
               });
             const renderTmdeOption = (tmde) => {
@@ -15204,7 +15193,7 @@ function DetailedView({
               if (choices.length === 1) {
                 const range = choices[0];
                 const detail = getBudgetTmdeDetail(tmde, range);
-                const unitWarning = budgetUnitMismatch(range.unit || range.functionUnit, (isDerived ? scope.nominalPoint : uutNominal)?.unit, unitSystem);
+                const unitWarning = budgetChoiceUnitMismatch(range, (isDerived ? scope.nominalPoint : uutNominal)?.unit, unitSystem);
                 return <div key={`tmde-group-${tmde.id ?? tmde.sourceId}`}>
                 <button type="button" className="budget-tmde-picker-single" title={unitWarning || detail}
                   onClick={() => addBudgetTmde(tmde, range)}>
@@ -15229,7 +15218,7 @@ function DetailedView({
                   </button>
                   {choices.map((range, rangeIndex) => {
                 const detail = getBudgetTmdeDetail(tmde, range);
-                const unitWarning = budgetUnitMismatch(range.unit || range.functionUnit, (isDerived ? scope.nominalPoint : uutNominal)?.unit, unitSystem);
+                const unitWarning = budgetChoiceUnitMismatch(range, (isDerived ? scope.nominalPoint : uutNominal)?.unit, unitSystem);
 
                 return (
                 <div key={`${tmde.id}:${rangeIdOf(range || {}) || rangeIndex}`}>
@@ -15471,8 +15460,11 @@ function DetailedView({
   // symbols and non-differentiable (Monte Carlo-only) equations.
   const equationValidation = useMemo(
     () =>
-      isDerived ? validateEquation(testPointData.equationString || "") : null,
-    [isDerived, testPointData.equationString],
+      isDerived ? validateEquation(testPointData.equationString || "", {
+        monteCarlo: testPointData.budgetPropagationMethod === "montecarlo",
+        evaluated: Number.isFinite(calcResults?.calculatedNominalValue),
+      }) : null,
+    [isDerived, testPointData.equationString, testPointData.budgetPropagationMethod, calcResults?.calculatedNominalValue],
   );
   const hasEquationText = Boolean(
     stripEquationPrefix(testPointData.equationString || "").trim(),
