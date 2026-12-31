@@ -1032,13 +1032,7 @@ export const getUutResolutionComponent = (
   const optedIn = tol.includeResolutionInBudget ?? nested.includeResolutionInBudget;
   if (!optedIn) return null;
 
-  const hasValidNominal =
-    referenceMeasurementPoint &&
-    referenceMeasurementPoint.value !== null &&
-    referenceMeasurementPoint.value !== undefined &&
-    referenceMeasurementPoint.value !== "" &&
-    referenceMeasurementPoint.unit;
-  if (!hasValidNominal) return null;
+  if (!referenceMeasurementPoint) return null;
 
   const resVal = parseFloat(
     tol.measuringResolution ?? tol.resolution ?? nested.measuringResolution ?? nested.resolution
@@ -1097,7 +1091,7 @@ export const getUutResolutionComponent = (
     distributionDivisor: resDistRaw,
     isResolution: true,
     resolution: resVal, resolutionUnit: resUnit,
-    sourcePointLabel: `${resVal} ${resUnit} LSD`,
+    sourcePointLabel: `${resVal}${resUnit ? ` ${resUnit}` : ""} LSD`,
   };
 };
 
