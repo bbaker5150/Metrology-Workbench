@@ -20,7 +20,6 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from "react"
 import ReactDOM from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faCheck,
   faPlus,
   faTrashAlt,
   faSearch,
@@ -1181,7 +1180,7 @@ const UniversalInstrumentModal = ({
                 onMouseDown={handleMouseDown}
             >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <h3>
                         <FontAwesomeIcon icon={modeIcon} style={{ color: 'var(--primary-color)' }} />
                         {viewMode === 'list' ? "Select Instrument from Library" : modalTitle}
                     </h3>
@@ -1522,12 +1521,11 @@ const UniversalInstrumentModal = ({
                         {/* Footer */}
                         <div className="editor-actions">
                             <button 
-                                className="icon-btn-ghost editor-save-button"
-                                onClick={handleSave} 
-                                title="Save Configuration"
-                                aria-label="Save configuration"
+                                type="button"
+                                className="window-action"
+                                onClick={handleSave}
                             >
-                                <FontAwesomeIcon icon={faCheck} />
+                                Save configuration
                             </button>
                         </div>
                     </div>

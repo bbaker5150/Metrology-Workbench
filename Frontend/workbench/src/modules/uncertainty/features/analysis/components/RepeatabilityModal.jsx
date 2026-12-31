@@ -2,11 +2,11 @@ import SymbolButton from "../../../components/common/SymbolButton";
 import GrowingNumericInput from "../../../components/common/GrowingNumericInput";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import ReactDOM from "react-dom";
+import { BLANK } from "../../../utils/blankValue";
 import { groupDigits } from "../../../utils/digitGrouping";
 import BuilderUnitSelect from "../../instruments/components/BuilderUnitSelect";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faCheck,
   faRotateLeft,
 } from "@fortawesome/free-solid-svg-icons";
 import {
@@ -74,7 +74,7 @@ export const calculateRepeatabilityStats = (values = []) => {
 
 const formatStat = (value, digits = 6) => {
   const numeric = Number(value);
-  return Number.isFinite(numeric) ? groupDigits(Number(numeric.toPrecision(digits))) : "—";
+  return Number.isFinite(numeric) ? groupDigits(Number(numeric.toPrecision(digits))) : BLANK;
 };
 
 const RepeatabilityModal = ({
@@ -285,15 +285,15 @@ const RepeatabilityModal = ({
             <div className="repeatability-primary-result">
               <span>Standard uncertainty</span>
               <div className="repeatability-summary-value">
-                <strong>{standardUncertainty === null ? "—" : formatStat(standardUncertainty)}</strong>
+                <strong>{standardUncertainty === null ? BLANK : formatStat(standardUncertainty)}</strong>
                 <small>{getUnitDisplayLabel(selectedUnit)}</small>
               </div>
             </div>
             <dl className="repeatability-stat-grid">
-              <div><dt>Mean</dt><dd>{readings.length ? formatStat(stats.mean) : "—"}</dd></div>
+              <div><dt>Mean</dt><dd>{readings.length ? formatStat(stats.mean) : BLANK}</dd></div>
               <div><dt>Standard deviation</dt><dd>{formatStat(stats.stdDev)}</dd></div>
-              <div><dt>DOF</dt><dd>{stats.dof || "—"}</dd></div>
-              <div><dt>Range</dt><dd>{range === null ? "—" : formatStat(range)}</dd></div>
+              <div><dt>DOF</dt><dd>{stats.dof || BLANK}</dd></div>
+              <div><dt>Range</dt><dd>{range === null ? BLANK : formatStat(range)}</dd></div>
             </dl>
           </section>
         </div>
@@ -301,13 +301,11 @@ const RepeatabilityModal = ({
         <div className="correlation-modal-actions repeatability-footer">
           <button
             type="button"
-            className="correlation-modal-icon-button is-primary repeatability-apply"
-            title="Add repeatability"
-            aria-label="Add repeatability"
+            className="window-action"
             disabled={!validSampleCount}
             onClick={save}
           >
-            <FontAwesomeIcon icon={faCheck} />
+            Add repeatability
           </button>
         </div>
       </div>

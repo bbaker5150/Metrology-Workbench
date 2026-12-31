@@ -4,18 +4,19 @@ import { INTERVAL_ONLY_FALLBACK_STATUS } from "../../../../utils/risk8/computeOn
 import { normalInvCDF } from "../../../../utils/risk8/riskEngine8";
 import Latex from "../../../../components/common/Latex";
 import { formatSignificant } from "../../../../utils/digitGrouping";
+import { BLANK } from "../../../../utils/blankValue";
 
 const finite = (value) =>
   typeof value === "number" && Number.isFinite(value);
 
 const number = (value, digits = 6) =>
-  finite(value) ? formatSignificant(value, digits) : "N/A";
+  finite(value) ? formatSignificant(value, digits) : BLANK;
 
 const percent = (value, digits = 4) =>
-  finite(value) ? `${Number(value).toFixed(digits)} %` : "N/A";
+  finite(value) ? `${Number(value).toFixed(digits)} %` : BLANK;
 
 const fractionPercent = (value, digits = 4) =>
-  finite(value) ? percent(value * 100, digits) : "N/A";
+  finite(value) ? percent(value * 100, digits) : BLANK;
 
 const Row = ({ label, value }) => (
   <div className="risk-spec">
@@ -48,7 +49,7 @@ const activeSide = (results) =>
   finite(results?.LLow) ? "Lower" : "Upper";
 
 const withUnit = (value, unit, digits = 6) =>
-  finite(value) ? `${number(value, digits)} ${unit}` : "N/A";
+  finite(value) ? `${number(value, digits)} ${unit}` : BLANK;
 
 const latexNumber = (value, digits = 7) =>
   finite(value) ? Number(value).toPrecision(digits) : "\\mathrm{N/A}";
@@ -741,8 +742,8 @@ const metricDetails = (modalType, results) => {
         explanation:
           "The interval recommendation converts the reliability change required by the guardband mitigation through the selected reliability-decay model.",
         rows: [
-          ["Original interval", finite(inputs.calibrationInt) ? `${number(inputs.calibrationInt)} months` : "N/A"],
-          ["Recommended interval", finite(results.gbCalInt) ? `${number(results.gbCalInt)} months` : "N/A"],
+          ["Original interval", finite(inputs.calibrationInt) ? `${number(inputs.calibrationInt)} months` : BLANK],
+          ["Recommended interval", finite(results.gbCalInt) ? `${number(results.gbCalInt)} months` : BLANK],
           ["Recommended reference reliability", fractionPercent(out.mitReop)],
           ["Observed reliability at these limits", fractionPercent(out.mitObs)],
         ],
@@ -769,7 +770,7 @@ const metricDetails = (modalType, results) => {
         rows: [
           [isPfa ? "PFA without guardbanding" : "PFR without guardbanding", percent(isPfa ? results.noGbPfa : results.noGbPfr)],
           ["Targeted reliability without guardbanding", percent(results.noGbMeasRel)],
-          ["Recommended interval", finite(results.noGbCalInt) ? `${number(results.noGbCalInt)} months` : "N/A"],
+          ["Recommended interval", finite(results.noGbCalInt) ? `${number(results.noGbCalInt)} months` : BLANK],
         ],
       };
     }
@@ -779,8 +780,8 @@ const metricDetails = (modalType, results) => {
         explanation:
           "This recommendation holds the current acceptance limit fixed and changes only the reliability operating point to meet the targets.",
         rows: [
-          ["Original interval", finite(inputs.calibrationInt) ? `${number(inputs.calibrationInt)} months` : "N/A"],
-          ["Recommended interval", finite(results.noGbCalInt) ? `${number(results.noGbCalInt)} months` : "N/A"],
+          ["Original interval", finite(inputs.calibrationInt) ? `${number(inputs.calibrationInt)} months` : BLANK],
+          ["Recommended interval", finite(results.noGbCalInt) ? `${number(results.noGbCalInt)} months` : BLANK],
           ["Required reliability", percent(results.noGbMeasRel)],
         ],
       };
@@ -805,7 +806,7 @@ const metricDetails = (modalType, results) => {
             ? `These are the physical and normalized values passed to the ${asymmetric ? "two-sided asymmetric" : "two-sided symmetric"} measurement-known model.`
             : "These are the physical and normalized values passed to the single-sided measurement-known model.",
         rows: [
-          ["Tolerance type", results.risk8?.meta?.tolType ?? "N/A"],
+          ["Tolerance type", results.risk8?.meta?.tolType ?? BLANK],
           ...(twoSided
             ? [
                 ["Lower specification limit", withUnit(results.LLow, unit)],

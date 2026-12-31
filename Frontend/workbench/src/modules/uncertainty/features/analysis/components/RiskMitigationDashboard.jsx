@@ -1,3 +1,4 @@
+import { BLANK } from "../../../utils/blankValue";
 import React from "react";
 import RiskGauge from "./RiskGauge";
 import { formatSignificant, groupDigits } from "../../../utils/digitGrouping";
@@ -14,19 +15,19 @@ const RiskMitigationDashboard = ({ results, onShowBreakdown, activeModals = [] }
 
   const nativeUnit = results.nativeUnit || "units";
 
-  // Formatters that gracefully degrade to "N/A" when the math engine could not
+  // Formatters that gracefully degrade to a dash when the math engine could not
   // converge on guard-band limits.
-  const fmtPct = (v) => (Number.isFinite(v) ? `${v.toFixed(4)} %` : "N/A");
-  // Session targets keep the digits that were entered. A blank one is N/A: risk is
+  const fmtPct = (v) => (Number.isFinite(v) ? `${v.toFixed(4)} %` : BLANK);
+  // Session targets keep the digits that were entered. A blank one is a dash: risk is
   // calculated without the mitigation targets.
-  const fmtTarget = (fraction) => (Number.isFinite(fraction) ? `${fraction * 100}%` : "N/A");
-  const fmtNum = (v, d = 4) => (typeof v === "number" ? groupDigits(v.toFixed(d)) : "N/A");
+  const fmtTarget = (fraction) => (Number.isFinite(fraction) ? `${fraction * 100}%` : BLANK);
+  const fmtNum = (v, d = 4) => (typeof v === "number" ? groupDigits(v.toFixed(d)) : BLANK);
   const fmtLimit = (v) =>
-    typeof v === "number" ? groupDigits(v.toFixed(results.uutResolution + 1)) : "N/A";
-  const fmt = (v, p = 6) => (Number.isFinite(v) ? formatSignificant(v, p) : "N/A");
+    typeof v === "number" ? groupDigits(v.toFixed(results.uutResolution + 1)) : BLANK;
+  const fmt = (v, p = 6) => (Number.isFinite(v) ? formatSignificant(v, p) : BLANK);
 
   // A budget of manual sources has no TMDE tolerance.
-  const fmtTmde = (v) => (Number.isFinite(v) ? `${fmt(v)} ${nativeUnit}` : "N/A");
+  const fmtTmde = (v) => (Number.isFinite(v) ? `${fmt(v)} ${nativeUnit}` : BLANK);
 
   if (boundaryOnly) {
     const isLower = typeof guardBandInputs.uutLower === "number";
@@ -71,7 +72,7 @@ const RiskMitigationDashboard = ({ results, onShowBreakdown, activeModals = [] }
           active={isActive("gbpfa")} onClick={() => onShowBreakdown("gbpfa")}
           value="NA"
           accent="accent-guardband"
-          note="PFR, TUR, REOP, and calibration-interval recommendations require a measured value and remain N/A."
+          note="PFR, TUR, REOP, and calibration-interval recommendations require a measured value."
         />
       </div>
     );
@@ -93,13 +94,13 @@ const RiskMitigationDashboard = ({ results, onShowBreakdown, activeModals = [] }
         <RiskGauge label={isLower ? "Lower Acceptance Limit" : "Upper Acceptance Limit"} value={`${fmt(isLower ? guardBand.GBLOW : guardBand.GBUP)} ${nativeUnit}`} accent="accent-guardband" active={isActive(isLower ? "gblow" : "gbhigh")} onClick={() => onShowBreakdown(isLower ? "gblow" : "gbhigh")} />
         <RiskGauge label="PFA with Guard Banding" value={fmtPct(guardBand.GBPFA)} accent="accent-guardband" active={isActive("gbpfa")} onClick={() => onShowBreakdown("gbpfa")} />
         <RiskGauge label="PFR with Guard Banding" value={fmtPct(guardBand.GBPFR)} accent="accent-guardband" active={isActive("gbpfr")} onClick={() => onShowBreakdown("gbpfr")} />
-        <RiskGauge label="Recommended Calibration Interval" value={typeof guardBand.GBCALINT === "number" ? `${fmtNum(guardBand.GBCALINT, 2)} months` : "N/A"} accent="accent-guardband" active={isActive("gbcalint")} onClick={() => onShowBreakdown("gbcalint")} />
+        <RiskGauge label="Recommended Calibration Interval" value={typeof guardBand.GBCALINT === "number" ? `${fmtNum(guardBand.GBCALINT, 2)} months` : BLANK} accent="accent-guardband" active={isActive("gbcalint")} onClick={() => onShowBreakdown("gbcalint")} />
       </div>
     );
   }
 
   const inputSpecs = [
-    { label: "Calibration Interval", value: Number.isFinite(guardBandInputs.calibrationInt) ? `${guardBandInputs.calibrationInt} months` : "N/A" },
+    { label: "Calibration Interval", value: Number.isFinite(guardBandInputs.calibrationInt) ? `${guardBandInputs.calibrationInt} months` : BLANK },
     { label: "Required PFA", value: fmtTarget(guardBandInputs.reqPFA) },
     { label: "Required TUR", value: guardBandInputs.reqTUR },
     {

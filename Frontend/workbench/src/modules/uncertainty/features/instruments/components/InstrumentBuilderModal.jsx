@@ -399,7 +399,7 @@ const InstrumentBuilderModal = ({ isOpen, onClose, onSave, onDelete, initialData
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             {viewMode === 'edit' && <button className="icon-action-btn" onClick={() => setViewMode("list")} title="Back to Library"><FontAwesomeIcon icon={faArrowLeft} /></button>}
-            <h3 style={{ margin: 0, fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <h3 style={{ margin: 0, fontSize: 'var(--type-heading)', display: 'flex', alignItems: 'center', gap: '10px' }}>
               <FontAwesomeIcon icon={faRadio} /> 
               {viewMode === 'list' ? 'Instrument Library' : 'Edit Instrument'}
             </h3>
@@ -464,7 +464,7 @@ const InstrumentBuilderModal = ({ isOpen, onClose, onSave, onDelete, initialData
               </div>
 
               <div style={{ flex: 1, overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: '6px' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--type-body)' }}>
                   <thead style={{ position: 'sticky', top: 0, backgroundColor: 'var(--component-header-bg)', zIndex: 1 }}>
                     <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border-color)' }}>
                       <th style={{ padding: '12px', width: '18%', color: 'var(--text-color)' }}>Manufacturer</th>
@@ -504,7 +504,7 @@ const InstrumentBuilderModal = ({ isOpen, onClose, onSave, onDelete, initialData
                                       onClick={(e) => toggleFunctionDetails(e, inst.id, f.id)}
                                       style={{
                                         marginRight: '0',
-                                        fontSize: '0.75rem',
+                                        fontSize: 'var(--type-body)',
                                         border: isFuncActive ? "1px solid var(--primary-color)" : "1px solid var(--border-color)",
                                         backgroundColor: isFuncActive ? "var(--background-color)" : "transparent",
                                         color: "var(--text-color)",
@@ -539,7 +539,7 @@ const InstrumentBuilderModal = ({ isOpen, onClose, onSave, onDelete, initialData
                                           <FontAwesomeIcon icon={faInfoCircle} color="var(--primary-color)" />
                                           Specifications: {func.name} (Base Unit: {getUnitDisplayLabel(func.unit)})
                                         </h5>
-                                        <table style={{ width: "100%", fontSize: "0.85rem", backgroundColor: "var(--content-background)", color: "var(--text-color)", borderRadius: "4px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)", border: "1px solid var(--border-color)" }}>
+                                        <table style={{ width: "100%", fontSize: "var(--type-body)", backgroundColor: "var(--content-background)", color: "var(--text-color)", borderRadius: "4px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)", border: "1px solid var(--border-color)" }}>
                                           <thead>
                                             <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border-color)", backgroundColor: "var(--component-header-bg)" }}>
                                               <th style={{ padding: "8px", color: "var(--text-color)", fontWeight: "600" }}>Range Min</th>
@@ -646,7 +646,7 @@ const InstrumentBuilderModal = ({ isOpen, onClose, onSave, onDelete, initialData
                       </div>
                     ))}
                     {instrument.functions.length === 0 && (
-                      <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-color-muted)', fontSize: '0.8rem' }}>
+                      <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-color-muted)', fontSize: 'var(--type-body)' }}>
                         No functions added. Click + to start.
                       </div>
                     )}

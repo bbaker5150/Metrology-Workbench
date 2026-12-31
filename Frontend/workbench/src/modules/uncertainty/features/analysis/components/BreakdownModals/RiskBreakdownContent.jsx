@@ -38,7 +38,7 @@ const EmpiricalMethodNote = ({ results }) => {
         border: "1px solid var(--accent-color, #4a90d9)",
         borderRadius: "6px",
         padding: "8px 12px",
-        fontSize: "0.88rem",
+        fontSize: "var(--type-body)",
       }}
     >
       <strong>Method: empirical (GUM-S1 Monte Carlo).</strong> This point's
@@ -192,7 +192,7 @@ export const InputsBreakdown = ({ results, inputs }) => {
         <p style={{ marginTop: "10px" }}>
           <strong>2. Determine Effective Half-Span:</strong>
         </p>
-        <p style={{ fontSize: "0.9em", color: "var(--text-color-muted)" }}>
+        <p style={{ fontSize: "var(--type-body)", color: "var(--text-color-muted)" }}>
           Note: The math engine centers the distribution on the tolerance
           midpoint, using the half-width of the total span.
         </p>
@@ -263,7 +263,7 @@ export const InputsBreakdown = ({ results, inputs }) => {
           )}} \\text{ ${safeNativeUnit}} $$`}
         </Latex>
         <p
-          style={{ fontSize: "0.85rem", fontStyle: "italic", marginTop: "5px" }}
+          style={{ fontSize: "var(--type-body)", fontStyle: "italic", marginTop: "5px" }}
         >
           Note: To see limits adjusted for Guardbanding, view the
           &quot;Guardband Analysis&quot; breakdowns.
@@ -418,7 +418,7 @@ export const TarBreakdown = ({ results, inputs }) => {
                 className="result-breakdown"
                 style={{
                   paddingLeft: "20px",
-                  fontSize: "0.9rem",
+                  fontSize: "var(--type-body)",
                   margin: "5px 0",
                 }}
               >
@@ -451,7 +451,7 @@ export const TarBreakdown = ({ results, inputs }) => {
                 className="result-breakdown"
                 style={{
                   paddingLeft: "20px",
-                  fontSize: "0.9rem",
+                  fontSize: "var(--type-body)",
                   margin: "5px 0",
                 }}
               >
@@ -1158,7 +1158,7 @@ export const GBPFABreakdown = ({ inputs, results }) => {
                 {formatSignificant(results.gbResults.GBPFAUDEV, 4)} {safeNativeUnit}
               </strong>
             </div>
-            <p style={{ fontSize: "0.9em", color: "var(--text-color-muted)" }}>
+            <p style={{ fontSize: "var(--type-body)", color: "var(--text-color-muted)" }}>
               For Guardband PFA, sigma is derived using the Guardband Span:
             </p>
             <Latex>{`$$L_{eff(GB)} = \\frac{GB_{Up} - GB_{Low}}{2} = ${effectiveHalfSpan.toPrecision(4)}$$`}</Latex>
@@ -1369,7 +1369,7 @@ export const GBPFRBreakdown = ({ inputs, results }) => {
                 {formatSignificant(results.gbResults.GBPFAUDEV, 4)} {safeNativeUnit}
               </strong>
             </div>
-            <p style={{ fontSize: "0.9em", color: "var(--text-color-muted)" }}>
+            <p style={{ fontSize: "var(--type-body)", color: "var(--text-color-muted)" }}>
               For Guardband PFR, sigma is derived using the Guardband Span:
             </p>
             <Latex>{`$$L_{eff(GB)} = \\frac{GB_{Up} - GB_{Low}}{2} = ${effectiveHalfSpan.toPrecision(4)}$$`}</Latex>

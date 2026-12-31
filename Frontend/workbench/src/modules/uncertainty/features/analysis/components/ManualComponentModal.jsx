@@ -364,14 +364,14 @@ const ManualComponentModal = ({
             <FontAwesomeIcon icon={faPenSquare} />
           </div>
           <div>
-            <h3 style={{ margin: 0, fontSize: "1.3rem" }}>
+            <h3 style={{ margin: 0, fontSize: "var(--type-heading)" }}>
               {existingComponent ? "Edit Component" : "Manual Component"}
             </h3>
             {budgetScope && !existingComponent && (
               <div
                 style={{
                   color: "var(--text-color-muted)",
-                  fontSize: "0.85rem",
+                  fontSize: "var(--type-body)",
                   marginTop: "2px",
                 }}
               >

@@ -9,17 +9,17 @@
 .bias-correction input { accent-color: var(--primary-color, #007bff); }
 .instrument-bias-editor { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 5px; border-top: 1px solid var(--border-color, #d4ddeb); }
 .inline-tolerance-footer { padding: 5px; border-top: 1px solid var(--border-color, #d4ddeb); }
-.instrument-bias-legacy-correction, .measurement-net-bias-help { display: block; color: var(--text-color-muted); font-size: .7rem; }
+.instrument-bias-legacy-correction, .measurement-net-bias-help { display: block; color: var(--text-color-muted); font-size: var(--type-small); }
 .measurement-net-bias-value { display: flex; align-items: center; gap: 6px; }
 .measurement-net-bias-value > .btn-add-item { margin-left: auto; flex-shrink: 0; }
 /* Only legacy point overrides need a migration affordance; normal budgets have
  * no duplicate bias controls or reserved panel space. Wrap at narrow widths. */
-.legacy-point-bias-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 8px 0 12px; color: var(--text-color-muted, #718096); font-size: 12px; }
+.legacy-point-bias-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 8px 0 12px; color: var(--text-color-muted, #718096); font-size: var(--type-body); }
 .legacy-point-bias-notice > span { overflow-wrap: anywhere; }
 .bias-reset { border: 0; background: transparent; color: var(--primary-color, #007bff); font: inherit; padding: 4px; cursor: pointer; }
 .bias-reset:hover { text-decoration: underline; }
 
-.instrument-bias-summary { display: block; font-style: italic; color: var(--text-color-muted); font-size: .9em; }
+.instrument-bias-summary { display: block; font-style: italic; color: var(--text-color-muted); font-size: var(--type-small); }
 .measurement-net-bias-remove { opacity: 1; color: var(--danger-color, #dc3545) !important; }
 
 .inline-tolerance-summary:has(.instrument-bias-summary) { flex-direction: column; align-items: flex-start; gap: 2px; }

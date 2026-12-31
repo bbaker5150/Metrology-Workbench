@@ -1,17 +1,17 @@
 .risk-distribution-visualizer { --risk-true: #3279c7; --risk-cal: #cb6243; --risk-observed: #8560c2; padding: 20px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--content-background); color: var(--text-color); container-type: inline-size; }
 .risk-distribution-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
-.risk-distribution-visualizer h4 { font-size: 1rem; margin: 0 0 6px; }
-.risk-distribution-visualizer h5 { font-size: .88rem; margin: 0 0 8px; }
-.risk-distribution-visualizer p { font-size: .8rem; line-height: 1.6; margin: 0 0 10px; color: var(--text-color-muted); }
-.risk-distribution-visualizer button { background: transparent; color: var(--primary-color); border: 1px solid var(--border-color); border-radius: 5px; padding: 7px 10px; font: inherit; font-size: .78rem; cursor: pointer; }
+.risk-distribution-visualizer h4 { font-size: var(--type-heading); margin: 0 0 6px; }
+.risk-distribution-visualizer h5 { font-size: var(--type-heading); margin: 0 0 8px; }
+.risk-distribution-visualizer p { font-size: var(--type-body); line-height: 1.6; margin: 0 0 10px; color: var(--text-color-muted); }
+.risk-distribution-visualizer button { background: transparent; color: var(--primary-color); border: 1px solid var(--border-color); border-radius: 5px; padding: 7px 10px; font: inherit; font-size: var(--type-body); cursor: pointer; }
 .risk-distribution-visualizer button:hover { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
 .risk-distribution-visualizer :is(button,input):focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
 .risk-distribution-explore { flex: 0 0 auto; }
 .risk-distribution-controls { margin: 10px 0 18px; padding: 14px; background: color-mix(in srgb, var(--primary-color) 5%, var(--content-background)); border: 1px solid var(--border-color); border-radius: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; }
-.risk-distribution-scenario-label { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: .8rem; }
+.risk-distribution-scenario-label { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: var(--type-body); }
 .risk-distribution-scenario-label span { color: var(--text-color-muted); }
 .risk-distribution-scenario-label button { margin-left: auto; }
-.risk-distribution-visualizer label { display: block; font-size: .8rem; }
+.risk-distribution-visualizer label { display: block; font-size: var(--type-body); }
 .risk-distribution-visualizer output { float: right; margin-left: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .risk-distribution-visualizer input[type="range"] { display: block; width: 100%; margin: 12px 0; accent-color: var(--primary-color); cursor: pointer; }
 .risk-distribution-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
@@ -20,15 +20,15 @@
 .risk-distribution-card.is-cal,.risk-distribution-plot.is-cal,.risk-distribution-plot.is-probe { --curve-color: var(--risk-cal); }
 .risk-distribution-card.is-observed,.risk-distribution-plot.is-observed { --curve-color: var(--risk-observed); }
 .risk-distribution-card h5 { color: var(--curve-color); }
-.risk-distribution-card h5 span { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; border: 1px solid currentColor; border-radius: 50%; font-size: .72rem; }
+.risk-distribution-card h5 span { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; border: 1px solid currentColor; border-radius: 50%; font-size: var(--type-small); }
 .risk-distribution-card > p { min-height: 3.2em; }
-.risk-distribution-card dl { margin: 10px 0; display: grid; gap: 6px; font-size: .76rem; }
+.risk-distribution-card dl { margin: 10px 0; display: grid; gap: 6px; font-size: var(--type-body); }
 .risk-distribution-card dl > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
 .risk-distribution-card dt { color: var(--text-color-muted); }
 .risk-distribution-card dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.risk-distribution-card > strong { display: block; font-size: .78rem; padding-top: 10px; border-top: 1px solid var(--border-color); }
+.risk-distribution-card > strong { display: block; font-size: var(--type-body); padding-top: 10px; border-top: 1px solid var(--border-color); }
 .risk-distribution-plot { display: block; width: 100%; height: auto; overflow: visible; }
-.risk-distribution-plot text { fill: var(--text-color-muted); font-size: 12px; font-family: inherit; }
+.risk-distribution-plot text { fill: var(--text-color-muted); font-size: var(--type-body); font-family: inherit; }
 .risk-distribution-line { stroke: var(--curve-color); stroke-width: 2.5; fill: none; }
 .risk-distribution-area { fill: var(--curve-color); opacity: .15; }
 .risk-distribution-accepted { fill: #21966a; opacity: .4; }
@@ -40,21 +40,21 @@
 .risk-distribution-probe { stroke: var(--text-color); stroke-width: 1.5; stroke-dasharray: 3 3; }
 .risk-distribution-explanation { padding: 15px 0 5px; }
 .risk-distribution-explanation strong { color: var(--text-color); }
-.risk-distribution-visualizer .risk-distribution-key { font-size: .73rem; }
+.risk-distribution-visualizer .risk-distribution-key { font-size: var(--type-body); }
 .risk-distribution-probe-section { padding: 18px 0; border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 1.5fr); align-items: center; gap: 26px; }
 .risk-distribution-probe-result { padding: 10px 12px; background: color-mix(in srgb, var(--primary-color) 4%, var(--content-background)); border-left: 3px solid var(--risk-true); }
 .risk-distribution-probe-result strong,.risk-distribution-probe-result span { display: block; }
 .risk-distribution-probe-result.is-outside { border-left-color: var(--risk-cal); }
-.risk-distribution-probe-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px 15px; color: var(--text-color-muted); font-size: .7rem; }
+.risk-distribution-probe-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px 15px; color: var(--text-color-muted); font-size: var(--type-small); }
 .risk-distribution-outcomes { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 1.5fr); gap: 26px; align-items: center; padding: 18px 0; }
-.risk-distribution-outcomes table { width: 100%; border-collapse: collapse; font-size: .76rem; }
+.risk-distribution-outcomes table { width: 100%; border-collapse: collapse; font-size: var(--type-body); }
 .risk-distribution-outcomes :is(th,td) { text-align: left; padding: 10px; border: 1px solid var(--border-color); }
 .risk-distribution-outcomes td { background: color-mix(in srgb, #21966a 5%, var(--content-background)); }
 .risk-distribution-outcomes td span,.risk-distribution-outcomes td strong { display: block; }
-.risk-distribution-outcomes td strong { font-size: 1rem; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.risk-distribution-outcomes td strong { font-size: var(--type-body); margin-top: 5px; font-variant-numeric: tabular-nums; }
 .risk-distribution-outcomes td.is-false-accept { background: color-mix(in srgb, #d54848 9%, var(--content-background)); }
 .risk-distribution-outcomes td.is-false-reject { background: color-mix(in srgb, #d99126 9%, var(--content-background)); }
-.risk-distribution-visualizer footer { font-size: .72rem; color: var(--text-color-muted); line-height: 1.6; }
+.risk-distribution-visualizer footer { font-size: var(--type-small); color: var(--text-color-muted); line-height: 1.6; }
 .risk-distribution-empty { margin: 14px 0 !important; }
 .detail-workspace-content--risk-distributions { min-width: 0; margin-bottom: 8px; }
 body.dark-mode .risk-distribution-visualizer { --risk-true: #70adf4; --risk-cal: #ee987b; --risk-observed: #b798ed; }

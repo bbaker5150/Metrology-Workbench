@@ -1,3 +1,4 @@
+import { BLANK } from "../../../utils/blankValue";
 import { groupDigits } from "../../../utils/digitGrouping";
 import SymbolButton from "../../../components/common/SymbolButton";
 import StackedToleranceSummary from "./StackedToleranceSummary";
@@ -13,7 +14,7 @@ import { InstrumentTableViewport, InstrumentDeleteAction } from "./InstrumentTab
 import { consecutiveCellGroup } from "../../../utils/consecutiveCellGroup";
 import { cutQualifierRows, formatQualifierValue, formatQualifierPath, editQualifierRange, instrumentQualifierDepth, instrumentQualifierNames, qualifierAt, qualifierDepth, qualifierGroupKey, createInstrumentRangeViewCache } from "../../../utils/qualifierRanges";
 import { measurementPreview } from '../../../utils/measurementPreview';
-import { measurementAreaAccent } from "../../../utils/measurementAreaColors";
+import { measurementAreaAccent, measurementAreaNameColor } from "../../../utils/measurementAreaColors";
 import { newMeasurementAreaColor } from "../../../utils/measurementAreaGrouping";
 import MeasurementAreaEmptyHint from "../../../components/common/MeasurementAreaEmptyHint";
 import UncertaintyTypeMenu from "./UncertaintyTypeMenu";
@@ -1996,7 +1997,7 @@ const getBandDistDivisor = (tolerance = {}) => {
 };
 const getBandDistLabel = (tolerance = {}) => {
   const divisor = getBandDistDivisor(tolerance);
-  if (!divisor) return "—";
+  if (!divisor) return BLANK;
   return (
     resolveErrorDistribution(divisor)?.label ||
     `k=${divisor}`
@@ -2075,7 +2076,7 @@ export const formatRangeToleranceDetail = (range = null, referencePoint, qualifi
     return (
       !normalized ||
       normalized === "-" ||
-      normalized === "\u2014" ||
+      normalized === BLANK ||
       /not set/i.test(normalized)
     );
   };
@@ -2625,7 +2626,7 @@ export const EditableDescriptionCell = ({
                     {detail && (
                       <span
                         style={{
-                          fontSize: "0.72rem",
+                          fontSize: "var(--type-small)",
                           color: "var(--text-color-muted)",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -3750,7 +3751,7 @@ export const ResolutionCellInput = ({
         inputMode="decimal"
         value={v}
         title="Resolution: smallest increment the instrument displays"
-        placeholder="—"
+        placeholder={BLANK}
         onChange={(e) => setV(e.target.value)}
         onBlur={(e) => {
           if ((e.target.value || "") !== String(value ?? "")) onCommit(e.target.value);
@@ -3786,7 +3787,7 @@ export const ResolutionCellInput = ({
 // Two-view spec-band Distribution cell (TMDE tables): a clean label at rest, a
 // distribution dropdown on click, snapping back on click-out — mirroring the
 // Range / Tolerance / Resolution columns. Only interactive when the tolerance
-// actually carries a spec band (a divisor); otherwise it renders a static "—".
+// actually carries a spec band (a divisor); otherwise it renders a static dash.
 export const InlineDistributionCell = ({ divisor, editable = true, onChange }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [fieldGeometry, setFieldGeometry] = useState({});
@@ -5025,7 +5026,7 @@ export const InstrumentUncertaintyRow = ({ source, activeRange, referencePoint, 
     {renderCustomAfter("tolerance")}
     {includeDistribution && <><td className="cell-distribution">{distributionControl}</td>
     {renderCustomAfter("distribution")}</>}
-    <td className="cell-resolution">N/A</td>
+    <td className="cell-resolution" title="Resolution does not apply to this uncertainty">{BLANK}</td>
     {renderCustomAfter("resolution")}
   </tr>;
 };
@@ -7078,7 +7079,7 @@ const QuickAddRow = ({
             background: "transparent",
             border: "none",
             padding: "6px 0",
-            fontSize: "0.9rem",
+            fontSize: "var(--type-body)",
             color: "var(--text-color)",
             outline: "none",
             borderBottom: "1px solid transparent",
@@ -7112,7 +7113,7 @@ const QuickAddRow = ({
             background: "transparent",
             border: "none",
             padding: "6px 0",
-            fontSize: "0.9rem",
+            fontSize: "var(--type-body)",
             fontWeight: 600,
             color: "var(--primary-color)",
             outline: "none",
@@ -7147,7 +7148,7 @@ const QuickAddRow = ({
             background: "transparent",
             border: "none",
             padding: "6px 0",
-            fontSize: "0.9rem",
+            fontSize: "var(--type-body)",
             color: "var(--text-color-muted)",
             outline: "none",
             borderBottom: "1px solid transparent",
@@ -7170,7 +7171,7 @@ const QuickAddRow = ({
         style={{
           padding: "4px 8px",
           verticalAlign: "middle",
-          fontSize: "0.85rem",
+          fontSize: "var(--type-body)",
           fontStyle: "italic",
           color: "var(--text-color-muted)",
         }}
@@ -7185,7 +7186,7 @@ const QuickAddRow = ({
         style={{
           padding: "4px 8px",
           verticalAlign: "middle",
-          fontSize: "0.85rem",
+          fontSize: "var(--type-body)",
           color: "var(--text-color-muted)",
           position: "relative",
         }}
@@ -7209,7 +7210,7 @@ const QuickAddRow = ({
                 </span>
               </>
             ) : (
-              "-"
+              BLANK
             )}
           </span>
           {!showAreaColumn && !isDisabled && val && (
@@ -8365,7 +8366,7 @@ const SummaryDashboard = ({
 
   const renderFunctionNameEditor = (fn) => {
     if (!onSessionSave) {
-      return <span style={{ color: measurementAreaAccent(fn.color) }}>{fn.name}</span>;
+      return <span style={{ color: measurementAreaNameColor(fn.color) }}>{fn.name}</span>;
     }
     return (
       <span
@@ -8389,7 +8390,7 @@ const SummaryDashboard = ({
         title="Edit measurement area name"
         aria-label="Measurement area subsection name"
         role="textbox"
-        style={{ color: measurementAreaAccent(fn.color) }}
+        style={{ color: measurementAreaNameColor(fn.color) }}
       >
         {fn.name}
       </span>
@@ -9798,7 +9799,7 @@ const SummaryDashboard = ({
             borderBottom: "1px solid var(--border-color)",
           }}
         >
-          <h2 style={{ margin: 0, fontSize: "1.3rem" }}>
+          <h2 style={{ margin: 0, fontSize: "var(--type-heading)" }}>
             {viewMode === "range" && (
               <FontAwesomeIcon
                 icon={faRulerCombined}
@@ -9811,7 +9812,7 @@ const SummaryDashboard = ({
             <div
               style={{
                 color: "var(--text-color-muted)",
-                fontSize: "0.85rem",
+                fontSize: "var(--type-body)",
                 marginTop: "4px",
               }}
             >
@@ -10610,7 +10611,7 @@ const SummaryDashboard = ({
                               {tmde.instrument && (
                                 <div
                                   style={{
-                                    fontSize: "0.8rem",
+                                    fontSize: "var(--type-body)",
                                     color: "var(--text-color-muted)",
                                     marginTop: "2px",
                                   }}
@@ -13237,7 +13238,7 @@ function DetailedView({
   };
 
   const renderFunctionNameEditor = (fn) => {
-    if (!onSessionSave) return <span style={{ color: measurementAreaAccent(fn.color) }}>{fn.name}</span>;
+    if (!onSessionSave) return <span style={{ color: measurementAreaNameColor(fn.color) }}>{fn.name}</span>;
     return (
       <span
         className="inline-area-header-input function-header-name"
@@ -13260,7 +13261,7 @@ function DetailedView({
         title="Edit measurement area name"
         aria-label="Measurement area subsection name"
         role="textbox"
-        style={{ color: measurementAreaAccent(fn.color) }}
+        style={{ color: measurementAreaNameColor(fn.color) }}
       >
         {fn.name}
       </span>
@@ -15010,7 +15011,7 @@ function DetailedView({
       borderRadius: "4px",
       color: "var(--text-color)",
       cursor: "pointer",
-      fontSize: "0.85em",
+      fontSize: "var(--type-small)",
     };
     return ReactDOM.createPortal(
       <>
@@ -15042,7 +15043,7 @@ function DetailedView({
         >
           <div
             style={{
-              fontSize: "0.7rem",
+              fontSize: "var(--type-small)",
               fontWeight: 700,
               textTransform: "uppercase",
               opacity: 0.6,
@@ -15090,7 +15091,7 @@ function DetailedView({
                     <span>Add manual component</span>
                     <span
                       style={{
-                        fontSize: "0.72rem",
+                        fontSize: "var(--type-small)",
                         color: "var(--text-color-muted)",
                       }}
                     >
@@ -15144,7 +15145,7 @@ function DetailedView({
                     <span>Repeatability</span>
                     <span
                       style={{
-                        fontSize: "0.72rem",
+                        fontSize: "var(--type-small)",
                         color: "var(--text-color-muted)",
                       }}
                     >
@@ -15164,7 +15165,7 @@ function DetailedView({
                   ? { tmdeUncertaintyDefinition: source.dynamicDefinition } : source.tolerance || {};
                 const uncertainty = getCollapsedSpecRows(tolerance, nominalPoint).join("; ") || "Not Set";
                 const distribution = getBandDistLabel(tolerance);
-                const detail = `${source.name || "Uncertainty"} (${type}) | ${uncertainty} | ${distribution === "—" ? "Not Set" : distribution}`;
+                const detail = `${source.name || "Uncertainty"} (${type}) | ${uncertainty} | ${distribution === BLANK ? "Not Set" : distribution}`;
                 const unitWarning = budgetChoiceUnitMismatch(source.dynamicDefinition ? { unit: source.dynamicDefinition.outputUnit } : tolerance, nominalPoint?.unit, unitSystem);
                 return <button key={source.id} type="button" className="budget-tmde-picker-range budget-tmde-picker-source"
                   style={itemStyle} title={unitWarning || detail} onClick={() => addBudgetTmde(tmde, null, source.id, instrumentKind)}
@@ -15310,7 +15311,7 @@ function DetailedView({
                   <span>Measuring resolution</span>
                   <span
                     style={{
-                      fontSize: "0.72rem",
+                      fontSize: "var(--type-small)",
                       color: "var(--text-color-muted)",
                     }}
                   >
@@ -15362,7 +15363,7 @@ function DetailedView({
                       </span>
                       <span
                         style={{
-                          fontSize: "0.72rem",
+                          fontSize: "var(--type-small)",
                           color: "var(--text-color-muted)",
                         }}
                       >
@@ -15418,7 +15419,7 @@ function DetailedView({
                       </span>
                       <span
                         style={{
-                          fontSize: "0.72rem",
+                          fontSize: "var(--type-small)",
                           color: "var(--text-color-muted)",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -16402,7 +16403,7 @@ function DetailedView({
                 <div
                   className="measurement-equation-validation"
                   role="status"
-                  style={{ marginTop: "6px", fontSize: "0.84rem" }}
+                  style={{ marginTop: "6px", fontSize: "var(--type-body)" }}
                 >
                   {equationValidation.status === "invalid" ? (
                     <span style={{ color: "var(--status-bad, #dc2626)" }}>

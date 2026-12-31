@@ -10,10 +10,10 @@
   --instrument-library-width: 560px;
   --instrument-library-scaled-width: calc(var(--instrument-library-width) * var(--instrument-library-scale, 1));
   position: fixed; z-index: 2100; width: min(var(--instrument-library-scaled-width), calc(100vw - 32px)); height: auto;
-  min-width: min(calc(480px * var(--instrument-library-scale, 1)), calc(100vw - 32px)); min-height: 0; resize: none; border-radius: 0;
+  min-width: min(calc(480px * var(--instrument-library-scale, 1)), calc(100vw - 32px)); min-height: 0; resize: none; border-radius: var(--window-radius);
   max-width: calc(100vw - 32px); max-height: min(var(--instrument-library-scaled-width), calc(100vw - 32px), calc(100vh - 32px));
   display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0; margin: 0; overflow: hidden;
-  background: var(--content-background-solid, #fff); border: 1px solid var(--border-color); box-shadow: 0 12px 40px #0005;
+  background: var(--content-background-solid, #fff); border: 1px solid var(--border-color); box-shadow: var(--window-shadow);
 }
 /* Let the tables underneath show and take the drop while an instrument is dragged. */
 .instrument-library-window.modal-content[data-dragging-out] { opacity: .08; }

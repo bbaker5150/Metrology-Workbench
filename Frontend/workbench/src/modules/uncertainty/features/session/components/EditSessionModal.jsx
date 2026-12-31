@@ -24,7 +24,7 @@ import { rebindTmdeInstancesToMaster } from "../../../utils/tmdeReconcile";
 // Import the new polished CSS
 import "./EditSessionModal.css";
 
-import { MEASUREMENT_AREA_COLORS as PRESET_COLORS, measurementAreaAccent } from "../../../utils/measurementAreaColors";
+import { MEASUREMENT_AREA_COLORS as PRESET_COLORS, measurementAreaAccent, measurementAreaNameColor } from "../../../utils/measurementAreaColors";
 
 const EditSessionModal = ({
   isOpen,
@@ -557,7 +557,7 @@ const EditSessionModal = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
              <FontAwesomeIcon icon={faEdit} style={{ color: 'var(--primary-color)' }} />
-             <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Edit Session Configuration</h3>
+             <h3 style={{ margin: 0, fontSize: 'var(--type-heading)' }}>Edit Session Configuration</h3>
           </div>
           <SymbolButton onClick={onClose} className="modal-close-button" style={{ position: 'static' }} />
         </div>
@@ -664,7 +664,7 @@ const EditSessionModal = ({
                         {src ? (
                           <img src={src} alt={imageRef.fileName} />
                         ) : (
-                          <div style={{ color: 'red', fontSize: '10px', padding: '5px' }}>Missing</div>
+                          <div style={{ color: 'red', fontSize: 'var(--type-label)', padding: '5px' }}>Missing</div>
                         )}
                         <SymbolButton
                           className="remove-image-btn"
@@ -780,7 +780,7 @@ const EditSessionModal = ({
                             <div className="resource-list">
                                 {getAreaGroups(formData.uuts).map(({ area, items }) => (
                                     <div key={`uut-area-${area.id || area.name}`} className="resource-area-section">
-                                        <div className="resource-area-heading" style={{ color: measurementAreaAccent(area.color) }}>
+                                        <div className="resource-area-heading" style={{ color: measurementAreaNameColor(area.color) }}>
                                             <span className="resource-area-dot" style={{ backgroundColor: measurementAreaAccent(area.color) }} />
                                             <span>{area.name}</span>
                                             <span className="resource-area-count">({items.length})</span>
@@ -831,7 +831,7 @@ const EditSessionModal = ({
                              <div className="resource-list">
                                 {getAreaGroups(formData.tmdes, "instrument").map(({ area, items }) => (
                                     <div key={`tmde-area-${area.id || area.name}`} className="resource-area-section">
-                                        <div className="resource-area-heading" style={{ color: measurementAreaAccent(area.color) }}>
+                                        <div className="resource-area-heading" style={{ color: measurementAreaNameColor(area.color) }}>
                                             <span className="resource-area-dot" style={{ backgroundColor: measurementAreaAccent(area.color) }} />
                                             <span>{area.name}</span>
                                             <span className="resource-area-count">({items.length})</span>

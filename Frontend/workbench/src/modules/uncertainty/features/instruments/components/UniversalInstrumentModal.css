@@ -8,7 +8,7 @@
     flex-direction: column;
     overflow: hidden; 
     border: 1px solid var(--border-color);
-    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    box-shadow: var(--window-shadow);
     height: 85vh;
 }
 
@@ -16,12 +16,13 @@
 .instrument-builder-wrapper .modal-header {
     background-color: var(--component-header-bg);
     border-bottom: 1px solid var(--border-color);
-    padding: 12px 20px;
+    padding: 0 10px 0 16px;
     flex-shrink: 0;
     display: flex;
     justify-content: space-between;
     align-items: center;
     position: relative;
+    min-height: 44px;
 }
 
 /* 3. IDENTITY CARD (Top Section) */
@@ -39,7 +40,7 @@
     justify-content: space-between;
     align-items: center;
     margin-bottom: 15px;
-    font-size: 0.8rem;
+    font-size: var(--type-body);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-color-muted);
@@ -62,7 +63,7 @@
     padding: 0 8px;
     border: 1px solid var(--border-color);
     border-radius: 4px;
-    font-size: 0.68rem;
+    font-size: var(--type-small);
     font-weight: 800;
     line-height: 1;
     letter-spacing: 0.04em;
@@ -140,7 +141,7 @@
 }
 
 .identity-composed-label {
-    font-size: 0.72rem;
+    font-size: var(--type-small);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -149,7 +150,7 @@
 }
 
 .identity-composed-value {
-    font-size: 0.95rem;
+    font-size: var(--type-body);
     font-weight: 600;
     color: var(--text-color);
     overflow: hidden;
@@ -188,7 +189,7 @@
 
 .color-picker-label {
     color: var(--text-color-muted);
-    font-size: 0.72rem;
+    font-size: var(--type-small);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -234,7 +235,7 @@
     background-color: var(--input-background) !important;
     border: 1px solid var(--border-color) !important;
     border-radius: 6px;
-    font-size: 0.95rem;
+    font-size: var(--type-body);
     color: var(--text-color);
     height: 48px;
     outline: none;
@@ -255,7 +256,7 @@
     left: 38px;
     top: 50%;
     transform: translateY(-50%);
-    font-size: 0.9rem;
+    font-size: var(--type-body);
     color: var(--text-color-muted);
     pointer-events: none;
     transition: all 0.2s ease;
@@ -265,7 +266,7 @@
 .floating-input-group input:focus + label {
     top: 8px; 
     left: 38px;
-    font-size: 0.7rem;
+    font-size: var(--type-small);
     font-weight: 700;
     color: var(--text-color-muted);
     transform: none; 
@@ -305,7 +306,7 @@
 }
 .rail-header h5 {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: var(--type-heading);
     text-transform: uppercase;
     color: var(--text-color-muted);
     letter-spacing: 0.05em;
@@ -324,7 +325,7 @@
     margin-bottom: 5px;
     border-radius: 6px;
     cursor: pointer;
-    font-size: 0.9rem;
+    font-size: var(--type-body);
     color: var(--text-color-muted);
     transition: all 0.2s;
     border: 1px solid transparent;
@@ -385,7 +386,7 @@
 }
 
 .workspace-input-group label {
-    font-size: 0.75rem;
+    font-size: var(--type-small);
     font-weight: 700;
     color: var(--text-color-muted);
     text-transform: uppercase;
@@ -397,7 +398,7 @@
     border-radius: 4px;
     background-color: var(--input-background);
     color: var(--text-color);
-    font-size: 0.95rem;
+    font-size: var(--type-body);
     height: 40px; 
 }
 .workspace-input-group input:focus {
@@ -426,7 +427,7 @@
     align-items: center;
     flex-shrink: 0;
 }
-.panel-toolbar h5 { margin: 0; font-size: 0.9rem; color: var(--text-color); }
+.panel-toolbar h5 { margin: 0; font-size: var(--type-heading); color: var(--text-color); }
 
 .ranges-table-container {
     flex: 1;
@@ -438,12 +439,12 @@
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: 0.9rem;
+    font-size: var(--type-body);
 }
 .ranges-table th {
     text-align: left;
     padding: 12px;
-    font-size: 0.75rem;
+    font-size: var(--type-small);
     text-transform: uppercase;
     color: var(--text-color-muted);
     letter-spacing: 0.04em;
@@ -469,7 +470,7 @@
     background-color: transparent;
     color: var(--text-color);
     font-family: monospace;
-    font-size: 0.9rem;
+    font-size: var(--type-body);
 }
 .ranges-table input:focus, .ranges-table input:hover {
     background-color: var(--input-background);
@@ -506,7 +507,7 @@
     border: 1px solid var(--border-color);
     background-color: var(--input-background);
     color: var(--text-color);
-    font-size: 0.95rem;
+    font-size: var(--type-body);
 }
 .list-content {
     flex: 1;
@@ -515,7 +516,7 @@
     border-radius: 6px;
     background-color: var(--content-background);
 }
-.library-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.library-table { width: 100%; border-collapse: collapse; font-size: var(--type-body); }
 .library-table th {
     text-align: left;
     padding: 12px 15px;
@@ -533,7 +534,7 @@
 .hover-row:hover { background-color: var(--primary-color-light); cursor: pointer; }
 .status-pill {
     margin-right: 5px;
-    font-size: 0.75rem;
+    font-size: var(--type-body);
     border: 1px solid var(--border-color);
     background-color: transparent;
     color: var(--text-color);
@@ -549,7 +550,7 @@
 
 /* 7. FOOTER ACTIONS */
 .editor-actions {
-    padding: 15px 30px;
+    padding: 10px 16px;
     border-top: 1px solid var(--border-color);
     background-color: var(--background-color-secondary);
     display: flex;
@@ -594,19 +595,6 @@
     box-shadow: none;
 }
 
-.instrument-builder-wrapper .editor-actions .editor-save-button {
-    flex: 0 0 32px;
-    color: var(--text-color-muted);
-}
-
-.instrument-builder-wrapper .editor-actions .editor-save-button:disabled {
-    background: transparent;
-    color: var(--text-color-muted);
-    border-color: transparent;
-    cursor: not-allowed;
-    opacity: 0.45;
-}
-
 /* =====================================================================
    Library list: multi-select + delete (Select Instrument from Library)
    ===================================================================== */
@@ -644,18 +632,18 @@
     background: var(--primary-color);
     color: #fff;
     font-weight: 700;
-    font-size: 0.78rem;
+    font-size: var(--type-body);
 }
 .library-selection-label {
     color: var(--text-color-muted);
-    font-size: 0.9rem;
+    font-size: var(--type-body);
 }
 .library-selection-clear {
     background: none;
     border: none;
     color: var(--primary-color);
     cursor: pointer;
-    font-size: 0.85rem;
+    font-size: var(--type-body);
     padding: 2px 4px;
 }
 .library-selection-clear:hover { text-decoration: underline; }
@@ -702,7 +690,7 @@
     background: transparent;
     color: var(--text-color);
     border-radius: 8px;
-    font-size: 0.88rem;
+    font-size: var(--type-heading);
     font-weight: 600;
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease,
@@ -733,7 +721,7 @@
     border-radius: 8px;
     background: var(--primary-color);
     color: #fff;
-    font-size: 0.65rem;
+    font-size: var(--type-label);
     font-weight: 700;
     line-height: 1;
     vertical-align: top;
@@ -782,7 +770,7 @@
     gap: 8px;
     margin: 0;
     color: var(--text-color);
-    font-size: 0.9rem;
+    font-size: var(--type-heading);
 }
 
 .spec-toolbar-actions {
@@ -854,7 +842,7 @@
     border-radius: 4px;
     background: transparent;
     color: var(--text-color);
-    font-size: 0.95rem;
+    font-size: var(--type-body);
     font-weight: 700;
     padding: 0 8px;
 }
@@ -957,7 +945,7 @@
     border-radius: 8px;
     background: transparent;
     color: var(--text-color-muted);
-    font-size: 0.78rem;
+    font-size: var(--type-body);
     line-height: 1;
 }
 

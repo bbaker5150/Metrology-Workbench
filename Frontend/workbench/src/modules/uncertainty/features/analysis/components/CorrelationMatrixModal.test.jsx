@@ -78,7 +78,7 @@ it("keeps invalid source correlations visible and prevents applying them", () =>
   fireEvent.change(screen.getByRole("spinbutton", {name:"Third source and First source source correlation"}), {target:{value:"0.8"}});
   fireEvent.change(screen.getByRole("spinbutton", {name:"Third source and Second source source correlation"}), {target:{value:"0.8"}});
   expect(screen.getByRole("alert")).toHaveTextContent(/correlation/i);
-  expect(screen.getByLabelText("Calculated input correlation")).toHaveTextContent("ρ = —");
+  expect(screen.getByLabelText("Calculated input correlation")).toHaveTextContent("ρ = –");
   fireEvent.click(screen.getByRole("button", {name:"Apply correlations"}));
   expect(onSave).not.toHaveBeenCalled();
 });

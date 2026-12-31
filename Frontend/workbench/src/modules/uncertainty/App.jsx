@@ -16,7 +16,7 @@ import afterRowCommit from "./utils/afterRowCommit";
 import SessionLoadWarning from "./components/common/SessionLoadWarning";
 import memoizedPointRow from "./components/common/memoizedPointRow";
 import { newMeasurementAreaColor } from "./utils/measurementAreaGrouping";
-import { measurementAreaAccent } from "./utils/measurementAreaColors";
+import { measurementAreaAccent, measurementAreaNameColor } from "./utils/measurementAreaColors";
 import MeasurementAreaEmptyHint from "./components/common/MeasurementAreaEmptyHint";
 import { UnitSelect, getCollapsedSpecRows, formatRangeToleranceDetail } from "./features/analysis/components/UncertaintyPanel";
 import { getTmdePointColumns, isTmdePointColumn, availableTmdePointColumns, getPointTmdeSpecifications } from "./utils/pointTmdeColumns";
@@ -6437,7 +6437,7 @@ function App({ showThemeToggle = false, AcShuntImportTool = null, headerExtras =
                           <span className="area-label inline-area-header-input function-header-name"
                             contentEditable suppressContentEditableWarning role="textbox" tabIndex={0}
                             aria-label={`Measurement area name: ${fnGroup.name}`} title="Edit measurement area name"
-                            style={{ color: measurementAreaAccent(fnGroup.color) }}
+                            style={{ color: measurementAreaNameColor(fnGroup.color) }}
                             onClick={event => event.stopPropagation()}
                             onKeyDown={event => {
                               if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }

@@ -453,7 +453,7 @@ const ToleranceForm = ({
           <label
             htmlFor={`symmetric_${key}_${tolerance.id || "new"}`}
             className="toggle-option-label"
-            style={{ fontSize: "0.75rem", fontWeight: "600", color: "var(--text-color-muted)", cursor: "pointer", textTransform: "uppercase", letterSpacing: "0.5px" }}
+            style={{ fontSize: "var(--type-small)", fontWeight: "600", color: "var(--text-color-muted)", cursor: "pointer", textTransform: "uppercase", letterSpacing: "0.5px" }}
           >
             Symmetric
           </label>
@@ -669,7 +669,7 @@ const ToleranceForm = ({
               display: "block",
               marginTop: "4px",
               color: "var(--text-color-muted)",
-              fontSize: "0.72rem",
+              fontSize: "var(--type-small)",
             }}
           >
             Applies to the whole accuracy spec (reading, range, floor). A
@@ -745,7 +745,7 @@ const ToleranceForm = ({
               display: "block",
               marginBottom: "10px",
               color: "var(--text-color-muted)",
-              fontSize: "0.72rem",
+              fontSize: "var(--type-small)",
             }}
           >
             Extra Type B uncertainty sources carried with this spec (e.g.
@@ -982,7 +982,7 @@ const ToleranceForm = ({
               alignItems: "center",
               gap: "8px",
               marginTop: "12px",
-              fontSize: "0.85rem",
+              fontSize: "var(--type-body)",
               cursor: "pointer",
             }}
           >

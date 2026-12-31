@@ -1,9 +1,10 @@
+import { BLANK } from "../../../utils/blankValue";
 import SymbolButton from "../../../components/common/SymbolButton";
 import GrowingNumericInput from "../../../components/common/GrowingNumericInput";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ReactDOM from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowLeft, faCheck, faLayerGroup, faRotateLeft } from "@fortawesome/free-solid-svg-icons";
+import { faArrowLeft, faLayerGroup, faRotateLeft } from "@fortawesome/free-solid-svg-icons";
 import { correlationKey, getCorrelation } from "../../../utils/uncertaintyMath";
 import { resolveSourceCorrelations, sourcePairCorrelation, sourcePairKey, sourceGroupPairKey } from "../../../utils/sourceCorrelations";
 const EMPTY_MATRIX = {};
@@ -161,7 +162,7 @@ const CorrelationMatrixModal = ({ isOpen, onClose, editorKey, components = EMPTY
 
   const th = {
     padding: "6px 8px",
-    fontSize: "0.8rem",
+    fontSize: "var(--type-body)",
     color: "var(--text-color-muted)",
     fontWeight: 600,
     whiteSpace: "nowrap",
@@ -221,7 +222,7 @@ const CorrelationMatrixModal = ({ isOpen, onClose, editorKey, components = EMPTY
                 title="Input correlation calculated from the source pairs below">
                 ρ = {(() => {
                   try { return sourcePairCorrelation(activeLeft, activeRight, activeSourceMatrix).toPrecision(6); }
-                  catch { return "—"; }
+                  catch { return BLANK; }
                 })()}
               </output>
             </div>
@@ -345,11 +346,9 @@ const CorrelationMatrixModal = ({ isOpen, onClose, editorKey, components = EMPTY
               try { onSave(resolveSourceCorrelations(sourceGroups, sources, matrix), sources); }
               catch (error) { setSourceError(error.message); }
             }}
-            title="Apply correlations"
-            aria-label="Apply correlations"
-            className="correlation-modal-icon-button is-primary"
+            className="window-action"
           >
-            <FontAwesomeIcon icon={faCheck} />
+            Apply correlations
           </button>
         </div>
         {(sourceError || validationError) && <p className="correlation-validation-error" role="alert">{sourceError || validationError}</p>}

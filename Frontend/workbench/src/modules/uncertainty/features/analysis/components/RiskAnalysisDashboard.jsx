@@ -1,3 +1,4 @@
+import { BLANK } from "../../../utils/blankValue";
 import { formatSignificant } from "../../../utils/digitGrouping";
 import { explainRiskConstraint } from "../../../utils/mitigationDiagnostics";
 import React from "react";
@@ -18,7 +19,7 @@ const RiskAnalysisDashboard = ({
 
   const nativeUnit = results.nativeUnit || "units";
   const fmt = (v, p = 6) =>
-    typeof v === "number" ? formatSignificant(v, p) : "N/A";
+    typeof v === "number" ? formatSignificant(v, p) : BLANK;
 
   const inputSpecs = boundaryOnly
     ? [

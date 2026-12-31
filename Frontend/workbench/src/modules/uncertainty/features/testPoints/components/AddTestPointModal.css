@@ -34,7 +34,7 @@
 
 .add-point-title h3 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--type-heading);
   line-height: 1.2;
 }
 
@@ -58,7 +58,7 @@
   border-radius: 999px;
   background: rgba(var(--primary-rgb), 0.08);
   color: var(--text-color);
-  font-size: 0.74rem;
+  font-size: var(--type-body);
   line-height: 1.3;
 }
 
@@ -116,7 +116,7 @@
 
 .add-point-section-header h4 {
   margin: 0;
-  font-size: 0.86rem;
+  font-size: var(--type-heading);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -141,7 +141,7 @@
 .add-point-equation-label span,
 .add-point-variable-map span {
   color: var(--text-color-muted);
-  font-size: 0.72rem;
+  font-size: var(--type-small);
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -158,7 +158,7 @@
   background: var(--input-background);
   color: var(--text-color);
   padding: 0 10px;
-  font-size: 0.9rem;
+  font-size: var(--type-body);
   outline: none;
 }
 
@@ -187,7 +187,7 @@
   background: transparent;
   color: var(--text-color-muted);
   cursor: pointer;
-  font-size: 0.78rem;
+  font-size: var(--type-body);
 }
 
 .add-point-type-toggle button:last-child {
@@ -238,7 +238,7 @@
   background: var(--background-color-secondary);
   color: var(--primary-color);
   font-weight: 700;
-  font-size: 0.85rem;
+  font-size: var(--type-body);
   white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
@@ -286,7 +286,7 @@
   background: transparent;
   color: var(--text-color);
   cursor: pointer;
-  font-size: 0.78rem;
+  font-size: var(--type-body);
 }
 
 .add-point-text-button:hover {
@@ -313,7 +313,7 @@
 .add-point-row-head {
   margin-bottom: 6px;
   color: var(--text-color-muted);
-  font-size: 0.68rem;
+  font-size: var(--type-small);
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -358,7 +358,7 @@
   align-items: center;
   gap: 8px;
   color: var(--text-color);
-  font-size: 0.86rem;
+  font-size: var(--type-body);
   cursor: pointer;
 }
 
@@ -412,7 +412,7 @@
 .add-point-symbol-category h5 {
   margin: 0 0 6px;
   color: var(--text-color-muted);
-  font-size: 0.72rem;
+  font-size: var(--type-small);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -431,7 +431,7 @@
   color: var(--text-color);
   cursor: pointer;
   font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
-  font-size: 0.8rem;
+  font-size: var(--type-body);
 }
 
 .add-point-symbol-button:hover {

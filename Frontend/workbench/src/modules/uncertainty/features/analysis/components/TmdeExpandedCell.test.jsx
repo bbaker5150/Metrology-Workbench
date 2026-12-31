@@ -81,7 +81,7 @@ it("immediately creates a manual independent row and tabs from its name into the
   expect(saved.name).toBe("Thermal Expansion");
   expect(within(row).getByRole("group", { name: "Tolerance symmetry" })).toBeInTheDocument();
   expect(within(row).queryByRole("button", { name: "Bias", exact: true })).toBeNull();
-  expect(within(row).getByText("N/A", { exact: true })).toBeInTheDocument();
+  expect(within(row).getByText("–", { exact: true })).toBeInTheDocument();
   expect(within(row).queryByRole("button", { name: "Uncertainty settings", exact: true })).toBeNull();
   fireEvent.click(within(row).getByRole("button", { name: "Remove Thermal Expansion" }));
   expect(saved).toBeNull();
