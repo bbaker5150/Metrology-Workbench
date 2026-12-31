@@ -18,7 +18,8 @@ import { instrumentMatchesSearch } from "../../../utils/functionGrouping";
 import { formatInstrumentIdentity } from "../../../utils/instrumentIdentity";
 import { journalSession, acknowledgeSession } from "../../../utils/sessionRecovery";
 import "./InstrumentLibraryModal.css";
-import InstrumentLibraryColumnFilter, { DEFAULT_LIBRARY_SORT, compareLibraryRows, matchesLibraryFilters } from "./InstrumentLibraryColumnFilter";
+import InstrumentLibraryFilter, { DEFAULT_LIBRARY_SORT, compareLibraryRows, matchesLibraryFilters } from "./InstrumentLibraryFilter";
+import { getDocumentZoom } from "../../../utils/anchoredMenuPosition";
 import { claimWorkspaceSelection, WORKSPACE_SELECTION_EVENT } from "../../../utils/workspaceSelection";
 import { useConfirmRecordDeletes } from "../../../contexts/RecordDeletePolicy";
 
@@ -127,7 +128,7 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
   useLayoutEffect(() => {
     if (!isOpen) return;
     const collapse = event => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.instrument-library-note-editor') || document.querySelector('[role="alertdialog"], [role="menu"], [role="listbox"], .instrument-library-filter-menu')) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.target.closest?.('.instrument-library-note-editor') || document.querySelector('[role="alertdialog"], [role="menu"], [role="listbox"], .instrument-library-filter-menu, .instrument-view-menu-options')) return;
       if (!expandedIds.length && !selection.length) return;
       event.preventDefault();
       // An open cell editor closes itself on the same key press.
@@ -157,12 +158,16 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
   useLayoutEffect(() => {
     if (!isOpen || !windowRef.current || hasOpened.current) return;
     hasOpened.current = true;
-    const rect = windowRef.current.getBoundingClientRect();
-    setPosition({ x: Math.max(16, (window.innerWidth - rect.width) / 2), y: Math.max(16, (window.innerHeight - rect.height) / 2) });
+    const rect = windowRef.current.getBoundingClientRect(), appZoom = getDocumentZoom();
+    setPosition({ x: Math.max(16, (window.innerWidth - rect.width) / 2 / appZoom), y: Math.max(16, (window.innerHeight - rect.height) / 2 / appZoom) });
   }, [isOpen, setPosition]);
   useLayoutEffect(() => {
     if (!isOpen || !windowRef.current || typeof ResizeObserver === "undefined") return;
     const keepVisible = () => {
+      // Everything is measured on screen, but positioned inside the scaled app.
+      const appZoom = getDocumentZoom();
+      windowRef.current.style.setProperty('--instrument-library-screen-width', `${window.innerWidth / appZoom}px`);
+      windowRef.current.style.setProperty('--instrument-library-screen-height', `${window.innerHeight / appZoom}px`);
       const rect = windowRef.current.getBoundingClientRect();
       const scroller = windowRef.current.querySelector('.instrument-table-scroll');
       if (scroller) {
@@ -170,8 +175,8 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
         windowRef.current.style.setProperty('--instrument-library-bottom-gap', `${gutter}px`);
       }
       setPosition(previous => {
-        const x = Math.max(16, Math.min(previous.x, window.innerWidth - rect.width - 16));
-        const y = Math.max(16, Math.min(previous.y, window.innerHeight - rect.height - 16));
+        const x = Math.max(16, Math.min(previous.x, (window.innerWidth - rect.width) / appZoom - 16));
+        const y = Math.max(16, Math.min(previous.y, (window.innerHeight - rect.height) / appZoom - 16));
         return x === previous.x && y === previous.y ? previous : { x, y };
       });
     };
@@ -547,13 +552,13 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
       onLibraryToggleRanges={id => { setActiveId(id); setExpandedIds(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]); }}
       onReviewSubmission={reviewing ? requestValidation : reviewState.canValidate ? reviewFromLibrary : undefined}
       libraryVisibleIds={visibleIds} libraryQueryKey={JSON.stringify([reviewing, query, filters, sort])} instruments={instruments}
-      libraryRenderColumnHeader={(columnKey, label) => <InstrumentLibraryColumnFilter columnKey={columnKey} label={label}
-        instruments={displayedSession.tmdes.map(definitionFor)} filters={filters} onFiltersChange={setFilters} sort={sort} onSort={setSort} />}
+      // Either view starts with its instruments closed, apart from new ones still being filled in.
+      onLibraryViewChange={() => setExpandedIds(previous => previous.filter(id => newRows.current.has(id)))}
       {...(!reviewing && { onLibraryDragStart: startLibraryDrag, onSessionSave: updateSession, onSaveInstrument: onSaveToLibrary,
         onDeleteLibraryInstrument: onDelete, onInstrumentSynced, onDeleteTmdeDefinition: remove })}
       setNotification={setNotification} currentTmdeSelection={selection} setCurrentTmdeSelection={setSelection}
       keyboardShortcutsEnabled={isOpen && !reviewing}
-      libraryToolbar={add => <div className="panel-card-header instrument-panel-card-header instrument-library-header" onMouseDown={event => {
+      libraryToolbar={(add, viewMenu) => <div className="panel-card-header instrument-panel-card-header instrument-library-header" onMouseDown={event => {
         // Keep the focused draft and editor geometry intact throughout a drag.
         if (!event.target.closest("button, input, .no-drag")) event.preventDefault();
         handleMouseDown(event);
@@ -568,6 +573,8 @@ export default function InstrumentLibraryModal({ isOpen, onClose, instruments = 
           {query && <SymbolButton aria-label="Clear instrument search" onClick={() => setQuery("")} />}
           {!inboxOpen && <button type="button" className="btn-add-item btn-add-column function-header-action-btn" aria-label="Add instrument" title="Add instrument" onClick={() => { setQuery(""); setFilters({}); add(); }}><FontAwesomeIcon icon={faPlus} /><FontAwesomeIcon icon={faTools} /></button>}
         </div>
+        <InstrumentLibraryFilter instruments={displayedSession.tmdes.map(definitionFor)} filters={filters} onFiltersChange={setFilters} sort={sort} onSort={setSort} />
+        {viewMenu}
         <SymbolButton className="icon-btn-ghost" aria-label="Close instrument library" onClick={close} />
         </div>
       </div>} />

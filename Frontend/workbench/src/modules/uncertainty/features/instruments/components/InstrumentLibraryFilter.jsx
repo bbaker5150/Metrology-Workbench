@@ -3,7 +3,7 @@ import ReactDOM from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowDown, faArrowDownAZ, faArrowUp, faArrowUpAZ, faChevronDown, faChevronRight, faFilter } from "@fortawesome/free-solid-svg-icons";
 import useExclusiveMenu from "../../../hooks/useExclusiveMenu";
-import { getAnchoredMenuPlacement } from "../../../utils/anchoredMenuPosition";
+import { getAnchoredMenuPlacement, getDocumentZoom } from "../../../utils/anchoredMenuPosition";
 
 const descriptionFields = [
   { key: "manufacturer", label: "Manufacturer" },
@@ -103,28 +103,44 @@ function FilterValues({ field, instruments, filters, onChange, sort, onSort }) {
   </div>;
 }
 
-export default function InstrumentLibraryColumnFilter({ columnKey, label, instruments, filters, onFiltersChange, sort, onSort }) {
+const fields = [...descriptionFields, { key: "status", label: "Status" }];
+
+// One button beside the search box sorts and filters the whole list, whichever
+// columns the table shows.
+export default function InstrumentLibraryFilter({ instruments, filters, onFiltersChange, sort, onSort }) {
   const [open, setOpen] = useState(false);
   const [sections, setSections] = useState(() => new Set(["manufacturer"]));
   const [placement, setPlacement] = useState(null);
   const trigger = useRef(null);
   const menu = useRef(null);
-  const fields = columnKey === "sync" ? [{ key: "status", label: "Status" }] : descriptionFields;
-  const filtered = fields.some(field => filters[field.key] !== undefined);
+  const filtered = Object.keys(filters).length > 0;
   const sorted = fields.find(field => field.key === sort.field);
   const sortIcon = sort.direction === "desc" ? faArrowDown : faArrowUp;
-  const state = [sorted && `sorted by ${sorted.label.toLowerCase()}, ${sort.direction === "desc" ? "descending" : "ascending"}`, filtered && "filter active"].filter(Boolean).join("; ");
+  const state = [`sorted by ${sorted.label.toLowerCase()}, ${sort.direction === "desc" ? "descending" : "ascending"}`, filtered && "filter active"].filter(Boolean).join("; ");
   const close = () => { setOpen(false); trigger.current?.focus(); };
   useExclusiveMenu(open, () => setOpen(false));
   useLayoutEffect(() => {
-    if (!open) return;
-    setPlacement(getAnchoredMenuPlacement({ anchorRect: trigger.current?.getBoundingClientRect(),
-      viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, preferredWidth: 292, preferredMaxHeight: 520, gap: 4 }));
+    if (!open) return undefined;
+    const position = () => {
+      const rect = trigger.current?.getBoundingClientRect(), zoom = getDocumentZoom();
+      setPlacement(getAnchoredMenuPlacement({
+        anchorRect: rect && Object.fromEntries(["left", "right", "top", "bottom"].map(key => [key, rect[key] / zoom])),
+        viewportWidth: window.innerWidth / zoom, viewportHeight: window.innerHeight / zoom, preferredWidth: 292, preferredMaxHeight: 560, gap: 4,
+      }));
+    };
+    position();
+    // Hiding an opened instrument can narrow the window, which moves the button.
+    const libraryWindow = trigger.current?.closest(".instrument-library-window");
+    if (!libraryWindow || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(position);
+    observer.observe(libraryWindow);
+    return () => observer.disconnect();
   }, [open]);
+  const placed = Boolean(placement);
   useLayoutEffect(() => {
-    if (!open || !placement) return;
-    (menu.current?.querySelector('input[type="search"]') || menu.current?.querySelector('.instrument-library-filter-sort button') || menu.current?.querySelector('.instrument-library-filter-section'))?.focus();
-  }, [open, placement]);
+    if (!open || !placed) return;
+    (menu.current?.querySelector('input[type="search"]') || menu.current?.querySelector('.instrument-library-filter-section'))?.focus();
+  }, [open, placed]);
   useEffect(() => {
     if (!open) return;
     const closeOutside = event => {
@@ -155,26 +171,21 @@ export default function InstrumentLibraryColumnFilter({ columnKey, label, instru
     if (values == null) delete next[key]; else next[key] = values;
     return next;
   });
-  const clear = () => onFiltersChange(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => !fields.some(field => field.key === key))));
-  return <span className="instrument-library-column-heading">
-    <span>{label}</span>
-    <button ref={trigger} type="button" className={`instrument-library-filter-trigger${filtered ? " is-filtered" : ""}`}
-      aria-label={`Filter and sort ${label}`} aria-haspopup="dialog" aria-expanded={open}
-      title={`Filter and sort ${label}${state && ` (${state})`}`} onPointerDown={event => event.stopPropagation()}
-      onDoubleClick={event => event.stopPropagation()}
+  return <>
+    <button ref={trigger} type="button" className={`icon-btn-ghost instrument-library-filter-trigger${filtered ? " is-filtered" : ""}`}
+      aria-label="Filter and sort instruments" aria-haspopup="dialog" aria-expanded={open} title={`Filter and sort instruments (${state})`}
       onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); setOpen(true); } }}
       onClick={event => { event.stopPropagation(); if (open) close(); else setOpen(true); }}>
-      {sorted && <FontAwesomeIcon className="instrument-library-sort-mark" icon={sortIcon} />}
-      <FontAwesomeIcon icon={filtered ? faFilter : faChevronDown} />
+      <FontAwesomeIcon icon={faFilter} />
     </button>
-    {open && placement && ReactDOM.createPortal(<div ref={menu} role="dialog" aria-label={`${label} filter and sort`}
+    {open && placement && ReactDOM.createPortal(<div ref={menu} role="dialog" aria-label="Filter and sort instruments"
       onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()}
       onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}
       className="instrument-library-filter-menu" style={{ left: placement.left, top: placement.top, bottom: placement.bottom, width: placement.width, maxHeight: placement.maxHeight }}>
-      <div className="instrument-library-filter-title"><strong>{label}</strong></div>
+      <div className="instrument-library-filter-title"><strong>Filter and sort</strong></div>
       <div className="instrument-library-filter-sections">
         {fields.map(field => <section key={field.key}>
-          {columnKey !== "sync" && <button type="button" className="instrument-library-filter-section" aria-expanded={sections.has(field.key)}
+          <button type="button" className="instrument-library-filter-section" aria-expanded={sections.has(field.key)}
             onClick={() => setSections(previous => {
               const next = new Set(previous);
               if (next.has(field.key)) next.delete(field.key); else next.add(field.key);
@@ -182,15 +193,15 @@ export default function InstrumentLibraryColumnFilter({ columnKey, label, instru
             })}>
             <FontAwesomeIcon icon={sections.has(field.key) ? faChevronDown : faChevronRight} /><span>{field.label}</span>
             <span className="instrument-library-filter-active">
-              {field === sorted && <FontAwesomeIcon icon={sortIcon} />}
+              {field === sorted && <FontAwesomeIcon className="instrument-library-sort-mark" icon={sortIcon} />}
               {filters[field.key] !== undefined && <FontAwesomeIcon icon={faFilter} />}
             </span>
-          </button>}
-          {(columnKey === "sync" || sections.has(field.key)) && <FilterValues key={field.key} field={field} instruments={instruments}
+          </button>
+          {sections.has(field.key) && <FilterValues field={field} instruments={instruments}
             filters={filters} onChange={changeFilter} sort={sort} onSort={onSort} />}
         </section>)}
       </div>
-      <div className="instrument-library-filter-footer"><button type="button" disabled={!filtered} onClick={clear}>Clear filter</button><button type="button" onClick={close}>Done</button></div>
+      <div className="instrument-library-filter-footer"><button type="button" disabled={!filtered} onClick={() => onFiltersChange({})}>Clear filters</button><button type="button" onClick={close}>Done</button></div>
     </div>, document.body)}
-  </span>;
+  </>;
 }

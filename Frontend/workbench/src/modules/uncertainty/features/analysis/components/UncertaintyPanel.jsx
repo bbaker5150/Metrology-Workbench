@@ -2911,8 +2911,8 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
     .map((column) => `${column.key}:${column.insertAfter || "legacy"}`)
     .join("|");
   const defaults = useMemo(() => {
-    const base = scope === "simplified"
-      ? { description: 420, sync: 72, __absolute: true, __fillColumn: "description" }
+    const base = scope === "simplified" ? { description: 420, sync: 72, __absolute: true, __fillColumn: "description" }
+      : scope === "library-simplified" ? { description: 400, notes: 180, sync: 80, __absolute: true, __fillColumn: "notes" }
       : { ...(INSTRUMENT_COLUMN_DEFAULTS[kind] || {}), ...(scope === "library" && { notes: 190, sync: 80 }),
           ...Object.fromEntries(Array.from({ length: Number(qualifierEnabled) }, (_, index) => [index ? `qualifier${index + 1}` : 'qualifier', 220])) };
     customColumns.forEach((column) => {
@@ -2986,7 +2986,7 @@ const useInstrumentColumnWidths = (kind, customColumns = [], qualifierEnabled = 
   }, []);
 
   const keys = useMemo(
-    () => scope === "simplified" ? ["description", "sync"] : getInstrumentColumnOrder(kind, customColumns, qualifierEnabled, scope === "library"),
+    () => scope === "simplified" ? ["description", "sync"] : scope === "library-simplified" ? ["description", "notes", "sync"] : getInstrumentColumnOrder(kind, customColumns, qualifierEnabled, scope === "library"),
     // customSignature intentionally captures insertion positions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [kind, customSignature, qualifierEnabled, scope],
@@ -3181,7 +3181,6 @@ const InstrumentTableHeader = ({
   qualifierNames = [],
   qualifierEditNames,
   libraryMode = false,
-  libraryRenderColumnHeader,
   onRenameQualifier,
   onInsertAfter,
 }) => {
@@ -3231,8 +3230,7 @@ const InstrumentTableHeader = ({
                       inputLabel={`Qualifier ${Number(columnKey.slice(9) || 1)} column name`}
                       onDraftChange={name => onRenameQualifier?.(Number(columnKey.slice(9) || 1) - 1, name)}
                       onCommit={name => { onRenameQualifier?.(Number(columnKey.slice(9) || 1) - 1, name); setEditingQualifier(null); }} />
-                    : libraryMode && libraryRenderColumnHeader && ["description", "sync"].includes(columnKey)
-                      ? libraryRenderColumnHeader(columnKey, label) : label}
+                    : label}
             </ResizableInstrumentHeader>
           );
         })}
@@ -6386,7 +6384,7 @@ const LibraryRangeToggle = ({ name, expanded, hiddenCount, onToggle, atEnd = fal
   <FontAwesomeIcon icon={expanded ? faChevronUp : faChevronDown} size="xs" />
   {expanded ? "Show fewer" : `${groupDigits(hiddenCount)} more`}
 </button>;
-const InstrumentRangeMenu = React.memo(function InstrumentRangeMenu({ item, functionKey, referencePoint, savedTolerance, qualifierNames, contextKey }) {
+const InstrumentRangeMenu = React.memo(function InstrumentRangeMenu({ item, functionKey, referencePoint, savedTolerance, qualifierNames, contextKey, menuAlign }) {
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState(null);
   const { ranges, activeIndex } = useMemo(() => resolveUutRangeHelper(item, null, savedTolerance, referencePoint, functionKey),
@@ -6404,7 +6402,7 @@ const InstrumentRangeMenu = React.memo(function InstrumentRangeMenu({ item, func
   if (!ranges.length) return <span className="budget-range-selector instrument-range-menu">Range: Not Set</span>;
   return <InlineMenuSelect className="budget-range-selector instrument-range-menu"
     ariaLabel={`Ranges and specifications for ${formatInstrumentIdentity(item, "Untitled instrument")}`}
-    width="max-content" menuWidth={440} showOptionMeta={false} blurOnPointerClose
+    width="max-content" menuWidth={440} menuAlign={menuAlign} showOptionMeta={false} blurOnPointerClose
     value={instrumentRangeMenuKey(ranges[index], index)} options={options}
     getDisplayLabel={option => <RangeSummaryLabel value={option?.label} />}
     onOpenChange={setOpen} onChange={key => setSelection({ contextKey, key })} />;
@@ -7272,13 +7270,13 @@ const SummaryDashboard = ({
   canDemoteSharedInstruments = false,
   libraryMode = false,
   libraryReviewMode = false,
-  libraryRenderColumnHeader,
   libraryRenderNotes,
   libraryEmptyMessage,
   libraryToolbar,
   onReviewSubmission,
   libraryVisibleIds,
   libraryExpandedIds = [],
+  onLibraryViewChange,
   libraryActiveId = null,
   libraryQueryKey,
   onLibraryExpand,
@@ -7328,12 +7326,13 @@ const SummaryDashboard = ({
   const [uutView, changeUutView] = useInstrumentTableView(sessionData, "uut", "overview");
   const [tmdeView, changeTmdeView] = useInstrumentTableView(sessionData, "tmde", "overview");
   const simplifiedUut = !libraryMode && uutView.simplified;
-  const simplifiedTmde = !libraryMode && tmdeView.simplified;
+  const simplifiedTmde = tmdeView.simplified;
   const [expandedSpecifications, setExpandedSpecifications] = useState(() => new Set());
-  const specificationsExpanded = (kind, item) => expandedSpecifications.has(itemStateKey(kind, item.id));
+  // The library keeps its opened instruments itself, along with their selection.
+  const specificationsExpanded = (kind, item) => libraryMode ? libraryExpandedIds.includes(item.id) : expandedSpecifications.has(itemStateKey(kind, item.id));
   const uutNamesOnly = simplifiedUut && !(sessionData.uuts || []).some(item => specificationsExpanded("uut", item));
   const tmdeNamesOnly = simplifiedTmde && !(sessionData.tmdes || []).some(item => specificationsExpanded("tmde", item));
-  const hasExpandedSpecifications = (simplifiedUut && !uutNamesOnly) || (simplifiedTmde && !tmdeNamesOnly);
+  const hasExpandedSpecifications = !libraryMode && ((simplifiedUut && !uutNamesOnly) || (simplifiedTmde && !tmdeNamesOnly));
   const rememberBlankInstrument = useBlankInstrumentEscape(sessionData, onSessionSave, keyboardShortcutsEnabled && !libraryMode);
   const summaryWorkspaceRef = useInstrumentSpecificationsEscape(hasExpandedSpecifications && keyboardShortcutsEnabled, setExpandedSpecifications);
   useEffect(() => {
@@ -7392,7 +7391,7 @@ const SummaryDashboard = ({
     libraryMode ? "library" : "workspace",
   );
   const uutSimpleColumns = useInstrumentColumnWidths("uut", [], false, "simplified");
-  const tmdeSimpleColumns = useInstrumentColumnWidths("tmde", [], false, "simplified");
+  const tmdeSimpleColumns = useInstrumentColumnWidths("tmde", [], false, libraryMode ? "library-simplified" : "simplified");
   const uutTableColumns = uutNamesOnly ? uutSimpleColumns : uutFullColumns;
   const tmdeTableColumns = tmdeNamesOnly ? tmdeSimpleColumns : tmdeFullColumns;
   const uutTableHeight = useInstrumentTableHeight(
@@ -8499,12 +8498,11 @@ const SummaryDashboard = ({
 
   const toggleLibraryRanges = (event, id) => {
     const scroller = event.currentTarget.closest('.instrument-table-scroll');
-    const group = event.currentTarget.closest('tr').dataset.rangeGroup;
     onLibraryToggleRanges?.(id);
     // Closing a long list from its far end must not leave the reader somewhere
     // else in the library.
     window.requestAnimationFrame(() => {
-      const row = scroller?.querySelector(`tr[data-range-group="${CSS.escape(group)}"]`);
+      const row = scroller?.querySelector(`tr[data-instrument-id="${CSS.escape(String(id))}"]`);
       if (!row) return;
       const bounds = scroller.getBoundingClientRect(), scale = bounds.height / scroller.offsetHeight || 1;
       const above = row.getBoundingClientRect().top - bounds.top - (row.closest('table').tHead?.getBoundingClientRect().height || 0);
@@ -9750,9 +9748,10 @@ const SummaryDashboard = ({
 
   const renderSpecificationsButton = (kind, item) => <InstrumentSpecificationsButton
     name={formatInstrumentIdentity(item, "Untitled instrument")}
-    expanded={specificationsExpanded(kind, item)}
+    expanded={specificationsExpanded(kind, item)} readOnly={libraryReviewMode}
     onClick={event => {
       event.stopPropagation(); document.activeElement?.blur?.();
+      if (libraryMode) { toggleLibraryRanges(event, item.id); return; }
       const key = itemStateKey(kind, item.id);
       setExpandedSpecifications(current => {
         const next = new Set(current);
@@ -9769,23 +9768,29 @@ const SummaryDashboard = ({
       <tr className={`instrument-function-row instrument-simplified-row${selected ? " instrument-selected" : ""}`}
         data-instrument-id={item.id} data-measurement-area={functionKey}
         data-selection-key={itemStateKey(kind, item.id)} style={functionRowStyle(functionKey)}
-        onClick={event => (kind === "uut" ? handleUutClick : handleTmdeClick)(event, item.id)}
+        onClick={event => {
+          if (!libraryMode) (kind === "uut" ? handleUutClick : handleTmdeClick)(event, item.id);
+          else if (!event.target.closest("button, input, textarea, .instrument-library-notes")) handleTmdeClick(event, item.id, true);
+        }}
         onContextMenu={event => openInstrumentRowMenu(event, kind, item)}
         draggable={false} onDragStart={handleInstrumentDragStart(kind, item, functionKey)} onDragEnd={handleInstrumentDragEnd}
         onDragOverCapture={event => { event.preventDefault(); event.dataTransfer.dropEffect = event.dataTransfer.types?.includes(BUDGET_COMPONENT_MIME) ? "copy" : "move"; }}
         onDropCapture={event => { const area = resolveSessionMeasurementAreas(latestSessionDataRef.current).find(area => area.key === functionKey); if (area) handleInstrumentDropOnFunction(kind, area, item.id)(event); }}
         onPointerDownCapture={event => { if (event.button === 0) instrumentDragSelectionRef.current = selectedInstrumentEntries(latestSessionDataRef.current, selectedUutIds, selectedTmdeIds, kind, item, functionKey, selectedInstrumentAreasRef.current); }}>
-        <td className="cell-description has-order-controls" colSpan={columns.keys.length - 1}>
-          <InstrumentOrderControls instruments={sessionData[kind === "uut" ? "uuts" : "tmdes"] || []} functionKey={functionKey} onMoveUp={() => moveInstrument(kind, item.id, functionKey, -1)} onMoveDown={() => moveInstrument(kind, item.id, functionKey, 1)} />
+        <td className={`cell-description${libraryMode ? "" : " has-order-controls"}`} colSpan={columns.keys.length - (libraryMode ? 2 : 1)}>
+          {!libraryMode && <InstrumentOrderControls instruments={sessionData[kind === "uut" ? "uuts" : "tmdes"] || []} functionKey={functionKey} onMoveUp={() => moveInstrument(kind, item.id, functionKey, -1)} onMoveDown={() => moveInstrument(kind, item.id, functionKey, 1)} />}
           <div className="instrument-simplified-description">
             <div className="instrument-simplified-name">
               <span>{formatInstrumentIdentity(item, "Untitled instrument")}</span>
-              <InstrumentRangeMenu item={item} functionKey={functionKey} contextKey={sessionData.id} qualifierNames={sessionData.qualifierColumnNames?.[kind]} />
+              <InstrumentRangeMenu item={item} functionKey={libraryMode ? undefined : functionKey} menuAlign={libraryMode ? "start" : undefined} contextKey={sessionData.id} qualifierNames={sessionData.qualifierColumnNames?.[kind]} />
             </div>
             {renderSpecificationsButton(kind, item)}
           </div>
         </td>
-        <td className="cell-sync"><SyncBadge canDemoteSharedInstruments={canDemoteSharedInstruments} item={item} onSync={() => handleSyncItem(kind, item)} onDemote={() => handleDemoteItem(kind, item)} /></td>
+        {renderLibraryNotesCell(item)}
+        <td className="cell-sync">{libraryMode
+          ? <div className="instrument-row-tools">{renderTmdeSyncBadge(item)}{renderInstrumentDeleteButton(kind, item, functionKey, true)}</div>
+          : <SyncBadge canDemoteSharedInstruments={canDemoteSharedInstruments} item={item} onSync={() => handleSyncItem(kind, item)} onDemote={() => handleDemoteItem(kind, item)} />}</td>
       </tr>
     </React.Fragment>;
   };
@@ -10338,7 +10343,9 @@ const SummaryDashboard = ({
 
       {/* TMDE TABLE */}
       <div className="panel-card">
-        {libraryMode ? libraryToolbar?.(() => handleAddInstrumentToFunction("tmde", { name: "" })) : (
+        {libraryMode ? libraryToolbar?.(() => handleAddInstrumentToFunction("tmde", { name: "" }),
+          <InstrumentTableViewMenu kind="tmde" label="Library view" value={tmdeView} showMeasurementAreas={false}
+            onChange={patch => { changeTmdeView(patch); onLibraryViewChange?.(); }} />) : (
         <div className="panel-card-header instrument-panel-card-header">
           <div className="panel-card-title">
             <FontAwesomeIcon icon={faTools} />
@@ -10363,6 +10370,7 @@ const SummaryDashboard = ({
           <table
             onMouseDownCapture={event => { if (event.shiftKey || event.ctrlKey || event.metaKey) event.preventDefault(); }}
             data-selection-mode={lastSelectionTarget === "range" ? "range" : "instrument"}
+            data-names-only={libraryMode && tmdeNamesOnly || undefined}
             className="instrument-summary-table industry-table equipment-summary-table instrument-equipment-table"
             style={{
               tableLayout: "fixed",
@@ -10378,7 +10386,6 @@ const SummaryDashboard = ({
             <InstrumentTableHeader
               kind="tmde"
               libraryMode={libraryMode}
-              libraryRenderColumnHeader={libraryRenderColumnHeader}
               qualifierNames={libraryMode ? instrumentQualifierNames(libraryColumnItems) : sessionData.qualifierColumnNames?.tmde || []}
               qualifierEditNames={libraryMode ? Array.from({ length: instrumentQualifierDepth(libraryColumnItems) }, (_, index) => libraryQualifierOwner(index)?.instrument?.qualifierColumnNames?.[index]) : undefined}
               onRenameQualifier={libraryReviewMode ? undefined : (index, name) => { if (libraryMode) { renameLibraryQualifier(index, name); return; } const names = [...(sessionData.qualifierColumnNames?.tmde || [])]; names[index] = name; onSessionSave({ ...sessionData, qualifierColumnNames: { ...sessionData.qualifierColumnNames, tmde: names } }); }}
@@ -10437,7 +10444,8 @@ const SummaryDashboard = ({
                   const libraryShowsAll = libraryExpandedIds.includes(tmde.id);
                   const visibleRangeRows = libraryMode && !libraryShowsAll && !hasBlankRange(ranges)
                     ? allRangeRows.slice(0, LIBRARY_RANGE_LIMIT) : allRangeRows;
-                  const libraryRangeToggle = libraryMode && allRangeRows.length > LIBRARY_RANGE_LIMIT && (libraryShowsAll || visibleRangeRows.length < allRangeRows.length)
+                  // In the simplified view, an opened instrument shows them all.
+                  const libraryRangeToggle = libraryMode && !simplifiedTmde && allRangeRows.length > LIBRARY_RANGE_LIMIT && (libraryShowsAll || visibleRangeRows.length < allRangeRows.length)
                     ? { hiddenCount: allRangeRows.length - LIBRARY_RANGE_LIMIT, name: formatInstrumentIdentity(tmde, "Untitled instrument"),
                         expanded: libraryShowsAll, onToggle: event => toggleLibraryRanges(event, tmde.id) } : null;
                   // The button keeps its place, so a second click closes the list again.
@@ -17308,7 +17316,7 @@ const UncertaintyPanel = (props) => {
         canDemoteSharedInstruments={props.canDemoteSharedInstruments}
         libraryMode={props.libraryMode}
         libraryReviewMode={props.libraryReviewMode}
-        libraryRenderColumnHeader={props.libraryRenderColumnHeader}
+        onLibraryViewChange={props.onLibraryViewChange}
         libraryRenderNotes={props.libraryRenderNotes}
         libraryEmptyMessage={props.libraryEmptyMessage}
         libraryToolbar={props.libraryToolbar}

@@ -295,10 +295,15 @@ try {
     await checkRangeControls(`${theme} qualifier`,'qualified','[data-qualifier-cell]',0,3);
   }
   // Picking one manufacturer empties the list on the way. The menu must stay
-  // open and attached to its heading, wherever the list was scrolled to.
+  // open and attached to its button, wherever the list was scrolled to.
   await app.evaluate(()=>window.showMany());
   await library.locator('tr[data-instrument-id="many-0"]').first().waitFor();
   const filterMenu = app.locator('.instrument-library-filter-menu');
+  // Menus belong to the library: none may hang over the page beside it.
+  const insideLibrary = async (menu,name) => {
+    const [outer,inner] = [await library.boundingBox(),await menu.boundingBox()];
+    assert.ok(inner.x>=outer.x&&inner.x+inner.width<=outer.x+outer.width+1,`${name} stays within the library: ${JSON.stringify([outer,inner])}`);
+  };
   for (const [theme,width,height] of [['light',1366,768],['dark',1600,1000]]) {
     await page.setViewportSize({width,height});
     await app.evaluate(dark=>{document.body.classList.toggle('dark-mode',dark);document.body.classList.toggle('light-mode',!dark);},theme==='dark');
@@ -309,19 +314,12 @@ try {
       const colors={actual:getComputedStyle(node).color,expected:getComputedStyle(probe).color};probe.remove();return colors;
     });
     assert.equal(more.actual,more.expected,`${theme}: the range list button takes the color of the table's other controls`);
-    for (const column of ['Description','Status']) {
-      const reach = await library.getByRole('button',{name:`Filter and sort ${column}`}).evaluate(node=>{
-        const box=node.getBoundingClientRect(), x=box.left+box.width/2; let height=0;
-        for(let y=box.top-12;y<box.bottom+12;y+=1) if(node.contains(document.elementFromPoint(x,y))) height+=1;
-        return {width:box.width,height};
-      });
-      assert.ok(reach.width>=18&&reach.height>=18,`${theme}: ${column} filter is easy to hit: ${JSON.stringify(reach)}`);
-    }
     await library.locator('.instrument-table-scroll').evaluate(node=>{node.scrollTop=node.scrollHeight;});
     await page.waitForTimeout(150);
-    const trigger = library.getByRole('button',{name:'Filter and sort Description'});
+    const trigger = library.getByRole('button',{name:'Filter and sort instruments'});
     await trigger.click();
     await filterMenu.waitFor();
+    await insideLibrary(filterMenu,`${theme} filter menu`);
     const edge = async () => { const box=await trigger.boundingBox(); return box.x+box.width; };
     const before = await edge();
     await filterMenu.getByRole('checkbox',{name:'Select all Manufacturer values'}).click();
@@ -330,9 +328,9 @@ try {
     await filterMenu.getByRole('checkbox',{name:'Maker 7',exact:true}).click();
     await page.waitForTimeout(250);
     assert.deepEqual(await library.locator('tr[data-instrument-id]').evaluateAll(rows=>[...new Set(rows.map(row=>row.dataset.instrumentId))]),['many-7','many-17','many-27'],'One manufacturer is listed in order');
-    assert.ok(Math.abs(await edge()-before)<1,`${theme}: filtering leaves the heading under its menu (${before} to ${await edge()})`);
+    assert.ok(Math.abs(await edge()-before)<1,`${theme}: filtering leaves the button above its menu (${before} to ${await edge()})`);
     await page.screenshot({path:path.join(output,`filtered-${theme}.png`)});
-    await filterMenu.getByRole('button',{name:'Clear filter'}).click();
+    await filterMenu.getByRole('button',{name:'Clear filters'}).click();
     await filterMenu.getByRole('button',{name:'Done'}).click();
   }
   // Hiding every qualified instrument removes the qualifier column. Showing
@@ -357,8 +355,70 @@ try {
     await app.evaluate(()=>window.showMany());
     await library.locator('tr[data-instrument-id="many-0"]').first().waitFor();
   }
+  // The simplified view: names with their ranges in a list, in a smaller window
+  // that grows only while an instrument's specifications are open.
+  await page.setViewportSize({width:1366,height:768});
+  await app.evaluate(()=>window.showMixedQualifiers());
+  await library.locator('tr[data-instrument-id="qualified"]').first().waitFor();
+  await page.waitForTimeout(300);
+  const detailedWidth = (await library.boundingBox()).width;
+  const viewButton = library.getByRole('button',{name:'Library view',exact:true});
+  const toggleView = async () => {
+    await viewButton.click();
+    await library.getByRole('checkbox',{name:'Show simplified view'}).click();
+    await viewButton.click();
+    await page.waitForTimeout(300);
+  };
+  await toggleView();
+  const simplified = await library.boundingBox();
+  assert.ok(simplified.width<detailedWidth-200,`The simplified library is smaller (${simplified.width} against ${detailedWidth})`);
+  assert.deepEqual(await library.locator('thead th').evaluateAll(cells=>cells.map(cell=>cell.dataset.instrumentColumn)),['description','notes','sync']);
+  for (const theme of ['light','dark']) {
+    await app.evaluate(dark=>{document.body.classList.toggle('dark-mode',dark);document.body.classList.toggle('light-mode',!dark);},theme==='dark');
+    await page.waitForTimeout(200);
+    const faults = await library.locator('.instrument-simplified-row').evaluateAll(rows=>rows.flatMap(row=>{
+      const cell=row.querySelector('.cell-description').getBoundingClientRect(), label=row.querySelector('.instrument-range-menu .range-summary-label'), found=[];
+      const button=row.querySelector('.instrument-range-menu .inline-menu-select-trigger').getBoundingClientRect(), text=label.getBoundingClientRect();
+      if (text.top<button.top-1||text.bottom>button.bottom+1||text.right>cell.right) found.push(`clipped: ${label.textContent}`);
+      for (const node of row.querySelectorAll('.instrument-simplified-name *')) if (!node.closest('svg')&&!['9px','11px','14px'].includes(getComputedStyle(node).fontSize)) found.push(`${getComputedStyle(node).fontSize}: ${node.className}`);
+      return found;
+    }));
+    assert.deepEqual(faults,[],`${theme}: simplified rows show their whole range at the library's text size`);
+    await library.locator('.instrument-range-menu .inline-menu-select-trigger').first().click();
+    await insideLibrary(app.locator('.inline-unit-menu[role="listbox"], .inline-unit-menu').last(),`${theme} range list`);
+    await page.screenshot({path:path.join(output,`simplified-${theme}.png`)});
+    await page.keyboard.press('Escape');
+    await library.getByRole('button',{name:'Filter and sort instruments'}).click();
+    await insideLibrary(filterMenu,`${theme} filter menu over the simplified view`);
+    await page.keyboard.press('Escape');
+  }
+  const qualified = library.locator('tr[data-instrument-id="qualified"]');
+  await qualified.first().hover();
+  await qualified.getByRole('button',{name:/^View or Edit Instrument Specifications/}).click();
+  await page.waitForTimeout(300);
+  assert.ok((await library.boundingBox()).width>simplified.width+200,'Opening an instrument makes room for its specifications');
+  await page.screenshot({path:path.join(output,'simplified-open.png')});
+  await qualified.first().hover();
+  await qualified.getByRole('button',{name:/^Hide Instrument Specifications/}).click();
+  await page.waitForTimeout(300);
+  assert.equal((await library.boundingBox()).width,simplified.width,'Closing it gives the room back');
+  await toggleView();
+  assert.ok(Math.abs((await library.boundingBox()).width-detailedWidth)<=1,'The detailed view returns to its own width');
+  // Scaling the whole app must not part menus from their buttons.
+  await app.evaluate(()=>{document.documentElement.style.zoom='1.25';window.dispatchEvent(new Event('resize'));});
+  await page.waitForTimeout(400);
+  const scaled = await library.boundingBox();
+  assert.ok(scaled.x>=0&&scaled.x+scaled.width<=1366,`The library stays on screen in a scaled app: ${JSON.stringify(scaled)}`);
+  const scaledTrigger = library.getByRole('button',{name:'Filter and sort instruments'});
+  await scaledTrigger.click();
+  await filterMenu.waitFor();
+  const [button,menu] = [await scaledTrigger.boundingBox(),await filterMenu.boundingBox()];
+  assert.ok(Math.abs(menu.x+menu.width-button.x-button.width)<=2&&menu.y>=button.y+button.height&&menu.y<=button.y+button.height+8,`The filter hangs from its button in a scaled app: ${JSON.stringify([button,menu])}`);
+  await page.screenshot({path:path.join(output,'filter-scaled.png')});
+  await page.keyboard.press('Escape');
+  await app.evaluate(()=>{document.documentElement.style.zoom='';});
   assert.deepEqual(errors, []);
-  console.log('PASS sandboxed library surfaces, range buttons inside their cells beside qualified instruments, filter menus that stay open on their heading, zoomed outlines/context menus, seamless notes persistence, hover/keyboard add controls and stable chevrons at 190/130px in both themes. Screenshots: ' + output);
+  console.log('PASS sandboxed library surfaces, range buttons inside their cells beside qualified instruments, filter menus that stay open under their button and inside the library, a simplified view that opens and closes, a scaled app, zoomed outlines/context menus, seamless notes persistence, hover/keyboard add controls and stable chevrons at 190/130px in both themes. Screenshots: ' + output);
 } catch (error) {
   console.error(error);
   await page?.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {});

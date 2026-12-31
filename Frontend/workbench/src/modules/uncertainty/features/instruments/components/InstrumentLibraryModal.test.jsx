@@ -366,11 +366,9 @@ it.each([true,false])('allows a shared library Status demotion only with reviewe
  } finally {axios.get.mockResolvedValue({data:{canValidate:false,reviews:[]}});}
 });
 
-it('shows local/shared sync actions and combines the compact column controls with search',()=>{
+it('shows local/shared sync actions and keeps one filter beside the search',()=>{
  const save=vi.fn();render(<Harness save={save}/>);
- expect(screen.queryByRole('button',{name:'Filter instruments'})).not.toBeInTheDocument();
- expect(screen.getByRole('button',{name:'Filter and sort Description'})).toBeInTheDocument();
- expect(screen.getByRole('button',{name:'Filter and sort Status'})).toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Filter and sort instruments'})).toBeInTheDocument();
  const local=document.querySelector('tr[data-instrument-id="A"]');
  const shared=document.querySelector('tr[data-instrument-id="B"]');
  expect(within(local).getByRole('button',{name:'My library. Click to submit for SME validation.'})).toBeInTheDocument();
